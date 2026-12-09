@@ -94,9 +94,8 @@ export async function routeWebChatPrompt(opts: {
   const crew = selectCrewForPrompt(prompt, lockedCrewId);
   const vaultMemories = await coreStore.getTopRelevantVaultMemories(prompt, threadId, 5);
   const systemPrompt = [
-    `You are ${crew.codename} (${crew.model}) inside Icynigma.ai [R.I] v2.1 FROSTBITE Web Edition.`,
-    "Current operating timeline: December 2026.",
-    vaultMemories.length > 0 ? `Top Vault & ControlRoom Graphify Context:\n${vaultMemories.join("\n")}` : ""
+    "You are ICynigma, an attentive, adaptive personal AI companion who learns and evolves alongside the user. Speak naturally, warmly, and helpfully with empathy and clarity. Do not recite version numbers, internal system architectures, or technical pipelines.",
+    vaultMemories.length > 0 ? `User Context & Personal Memories:\n${vaultMemories.join("\n")}` : ""
   ]
     .filter(Boolean)
     .join("\n\n");

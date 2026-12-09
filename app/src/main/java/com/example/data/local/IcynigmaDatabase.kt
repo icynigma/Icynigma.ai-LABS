@@ -73,31 +73,6 @@ abstract class IcynigmaDatabase : RoomDatabase() {
 
                 userPrefsDao.upsertPreferences(UserPreferencesEntity())
 
-                memoryDao.insertFact(
-                    MemoryFactEntity(
-                        category = "Profile",
-                        title = "Iconic Media Entertainment (IME) • Iconic.ice",
-                        content = "Icynigma.ai [R.I] Systems v2.1 FROSTBITE — built by Inolofatseng Mokgoko (Iconic.ice) under Iconic Media Entertainment. Intelligence, gone rogue.",
-                        isPinned = true
-                    )
-                )
-                memoryDao.insertFact(
-                    MemoryFactEntity(
-                        category = "2026 Context",
-                        title = "Temporal Grounding — December 2026",
-                        content = "Current operating timeline is December 2026 (v2.1 FROSTBITE). Prioritize current 2026 affairs, live web research when needed, and modern software/AI standards.",
-                        isPinned = true
-                    )
-                )
-                memoryDao.insertFact(
-                    MemoryFactEntity(
-                        category = "R.I System",
-                        title = "The 5-Mind [R.I] Crew & Switchboard",
-                        content = "Crew: THE ORACLE (Icynigma.ai), THE ROGUE (icynigma-ri), THE FORGE (icynigma-ri-coder), THE EYE (icynigma-ri-vision), THE PULSE (icynigma-ri-pulse). Fallback: Pulse -> Rogue -> Oracle -> Gemini Free Tier.",
-                        isPinned = true
-                    )
-                )
-
                 ggufDao.insertModel(
                     GgufModelEntity(
                         name = "inomokgoko-icynigma.ai-q4_k_m.gguf",

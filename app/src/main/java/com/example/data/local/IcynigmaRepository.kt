@@ -214,28 +214,7 @@ class IcynigmaRepository(private val db: IcynigmaDatabase) {
     suspend fun ensureDefaultSeedData() {
         ensureUserPreferencesRow()
         if (chatDao.countThreads() == 0) {
-            val tid = chatDao.insertThread(ChatThreadEntity(title = "R.I Command Session"))
-            sessionMemoryDao.insertOrUpdateMemory(
-                AiSessionMemoryEntity(
-                    threadId = tid,
-                    sessionTitle = "R.I Command Session",
-                    memoryKey = "boot_context",
-                    summary = "Initialized R.I Command Session with inomokgoko/icynigma.ai primary routing and December 2026 temporal anchor.",
-                    contextTags = "boot,routing,inomokgoko,2026",
-                    importanceScore = 4,
-                    isPinned = true
-                )
-            )
-        }
-        if (memoryDao.countFacts() == 0) {
-            memoryDao.insertFact(
-                MemoryFactEntity(
-                    category = "Profile",
-                    title = "Iconic Media Entertainment (IME) • Iconic.ice",
-                    content = "Icynigma.ai [R.I] Systems v2.1 FROSTBITE — built by Inolofatseng Mokgoko (Iconic.ice). Intelligence, gone rogue.",
-                    isPinned = true
-                )
-            )
+            chatDao.insertThread(ChatThreadEntity(title = "Welcome"))
         }
         if (ggufDao.countModels() == 0) {
             ggufDao.insertModel(

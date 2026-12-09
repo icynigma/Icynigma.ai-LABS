@@ -97,49 +97,9 @@ export class IcynigmaCoreStore {
   }
 
   async ensureSeedData(): Promise<void> {
-    const facts = await this.getAllFacts();
-    if (facts.length === 0) {
-      await this.upsertFact({
-        category: "Profile",
-        title: "Iconic Media Entertainment (IME) • Iconic.ice",
-        content:
-          "Icynigma.ai [R.I] Systems v2.1 FROSTBITE — built by Inolofatseng Mokgoko (Iconic.ice). Intelligence, gone rogue.",
-        isPinned: true,
-        updatedAt: Date.now()
-      });
-      await this.upsertFact({
-        category: "2026 Context",
-        title: "Temporal Grounding — December 2026",
-        content:
-          "Current operating timeline is December 2026 (v2.1 FROSTBITE). Prioritize current 2026 affairs, live research, and modern engineering standards.",
-        isPinned: true,
-        updatedAt: Date.now()
-      });
-      await this.upsertFact({
-        category: "R.I System",
-        title: "The 5-Mind [R.I] Crew & Switchboard",
-        content:
-          "Crew: THE ORACLE, THE ROGUE, THE FORGE, THE EYE, THE PULSE. Hybrid Cascade: Ollama -> Free Cloud -> Loci Offline.",
-        isPinned: true,
-        updatedAt: Date.now()
-      });
-    }
-
     const threads = await this.getThreads();
     if (threads.length === 0) {
-      const tid = await this.createThread("R.I Command Session");
-      await this.upsertSessionMemory({
-        threadId: tid,
-        sessionTitle: "R.I Command Session",
-        memoryKey: "boot_context",
-        summary:
-          "Initialized Icynigma.ai Web Edition with inomokgoko/icynigma.ai primary routing and December 2026 temporal anchor.",
-        contextTags: "boot,routing,web,2026",
-        importanceScore: 4,
-        isPinned: true,
-        createdAt: Date.now(),
-        updatedAt: Date.now()
-      });
+      await this.createThread("Welcome");
     }
 
     const connectors = await this.getMcpConnectors();
