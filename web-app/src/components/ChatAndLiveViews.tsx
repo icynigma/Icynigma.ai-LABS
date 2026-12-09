@@ -451,6 +451,8 @@ export const LiveView: React.FC<{
           size={196}
         />
 
+        <AudioWaveVisualizer phase={phase} accentHex={activeAvatar.primary} />
+
         <div>
           <p className="text-xs font-mono uppercase tracking-widest" style={{ color: "var(--primary)" }}>
             {activeAvatar.name} • {phase}
@@ -580,3 +582,62 @@ export const LiveView: React.FC<{
     </div>
   );
 };
+
+export const AudioWaveVisualizer: React.FC<{ phase: LivePhase; accentHex: string }> = ({ phase, accentHex }) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    let animId: number;
+    let step = 0;
+
+    const render = () => {
+      step += phase === "LISTENING" || phase === "SPEAKING" ? 0.08 : 0.03;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      const w = canvas.width;
+      const h = canvas.height;
+      const centerY = h / 2;
+      const bars = 32;
+      const barWidth = w / bars;
+
+      for (let i = 0; i < bars; i++) {
+        const freq = Math.sin(step + i * 0.3) * Math.cos(step * 0.5 + i * 0.1);
+        const intensity = phase === "LISTENING" || phase === "SPEAKING" ? 0.85 : 0.3;
+        const barHeight = Math.abs(freq) * (h * 0.75) * intensity + 4;
+
+        const x = i * barWidth + 2;
+        const y = centerY - barHeight / 2;
+
+        const grad = ctx.createLinearGradient(x, y, x, y + barHeight);
+        grad.addColorStop(0, accentHex);
+        grad.addColorStop(1, "rgba(0, 240, 255, 0.2)");
+
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        if (typeof ctx.roundRect === "function") {
+          ctx.roundRect(x, y, barWidth - 4, barHeight, 4);
+        } else {
+          ctx.rect(x, y, barWidth - 4, barHeight);
+        }
+        ctx.fill();
+      }
+
+      animId = requestAnimationFrame(render);
+    };
+
+    render();
+    return () => cancelAnimationFrame(animId);
+  }, [phase, accentHex]);
+
+  return (
+    <div className="w-full max-w-xs mx-auto py-1">
+      <canvas ref={canvasRef} width={280} height={52} className="w-full h-12 rounded-xl" />
+    </div>
+  );
+};
+

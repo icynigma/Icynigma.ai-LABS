@@ -379,6 +379,25 @@ export const SettingsView: React.FC<{
 
   return (
     <div className="max-w-4xl mx-auto w-full p-4 space-y-4 overflow-y-auto h-full">
+      {/* Main Site & Deployment Link */}
+      <div className="obsidian-glass-panel rounded-2xl p-4 space-y-2">
+        <h3 className="text-sm font-bold" style={{ color: "var(--primary)" }}>
+          Main Live Deployment URL
+        </h3>
+        <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+          Access and share the primary hosted instance of Icynigma.ai [R.I] v2.1 FROSTBITE:
+        </p>
+        <a
+          href="https://ais-pre-hoblx3wafvkhb62bdu7yz7-775577789517.europe-west2.run.app"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-2 text-xs font-mono underline p-2.5 rounded-xl border w-full truncate"
+          style={{ background: "var(--surface-elevated)", borderColor: "var(--border)", color: "var(--primary)" }}
+        >
+          https://ais-pre-hoblx3wafvkhb62bdu7yz7-775577789517.europe-west2.run.app
+        </a>
+      </div>
+
       {/* Universal 4-Theme Liquid Glass 3D Selector */}
       <div className="obsidian-glass-panel rounded-2xl p-4 space-y-3">
         <div className="flex items-center gap-2">
