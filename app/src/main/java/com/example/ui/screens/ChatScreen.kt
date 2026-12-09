@@ -1,0 +1,1159 @@
+package com.example.ui.screens
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.StopCircle
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import coil.compose.AsyncImage
+import com.example.R
+import com.example.camera.CapturedCameraFrame
+import com.example.data.local.ChatMessageEntity
+import com.example.domain.CrewMember
+import com.example.domain.IcynigmaDefaults
+import com.example.domain.RouteOrigin
+import com.example.ui.AppUiState
+import com.example.ui.components.CameraXVisionDialog
+import com.example.ui.components.CyberAvatarPortrait
+import com.example.ui.components.IcynigmaLogoMark
+import com.example.ui.theme.LocalIcynigmaGlassTokens
+import com.example.voice.TtsPlaybackState
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ChatScreen(
+    state: AppUiState,
+    ttsState: TtsPlaybackState,
+    onComposerChange: (String) -> Unit,
+    onSendPrompt: () -> Unit,
+    onStopGeneration: () -> Unit,
+    onToggleWebSearch: () -> Unit,
+    onToggleCouncil: () -> Unit,
+    onSelectCrewLock: (CrewMember?) -> Unit,
+    onOpenTapTempo: () -> Unit,
+    onRecordTap: () -> Unit,
+    onResetTaps: () -> Unit,
+    onInsertTapBpm: () -> Unit,
+    onDismissTapTempo: () -> Unit,
+    onToggleChatAutoSpeak: (Boolean) -> Unit,
+    onToggleSpeakMessage: (Long, String) -> Unit,
+    onAttachImage: (Uri) -> Unit,
+    onAttachCameraXFrame: (CapturedCameraFrame) -> Unit,
+    onAnalyzeCameraXWithGemini: (CapturedCameraFrame, String) -> Unit,
+    onAttachDocument: (Uri) -> Unit,
+    onClearAttachment: () -> Unit,
+    onSelectThread: (Long) -> Unit,
+    onNewThread: () -> Unit,
+    onDeleteThread: (Long) -> Unit,
+    onOpenImeAuth: (String?) -> Unit,
+    onNavigateToLive: () -> Unit,
+    onDismissBanner: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val glassTokens = LocalIcynigmaGlassTokens.current
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val onPrimaryColor = MaterialTheme.colorScheme.onPrimary
+    val secondaryColor = MaterialTheme.colorScheme.secondary
+    val tertiaryColor = MaterialTheme.colorScheme.tertiary
+    val surfaceColor = glassTokens.panelContainerColor
+    val surfaceVariantColor = MaterialTheme.colorScheme.surfaceVariant
+    val onSurfaceColor = MaterialTheme.colorScheme.onSurface
+    val onSurfaceVariantColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val outlineColor = MaterialTheme.colorScheme.outline
+    val errorColor = MaterialTheme.colorScheme.error
+    var showThreadsSheet by remember { mutableStateOf(false) }
+    var showCameraXDialog by remember { mutableStateOf(false) }
+
+    val listState = rememberLazyListState()
+    LaunchedEffect(state.messages.size, state.messages.lastOrNull()?.content?.length) {
+        if (state.messages.isNotEmpty()) {
+            listState.animateScrollToItem(state.messages.lastIndex)
+        }
+    }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+        onResult = { uri -> uri?.let(onAttachImage) }
+    )
+
+    val documentPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+        onResult = { uri -> uri?.let(onAttachDocument) }
+    )
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+        onResult = { granted ->
+            if (granted) {
+                showCameraXDialog = true
+            } else {
+                onOpenImeAuth("Camera permission was denied. Enable Camera access in Android Settings to use CameraX Vision.")
+            }
+        }
+    )
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .imePadding(),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 760.dp)
+        ) {
+            // Top Telemetry Bar
+            ChatHeaderBar(
+                state = state,
+                onOpenThreads = { showThreadsSheet = true },
+                onOpenImeAuth = { onOpenImeAuth(null) }
+            )
+
+            // Status / Error Banner
+            AnimatedVisibility(visible = !state.errorMessage.isNullOrBlank() || !state.statusBanner.isNullOrBlank()) {
+                val isError = !state.errorMessage.isNullOrBlank()
+                val bannerAccent = if (isError) errorColor else glassTokens.statusPositiveColor
+                Surface(
+                    color = bannerAccent.copy(alpha = 0.14f),
+                    border = BorderStroke(
+                        1.dp,
+                        bannerAccent.copy(alpha = 0.5f)
+                    ),
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = state.errorMessage ?: state.statusBanner.orEmpty(),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = onSurfaceColor,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = onDismissBanner,
+                            modifier = Modifier.minimumInteractiveComponentSize()
+                        ) {
+                            Icon(Icons.Default.Close, contentDescription = "Dismiss banner", tint = onSurfaceVariantColor)
+                        }
+                    }
+                }
+            }
+
+            // Message Feed / Empty State
+            if (state.messages.isEmpty()) {
+                EmptyChatState(
+                    isImeSignedIn = state.isImeSignedIn,
+                    onQuickPrompt = { prompt ->
+                        onComposerChange(prompt)
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                )
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(state.messages, key = { it.id }) { msg ->
+                        val isSpeakingThis = ttsState.isSpeaking && ttsState.activeMessageId == msg.id
+                        ChatMessageCard(
+                            message = msg,
+                            isSpeaking = isSpeakingThis,
+                            onToggleSpeak = { onToggleSpeakMessage(msg.id, msg.content) }
+                        )
+                    }
+                }
+            }
+
+            // Pending Attachment Preview
+            AnimatedVisibility(visible = state.pendingAttachment != null) {
+                val attachment = state.pendingAttachment
+                if (attachment != null) {
+                    Surface(
+                        color = surfaceVariantColor,
+                        border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.5f)),
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            if (attachment.isImage) {
+                                AsyncImage(
+                                    model = Uri.parse(attachment.uriString),
+                                    contentDescription = "Attached preview image",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.AttachFile,
+                                    contentDescription = "Attached document",
+                                    tint = primaryColor
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = attachment.displayName,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = onSurfaceColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (attachment.isImage) "Multimodal Vision Payload" else "Document Context Attached",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = primaryColor
+                                )
+                            }
+                            IconButton(
+                                onClick = onClearAttachment,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("clear_attachment_button")
+                            ) {
+                                Icon(Icons.Default.Close, contentDescription = "Remove attachment", tint = onSurfaceVariantColor)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Composer Dock
+            Surface(
+                color = surfaceColor,
+                border = BorderStroke(1.dp, glassTokens.specularBorderBrush),
+                shadowElevation = if (glassTokens.isLight) 6.dp else 2.dp,
+                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    // v2.1 FROSTBITE 5-Crew Switchboard Selector
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FilterChip(
+                            selected = state.lockedCrew == null,
+                            onClick = { onSelectCrewLock(null) },
+                            label = { Text("Auto (${state.activeCrew.codename.removePrefix("THE ")})") },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = surfaceVariantColor.copy(alpha = 0.72f),
+                                labelColor = onSurfaceVariantColor,
+                                selectedContainerColor = primaryColor.copy(alpha = 0.18f),
+                                selectedLabelColor = primaryColor
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = state.lockedCrew == null,
+                                borderColor = outlineColor,
+                                selectedBorderColor = primaryColor.copy(alpha = 0.75f)
+                            ),
+                            modifier = Modifier.testTag("crew_chip_auto")
+                        )
+                        CrewMember.entries.forEach { member ->
+                            val isLocked = state.lockedCrew == member
+                            FilterChip(
+                                selected = isLocked,
+                                onClick = { onSelectCrewLock(if (isLocked) null else member) },
+                                label = { Text(member.codename.removePrefix("THE ")) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = surfaceVariantColor.copy(alpha = 0.72f),
+                                    labelColor = onSurfaceVariantColor,
+                                    selectedContainerColor = tertiaryColor.copy(alpha = 0.20f),
+                                    selectedLabelColor = primaryColor
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = isLocked,
+                                    borderColor = outlineColor,
+                                    selectedBorderColor = primaryColor.copy(alpha = 0.75f)
+                                ),
+                                modifier = Modifier.testTag("crew_chip_${member.id}")
+                            )
+                        }
+                    }
+
+                    // Quick Mode / Gating Strip
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            FilterChip(
+                                selected = state.webSearchToggleForNextPrompt,
+                                onClick = onToggleWebSearch,
+                                label = { Text("Web") },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Default.Public,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = surfaceVariantColor.copy(alpha = 0.72f),
+                                    labelColor = onSurfaceVariantColor,
+                                    iconColor = onSurfaceVariantColor,
+                                    selectedContainerColor = primaryColor.copy(alpha = 0.18f),
+                                    selectedLabelColor = primaryColor,
+                                    selectedLeadingIconColor = primaryColor
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = state.webSearchToggleForNextPrompt,
+                                    borderColor = outlineColor,
+                                    selectedBorderColor = primaryColor.copy(alpha = 0.75f)
+                                ),
+                                modifier = Modifier.testTag("toggle_web_search_chip")
+                            )
+                            FilterChip(
+                                selected = state.councilModeNextPrompt,
+                                onClick = onToggleCouncil,
+                                label = { Text("Council") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = surfaceVariantColor.copy(alpha = 0.72f),
+                                    labelColor = onSurfaceVariantColor,
+                                    selectedContainerColor = secondaryColor.copy(alpha = 0.18f),
+                                    selectedLabelColor = secondaryColor
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = state.councilModeNextPrompt,
+                                    borderColor = outlineColor,
+                                    selectedBorderColor = secondaryColor.copy(alpha = 0.75f)
+                                ),
+                                modifier = Modifier.testTag("toggle_council_chip")
+                            )
+                            FilterChip(
+                                selected = false,
+                                onClick = onOpenTapTempo,
+                                label = { Text("Tap BPM") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = surfaceVariantColor.copy(alpha = 0.72f),
+                                    labelColor = onSurfaceVariantColor
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = false,
+                                    borderColor = outlineColor
+                                ),
+                                modifier = Modifier.testTag("open_tap_tempo_chip")
+                            )
+                            FilterChip(
+                                selected = state.preferences.chatAutoSpeak,
+                                onClick = { onToggleChatAutoSpeak(!state.preferences.chatAutoSpeak) },
+                                label = { Text("Speak") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = if (state.preferences.chatAutoSpeak) {
+                                            Icons.AutoMirrored.Filled.VolumeUp
+                                        } else {
+                                            Icons.AutoMirrored.Filled.VolumeOff
+                                        },
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = surfaceVariantColor.copy(alpha = 0.72f),
+                                    labelColor = onSurfaceVariantColor,
+                                    iconColor = onSurfaceVariantColor,
+                                    selectedContainerColor = glassTokens.statusPositiveColor.copy(alpha = 0.16f),
+                                    selectedLabelColor = glassTokens.statusPositiveColor,
+                                    selectedLeadingIconColor = glassTokens.statusPositiveColor
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = state.preferences.chatAutoSpeak,
+                                    borderColor = outlineColor,
+                                    selectedBorderColor = glassTokens.statusPositiveColor.copy(alpha = 0.75f)
+                                ),
+                                modifier = Modifier.testTag("toggle_chat_autospeak_chip")
+                            )
+                            if (!state.isImeSignedIn) {
+                                Surface(
+                                    color = glassTokens.statusWarningColor.copy(alpha = 0.12f),
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier
+                                        .clickable { onOpenImeAuth(null) }
+                                        .testTag("guest_cap_badge")
+                                ) {
+                                    Text(
+                                        text = "${state.composerText.length} / 7,000",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (state.isGuestOverLimit) secondaryColor else glassTokens.statusWarningColor,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        // Attachment & Live Voice Action Icons
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = {
+                                    if (!state.isImeSignedIn) {
+                                        onOpenImeAuth("Image uploads are unlocked for signed-in IME Accounts.")
+                                    } else {
+                                        photoPickerLauncher.launch(
+                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                        )
+                                    }
+                                },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("attach_photo_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Image,
+                                    contentDescription = stringResource(R.string.cd_attach_photo),
+                                    tint = if (state.isImeSignedIn) primaryColor else glassTokens.textMutedColor
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    if (!state.isImeSignedIn) {
+                                        onOpenImeAuth("Camera Vision capture requires a signed-in IME Account.")
+                                    } else {
+                                        val hasCam = ContextCompat.checkSelfPermission(
+                                            context,
+                                            Manifest.permission.CAMERA
+                                        ) == PackageManager.PERMISSION_GRANTED
+                                        if (hasCam) {
+                                            showCameraXDialog = true
+                                        } else {
+                                            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                                        }
+                                    }
+                                },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("capture_camera_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.CameraAlt,
+                                    contentDescription = stringResource(R.string.cd_capture_camera),
+                                    tint = if (state.isImeSignedIn) primaryColor else glassTokens.textMutedColor
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    if (!state.isImeSignedIn) {
+                                        onOpenImeAuth("Document uploads require a signed-in IME Account.")
+                                    } else {
+                                        documentPickerLauncher.launch(arrayOf("text/*", "application/json", "application/pdf"))
+                                    }
+                                },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("attach_file_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.AttachFile,
+                                    contentDescription = stringResource(R.string.cd_attach_file),
+                                    tint = if (state.isImeSignedIn) primaryColor else glassTokens.textMutedColor
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    if (!state.isImeSignedIn) {
+                                        onOpenImeAuth("NIGMA-01 Live Voice is exclusive to signed-in IME Accounts.")
+                                    } else {
+                                        onNavigateToLive()
+                                    }
+                                },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("quick_live_button")
+                            ) {
+                                Icon(
+                                    imageVector = if (state.isImeSignedIn) Icons.Default.GraphicEq else Icons.Default.Lock,
+                                    contentDescription = stringResource(R.string.cd_live_voice),
+                                    tint = if (state.isImeSignedIn) secondaryColor else glassTokens.textMutedColor
+                                )
+                            }
+                        }
+                    }
+
+                    // Input + Send / Stop Row
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = state.composerText,
+                            onValueChange = onComposerChange,
+                            placeholder = {
+                                Text(
+                                    text = if (state.isImeSignedIn) {
+                                        "Command Icynigma.ai [R.I] or type @web..."
+                                    } else {
+                                        "Ask Icynigma.ai (Guest max 7,000 chars)..."
+                                    },
+                                    color = glassTokens.textMutedColor
+                                )
+                            },
+                            maxLines = 4,
+                            isError = state.isGuestOverLimit,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = onSurfaceColor,
+                                unfocusedTextColor = onSurfaceColor,
+                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                focusedBorderColor = primaryColor,
+                                unfocusedBorderColor = outlineColor,
+                                errorBorderColor = secondaryColor,
+                                cursorColor = primaryColor
+                            ),
+                            shape = MaterialTheme.shapes.medium,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("chat_composer_input")
+                        )
+
+                        Surface(
+                            color = if (state.isGenerating) secondaryColor else primaryColor,
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .size(52.dp)
+                                .clickable(
+                                    enabled = state.isGenerating || state.composerText.isNotBlank()
+                                ) {
+                                    if (state.isGenerating) onStopGeneration() else onSendPrompt()
+                                }
+                                .testTag("chat_send_button")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (state.isGenerating) Icons.Default.Stop else Icons.AutoMirrored.Filled.Send,
+                                    contentDescription = stringResource(R.string.cd_send_message),
+                                    tint = if (state.isGenerating) MaterialTheme.colorScheme.onSecondary else onPrimaryColor
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showThreadsSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showThreadsSheet = false },
+            containerColor = surfaceColor,
+            contentColor = onSurfaceColor
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("R.I Command Sessions", style = MaterialTheme.typography.titleLarge)
+                    TextButton(
+                        onClick = {
+                            onNewThread()
+                            showThreadsSheet = false
+                        },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("new_thread_button")
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null, tint = primaryColor)
+                        Spacer(Modifier.width(4.dp))
+                        Text("New Session", color = primaryColor)
+                    }
+                }
+                state.threads.forEach { thread ->
+                    val isSelected = thread.id == state.activeThreadId
+                    Surface(
+                        color = if (isSelected) primaryColor.copy(alpha = 0.12f) else surfaceVariantColor,
+                        border = BorderStroke(1.dp, if (isSelected) primaryColor else outlineColor),
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                onSelectThread(thread.id)
+                                showThreadsSheet = false
+                            }
+                            .testTag("thread_item_${thread.id}")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = thread.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = onSurfaceColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (state.threads.size > 1) {
+                                IconButton(
+                                    onClick = { onDeleteThread(thread.id) },
+                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                ) {
+                                    Icon(
+                                        Icons.Default.DeleteOutline,
+                                        contentDescription = "Delete session",
+                                        tint = onSurfaceVariantColor
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showCameraXDialog) {
+        CameraXVisionDialog(
+            onDismiss = { showCameraXDialog = false },
+            onAttachFrameOnly = { frame ->
+                showCameraXDialog = false
+                onAttachCameraXFrame(frame)
+            },
+            onAnalyzeFrameWithGemini = { frame, prompt ->
+                showCameraXDialog = false
+                onAnalyzeCameraXWithGemini(frame, prompt)
+            },
+            onPickFromGalleryFallback = {
+                photoPickerLauncher.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                )
+            }
+        )
+    }
+
+    if (state.showTapTempoDialog) {
+        AlertDialog(
+            onDismissRequest = onDismissTapTempo,
+            containerColor = surfaceColor,
+            title = {
+                Text("THE STUDIO — TAP TEMPO", color = primaryColor)
+            },
+            text = {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = state.tapBpmResult?.let { "$it BPM" } ?: "Tap 4–8 times to the beat",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = onSurfaceColor
+                    )
+                    Text(
+                        text = "${state.tapTimestampsMs.size} / 8 taps recorded",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = onSurfaceVariantColor
+                    )
+                    Button(
+                        onClick = onRecordTap,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = primaryColor,
+                            contentColor = onPrimaryColor
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(64.dp)
+                            .testTag("studio_tap_pad_button")
+                    ) {
+                        Text("TAP BEAT", fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(
+                        onClick = onResetTaps,
+                        border = BorderStroke(1.dp, outlineColor),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Reset Taps", color = onSurfaceVariantColor)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = onInsertTapBpm,
+                    enabled = state.tapBpmResult != null,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = glassTokens.statusPositiveColor,
+                        contentColor = onPrimaryColor
+                    )
+                ) {
+                    Text("Send Grid to Chat")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismissTapTempo) { Text("Close") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun ChatHeaderBar(
+    state: AppUiState,
+    onOpenThreads: () -> Unit,
+    onOpenImeAuth: () -> Unit
+) {
+    val glassTokens = LocalIcynigmaGlassTokens.current
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val tertiaryColor = MaterialTheme.colorScheme.tertiary
+    val onSurfaceColor = MaterialTheme.colorScheme.onSurface
+    val onSurfaceVariantColor = MaterialTheme.colorScheme.onSurfaceVariant
+
+    Surface(
+        color = glassTokens.panelContainerColor.copy(alpha = 0.94f),
+        border = BorderStroke(1.dp, glassTokens.specularBorderBrush),
+        shadowElevation = if (glassTokens.isLight) 4.dp else 1.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                IcynigmaLogoMark(modifier = Modifier.size(30.dp))
+                Column {
+                    Text(
+                        text = "Icynigma.ai",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = onSurfaceColor
+                    )
+                    val routeColor = when (state.activeRouteOrigin) {
+                        RouteOrigin.OLLAMA_PRIMARY -> glassTokens.statusPositiveColor
+                        RouteOrigin.OLLAMA_QWEN_FALLBACK -> glassTokens.statusWarningColor
+                        RouteOrigin.FREE_CLOUD_OPEN -> glassTokens.statusPositiveColor
+                        RouteOrigin.GEMINI_CLOUD_FALLBACK -> primaryColor
+                        RouteOrigin.LOCAL_OFFLINE_AGENT -> primaryColor
+                        RouteOrigin.TOOL_BRIDGE -> tertiaryColor
+                    }
+                    val crewTag = if (state.lockedCrew != null) {
+                        "${state.lockedCrew.codename} (Locked)"
+                    } else {
+                        "${state.activeCrew.codename} (Auto)"
+                    }
+                    Text(
+                        text = "$crewTag • ${state.activeRouteModel}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = routeColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                IconButton(
+                    onClick = onOpenThreads,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("threads_menu_button")
+                ) {
+                    Icon(Icons.Default.Forum, contentDescription = "Switch sessions", tint = onSurfaceVariantColor)
+                }
+
+                Surface(
+                    color = if (state.isImeSignedIn) MaterialTheme.colorScheme.surfaceVariant else primaryColor.copy(alpha = 0.14f),
+                    border = BorderStroke(
+                        1.dp,
+                        if (state.isImeSignedIn) MaterialTheme.colorScheme.outlineVariant else primaryColor
+                    ),
+                    shape = RoundedCornerShape(24.dp),
+                    modifier = Modifier
+                        .clickable(onClick = onOpenImeAuth)
+                        .testTag("header_ime_profile_button")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        val active = state.activeAccount
+                        if (active != null) {
+                            CyberAvatarPortrait(
+                                avatarId = active.avatarId,
+                                modifier = Modifier.size(24.dp),
+                                isSelected = true
+                            )
+                            Text(
+                                text = "@${active.handle}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = onSurfaceColor,
+                                maxLines = 1
+                            )
+                        } else {
+                            Text(
+                                text = "Guest • Sign In",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = primaryColor,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyChatState(
+    isImeSignedIn: Boolean,
+    onQuickPrompt: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val glassTokens = LocalIcynigmaGlassTokens.current
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val tertiaryColor = MaterialTheme.colorScheme.tertiary
+    val onSurfaceColor = MaterialTheme.colorScheme.onSurface
+    val onSurfaceVariantColor = MaterialTheme.colorScheme.onSurfaceVariant
+
+    val starterPrompts = listOf(
+        "/pulse Give me an amapiano beat idea in F minor",
+        "/council Is time real, or just something our brains make up?",
+        "/bpm 113",
+        "/help"
+    )
+    Column(
+        modifier = modifier.padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(84.dp)
+                .clip(CircleShape)
+                .background(
+                    Brush.radialGradient(
+                        listOf(
+                            primaryColor.copy(alpha = 0.22f),
+                            tertiaryColor.copy(alpha = 0.12f),
+                            glassTokens.panelContainerColor
+                        )
+                    )
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            IcynigmaLogoMark(modifier = Modifier.size(52.dp))
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(
+            text = "ICYNIGMA.AI // v2.1 FROSTBITE",
+            style = MaterialTheme.typography.headlineMedium,
+            color = onSurfaceColor
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = if (isImeSignedIn) {
+                "5-Mind [R.I] Crew (Oracle, Rogue, Forge, Eye, Pulse) • Top-5 Vault Memory, Studio Tools, Council, Journal & Free Cloud LLM ready."
+            } else {
+                "Guest Mode active (7,000 char limit). Switchboard, Studio tools & Free LLMs ready — sign in with IME for Vault Memory, Vision & Live Voice."
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = onSurfaceVariantColor
+        )
+        Spacer(Modifier.height(20.dp))
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(horizontal = 4.dp)
+        ) {
+            items(starterPrompts) { prompt ->
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    border = BorderStroke(1.dp, glassTokens.specularBorderBrush),
+                    shadowElevation = if (glassTokens.isLight) 3.dp else 1.dp,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier
+                        .widthIn(max = 220.dp)
+                        .clickable { onQuickPrompt(prompt) }
+                        .testTag("empty_quick_prompt_${starterPrompts.indexOf(prompt)}")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Icon(
+                            Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            tint = primaryColor,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = prompt,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = onSurfaceColor,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatMessageCard(
+    message: ChatMessageEntity,
+    isSpeaking: Boolean,
+    onToggleSpeak: () -> Unit
+) {
+    val glassTokens = LocalIcynigmaGlassTokens.current
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val secondaryColor = MaterialTheme.colorScheme.secondary
+    val isUser = message.role == "user"
+    val userContainerColor = if (glassTokens.isLight) {
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+    } else {
+        primaryColor.copy(alpha = 0.16f)
+    }
+    val bubbleTextColor = if (isUser && glassTokens.isLight) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start
+    ) {
+        Surface(
+            color = if (isUser) userContainerColor else glassTokens.panelContainerColor,
+            border = if (isUser) {
+                BorderStroke(1.dp, primaryColor.copy(alpha = 0.55f))
+            } else {
+                BorderStroke(1.dp, glassTokens.specularBorderBrush)
+            },
+            shadowElevation = if (glassTokens.isLight) 4.dp else 1.dp,
+            shape = RoundedCornerShape(
+                topStart = 16.dp,
+                topEnd = 16.dp,
+                bottomStart = if (isUser) 16.dp else 4.dp,
+                bottomEnd = if (isUser) 4.dp else 16.dp
+            ),
+            modifier = Modifier.widthIn(max = 560.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = if (isUser) "OPERATIVE" else "ICYNIGMA [R.I]",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isUser) primaryColor else secondaryColor,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        if (!isUser && !message.providerTag.isNullOrBlank()) {
+                            Text(
+                                text = "• ${message.providerTag}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    if (!isUser && message.content.isNotBlank()) {
+                        IconButton(
+                            onClick = onToggleSpeak,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("speak_message_${message.id}")
+                        ) {
+                            Icon(
+                                imageVector = if (isSpeaking) {
+                                    Icons.Default.StopCircle
+                                } else {
+                                    Icons.AutoMirrored.Filled.VolumeUp
+                                },
+                                contentDescription = if (isSpeaking) {
+                                    stringResource(R.string.cd_stop_speaking)
+                                } else {
+                                    stringResource(R.string.cd_speak_message)
+                                },
+                                tint = if (isSpeaking) secondaryColor else primaryColor
+                            )
+                        }
+                    }
+                }
+
+                if (!message.toolTrace.isNullOrBlank()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = "Tools: ${message.toolTrace}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = primaryColor,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+
+                if (!message.imageUri.isNullOrBlank()) {
+                    AsyncImage(
+                        model = Uri.parse(message.imageUri),
+                        contentDescription = "Uploaded vision image",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(170.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                    )
+                }
+
+                Text(
+                    text = message.content.ifBlank { "Synthesizing response..." },
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = bubbleTextColor
+                )
+            }
+        }
+    }
+}

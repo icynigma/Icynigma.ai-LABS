@@ -1,0 +1,6 @@
+{
+  "name": "Icynigma.ai",
+  "description": "Hybrid Ollama and Gemini AI agent with NIGMA-01 live voice, vision, persistent memory, and MCP connectors.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

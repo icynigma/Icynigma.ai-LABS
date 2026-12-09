@@ -1,0 +1,1803 @@
+package com.example.ui
+
+import android.app.Application
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.BuildConfig
+import com.example.camera.CapturedCameraFrame
+import com.example.data.local.AiSessionMemoryEntity
+import com.example.data.local.AppPreferences
+import com.example.data.local.ChatMessageEntity
+import com.example.data.local.ChatThreadEntity
+import com.example.data.local.GgufModelEntity
+import com.example.data.local.IcynigmaDatabase
+import com.example.data.local.IcynigmaRepository
+import com.example.data.local.ImeAccountEntity
+import com.example.data.local.LociLocalModelManager
+import com.example.data.local.LociRuntimeState
+import com.example.data.local.McpConnectorEntity
+import com.example.data.local.MemoryFactEntity
+import com.example.data.local.SettingsStore
+import com.example.data.local.UserPreferencesEntity
+import com.example.data.remote.FreeCloudLlmClient
+import com.example.data.remote.GeminiFallbackClient
+import com.example.data.remote.OllamaClient
+import com.example.data.remote.RogueWorkspaceManager
+import com.example.data.remote.WebSearchAndMcpClient
+import com.example.domain.CrewMember
+import com.example.domain.DuplexTelemetry
+import com.example.domain.FaceEvolutionEngine
+import com.example.domain.FaceGenUiState
+import com.example.domain.FrostbiteStudio
+import com.example.domain.HybridAiRouter
+import com.example.domain.IcynigmaDefaults
+import com.example.domain.InteractionPersonaDigest
+import com.example.domain.LivePersonaMode
+import com.example.domain.NigmaLiveState
+import com.example.domain.OllamaEndpointTarget
+import com.example.domain.OllamaModelInfo
+import com.example.controlroom.domain.ControlRoomCoordinator
+import com.example.domain.NavRoutes
+import com.example.domain.PendingAttachment
+import com.example.domain.RogueWorkspaceFile
+import com.example.domain.RouteOrigin
+import com.example.domain.StreamRoutingEvent
+import com.example.sync.DataSyncWorker
+import com.example.ui.components.IcynigmaCameraSnapshotBridge
+import com.example.voice.TtsPlaybackState
+import com.example.voice.VoiceAndTtsEngine
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+data class AppUiState(
+    val activeAccount: ImeAccountEntity? = null,
+    val savedAccounts: List<ImeAccountEntity> = emptyList(),
+    val preferences: AppPreferences = AppPreferences(),
+    val threads: List<ChatThreadEntity> = emptyList(),
+    val activeThreadId: Long? = null,
+    val messages: List<ChatMessageEntity> = emptyList(),
+    val memoryFacts: List<MemoryFactEntity> = emptyList(),
+    val sessionMemories: List<AiSessionMemoryEntity> = emptyList(),
+    val roomUserPreferences: UserPreferencesEntity? = null,
+    val ggufModels: List<GgufModelEntity> = emptyList(),
+    val mcpConnectors: List<McpConnectorEntity> = emptyList(),
+    val rogueFiles: List<RogueWorkspaceFile> = emptyList(),
+    val discoveredOllamaModels: List<OllamaModelInfo> = emptyList(),
+    val isOllamaReachable: Boolean = false,
+    val isScanningOllama: Boolean = false,
+    val ollamaStatusMessage: String = "Auto-Connect Standby — scanning Cloud / LAN / Localhost",
+    val activeOllamaEndpointLabel: String = "Auto-Connect (Zero-URL)",
+    val activeOllamaIsCloud: Boolean = false,
+    val isPullingOllamaModel: String? = null,
+    val activeCrew: CrewMember = CrewMember.ROGUE,
+    val lockedCrew: CrewMember? = null,
+    val councilModeNextPrompt: Boolean = false,
+    val showTapTempoDialog: Boolean = false,
+    val tapTimestampsMs: List<Long> = emptyList(),
+    val tapBpmResult: Double? = null,
+    val activeRouteOrigin: RouteOrigin = RouteOrigin.OLLAMA_PRIMARY,
+    val activeRouteModel: String = IcynigmaDefaults.DEFAULT_PRIMARY_MODEL,
+    val composerText: String = "",
+    val pendingAttachment: PendingAttachment? = null,
+    val webSearchToggleForNextPrompt: Boolean = false,
+    val isGenerating: Boolean = false,
+    val errorMessage: String? = null,
+    val statusBanner: String? = null,
+    val showImeAuthSheet: Boolean = false,
+    val gateReasonText: String? = null,
+    val livePersonaMode: LivePersonaMode = LivePersonaMode.NIGMA_TURN,
+    val lociRuntime: LociRuntimeState = LociRuntimeState(),
+    val forceOfflineMode: Boolean = false,
+    val showFaceEvolutionSheet: Boolean = false,
+    val faceGenState: FaceGenUiState = FaceGenUiState.Idle,
+    val savedGeneratedFacePaths: List<String> = emptyList(),
+    val pendingSideRoute: String? = null
+) {
+    val isImeSignedIn: Boolean get() = activeAccount != null
+    val guestCharsRemaining: Int get() = (IcynigmaDefaults.MAX_GUEST_CHARS - composerText.length).coerceAtLeast(0)
+    val isGuestOverLimit: Boolean get() = !isImeSignedIn && composerText.length > IcynigmaDefaults.MAX_GUEST_CHARS
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class AppViewModel(application: Application) : AndroidViewModel(application) {
+    private val db = IcynigmaDatabase.getInstance(application)
+    private val repository = IcynigmaRepository(db)
+    private val settingsStore = SettingsStore(application)
+    private val ollamaClient = OllamaClient()
+    private val geminiClient = GeminiFallbackClient()
+    private val freeCloudLlmClient = FreeCloudLlmClient()
+    private val webAndMcpClient = WebSearchAndMcpClient()
+    private val rogueWorkspace = RogueWorkspaceManager(application)
+    val lociModelManager = LociLocalModelManager(application)
+    private val router = HybridAiRouter(
+        context = application,
+        repository = repository,
+        ollamaClient = ollamaClient,
+        geminiClient = geminiClient,
+        freeCloudLlmClient = freeCloudLlmClient,
+        webAndMcpClient = webAndMcpClient,
+        rogueWorkspace = rogueWorkspace,
+        lociModelManager = lociModelManager
+    )
+    val voiceEngine = VoiceAndTtsEngine(application)
+    private val faceEvolutionEngine = FaceEvolutionEngine(application)
+    val ttsState: StateFlow<TtsPlaybackState> = voiceEngine.androidTtsService.state
+    val duplexTelemetry: StateFlow<DuplexTelemetry> = voiceEngine.duplexTelemetry
+    val cameraSnapshotBridge = IcynigmaCameraSnapshotBridge()
+    private val controlRoomCoordinator = ControlRoomCoordinator.getInstance(application)
+
+    private val activeThreadId = MutableStateFlow<Long?>(null)
+    private val ephemeralState = MutableStateFlow(EphemeralUiState())
+    private var generationJob: Job? = null
+    private var faceGenerationJob: Job? = null
+    private var resolvedOllamaEndpoint: OllamaEndpointTarget? = null
+
+    private data class EphemeralUiState(
+        val discoveredOllamaModels: List<OllamaModelInfo> = emptyList(),
+        val isOllamaReachable: Boolean = false,
+        val isScanningOllama: Boolean = false,
+        val ollamaStatusMessage: String = "Auto-Connecting Ollama (Cloud / LAN / Localhost)...",
+        val activeOllamaEndpointLabel: String = "Auto-Connect (Zero-URL)",
+        val activeOllamaIsCloud: Boolean = false,
+        val isPullingOllamaModel: String? = null,
+        val activeCrew: CrewMember = CrewMember.ROGUE,
+        val lockedCrew: CrewMember? = null,
+        val councilModeNextPrompt: Boolean = false,
+        val showTapTempoDialog: Boolean = false,
+        val tapTimestampsMs: List<Long> = emptyList(),
+        val tapBpmResult: Double? = null,
+        val activeRouteOrigin: RouteOrigin = RouteOrigin.OLLAMA_PRIMARY,
+        val activeRouteModel: String = IcynigmaDefaults.DEFAULT_PRIMARY_MODEL,
+        val composerText: String = "",
+        val pendingAttachment: PendingAttachment? = null,
+        val webSearchToggleForNextPrompt: Boolean = false,
+        val isGenerating: Boolean = false,
+        val errorMessage: String? = null,
+        val statusBanner: String? = null,
+        val showImeAuthSheet: Boolean = false,
+        val gateReasonText: String? = null,
+        val rogueFiles: List<RogueWorkspaceFile> = emptyList(),
+        val livePersonaMode: LivePersonaMode = LivePersonaMode.NIGMA_TURN,
+        val forceOfflineMode: Boolean = false,
+        val showFaceEvolutionSheet: Boolean = false,
+        val faceGenState: FaceGenUiState = FaceGenUiState.Idle,
+        val savedGeneratedFacePaths: List<String> = emptyList(),
+        val pendingSideRoute: String? = null
+    )
+
+    private val messagesFlow = activeThreadId.flatMapLatest { id ->
+        if (id == null) flowOf(emptyList()) else repository.observeMessages(id)
+    }
+
+    private data class RoomMemoryBundle(
+        val facts: List<MemoryFactEntity> = emptyList(),
+        val sessionMemories: List<AiSessionMemoryEntity> = emptyList(),
+        val roomPrefs: UserPreferencesEntity? = null
+    )
+
+    private val roomMemoryBundleFlow = combine(
+        repository.memoryFacts,
+        repository.allSessionMemories,
+        repository.roomUserPreferences
+    ) { facts, sessions, roomPrefs ->
+        RoomMemoryBundle(facts = facts, sessionMemories = sessions, roomPrefs = roomPrefs)
+    }
+
+    val uiState: StateFlow<AppUiState> = combine(
+        repository.activeAccount,
+        repository.allAccounts,
+        settingsStore.preferences,
+        repository.threads,
+        messagesFlow,
+        roomMemoryBundleFlow,
+        repository.ggufModels,
+        repository.mcpConnectors,
+        activeThreadId,
+        ephemeralState,
+        lociModelManager.runtimeState
+    ) { values ->
+        @Suppress("UNCHECKED_CAST")
+        val account = values[0] as ImeAccountEntity?
+        @Suppress("UNCHECKED_CAST")
+        val accounts = values[1] as List<ImeAccountEntity>
+        val prefs = values[2] as AppPreferences
+        @Suppress("UNCHECKED_CAST")
+        val threads = values[3] as List<ChatThreadEntity>
+        @Suppress("UNCHECKED_CAST")
+        val msgs = values[4] as List<ChatMessageEntity>
+        val memoryBundle = values[5] as RoomMemoryBundle
+        @Suppress("UNCHECKED_CAST")
+        val ggufs = values[6] as List<GgufModelEntity>
+        @Suppress("UNCHECKED_CAST")
+        val mcps = values[7] as List<McpConnectorEntity>
+        val currentThreadId = values[8] as Long?
+        val eph = values[9] as EphemeralUiState
+        val loci = values[10] as LociRuntimeState
+
+        AppUiState(
+            activeAccount = account,
+            savedAccounts = accounts,
+            preferences = prefs,
+            threads = threads,
+            activeThreadId = currentThreadId ?: threads.firstOrNull()?.id,
+            messages = msgs,
+            memoryFacts = memoryBundle.facts,
+            sessionMemories = memoryBundle.sessionMemories,
+            roomUserPreferences = memoryBundle.roomPrefs,
+            ggufModels = ggufs,
+            mcpConnectors = mcps,
+            rogueFiles = eph.rogueFiles,
+            discoveredOllamaModels = eph.discoveredOllamaModels,
+            isOllamaReachable = eph.isOllamaReachable,
+            isScanningOllama = eph.isScanningOllama,
+            ollamaStatusMessage = eph.ollamaStatusMessage,
+            activeOllamaEndpointLabel = eph.activeOllamaEndpointLabel,
+            activeOllamaIsCloud = eph.activeOllamaIsCloud,
+            isPullingOllamaModel = eph.isPullingOllamaModel,
+            activeCrew = eph.activeCrew,
+            lockedCrew = eph.lockedCrew,
+            councilModeNextPrompt = eph.councilModeNextPrompt,
+            showTapTempoDialog = eph.showTapTempoDialog,
+            tapTimestampsMs = eph.tapTimestampsMs,
+            tapBpmResult = eph.tapBpmResult,
+            activeRouteOrigin = eph.activeRouteOrigin,
+            activeRouteModel = eph.activeRouteModel,
+            composerText = eph.composerText,
+            pendingAttachment = eph.pendingAttachment,
+            webSearchToggleForNextPrompt = eph.webSearchToggleForNextPrompt,
+            isGenerating = eph.isGenerating,
+            errorMessage = eph.errorMessage,
+            statusBanner = eph.statusBanner,
+            showImeAuthSheet = eph.showImeAuthSheet,
+            gateReasonText = eph.gateReasonText,
+            livePersonaMode = eph.livePersonaMode,
+            lociRuntime = loci,
+            forceOfflineMode = eph.forceOfflineMode,
+            showFaceEvolutionSheet = eph.showFaceEvolutionSheet,
+            faceGenState = eph.faceGenState,
+            savedGeneratedFacePaths = eph.savedGeneratedFacePaths,
+            pendingSideRoute = eph.pendingSideRoute
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = AppUiState()
+    )
+
+    init {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.ensureDefaultSeedData()
+        }
+        viewModelScope.launch {
+            repository.threads.collect { list ->
+                if (activeThreadId.value == null && list.isNotEmpty()) {
+                    activeThreadId.value = list.first().id
+                }
+            }
+        }
+        viewModelScope.launch {
+            settingsStore.preferences.collect { prefs ->
+                voiceEngine.androidTtsService.setSpeechRate(prefs.ttsSpeechRate)
+                voiceEngine.androidTtsService.setPitch(prefs.ttsPitch)
+                repository.syncPreferencesFromAppPrefs(
+                    prefs = prefs,
+                    preferredAvatarId = uiState.value.activeAccount?.avatarId
+                )
+            }
+        }
+        refreshRogueFiles()
+        scanOllamaModels()
+    }
+
+    fun clearBanners() {
+        ephemeralState.update { it.copy(errorMessage = null, statusBanner = null) }
+    }
+
+    fun openImeAuthSheet(reason: String? = null) {
+        ephemeralState.update { it.copy(showImeAuthSheet = true, gateReasonText = reason) }
+    }
+
+    fun dismissImeAuthSheet() {
+        ephemeralState.update { it.copy(showImeAuthSheet = false, gateReasonText = null) }
+    }
+
+    fun signInImeAccount(handle: String, displayName: String, avatarId: Int) {
+        viewModelScope.launch {
+            repository.signInOrCreateAccount(handle, displayName, avatarId)
+            ephemeralState.update {
+                it.copy(
+                    showImeAuthSheet = false,
+                    gateReasonText = null,
+                    statusBanner = "IME Account active: @$handle"
+                )
+            }
+        }
+    }
+
+    fun switchImeAccount(accountId: Long) {
+        viewModelScope.launch {
+            repository.switchAccount(accountId)
+            ephemeralState.update { it.copy(showImeAuthSheet = false, gateReasonText = null) }
+        }
+    }
+
+    fun updateAccountAvatar(avatarId: Int) {
+        val active = uiState.value.activeAccount ?: return
+        viewModelScope.launch {
+            repository.updateAvatar(active.id, avatarId)
+        }
+    }
+
+    fun signOutToGuest() {
+        viewModelScope.launch {
+            voiceEngine.stopListening()
+            voiceEngine.stopSpeaking()
+            repository.signOutToGuest()
+            ephemeralState.update {
+                it.copy(
+                    pendingAttachment = null,
+                    showImeAuthSheet = false,
+                    statusBanner = "Switched to Guest Mode (7,000 char limit)"
+                )
+            }
+        }
+    }
+
+    fun updateComposerText(text: String) {
+        ephemeralState.update { it.copy(composerText = text, errorMessage = null) }
+    }
+
+    fun toggleWebSearchForNextPrompt() {
+        ephemeralState.update {
+            it.copy(webSearchToggleForNextPrompt = !it.webSearchToggleForNextPrompt)
+        }
+    }
+
+    fun setCrewLock(crew: CrewMember?) {
+        ephemeralState.update {
+            it.copy(
+                lockedCrew = crew,
+                activeCrew = crew ?: it.activeCrew,
+                statusBanner = if (crew == null) {
+                    "Switchboard: Auto-Routing restored"
+                } else {
+                    "Switchboard locked to ${crew.codename}"
+                }
+            )
+        }
+    }
+
+    fun toggleCouncilNextPrompt() {
+        ephemeralState.update {
+            it.copy(councilModeNextPrompt = !it.councilModeNextPrompt)
+        }
+    }
+
+    fun openTapTempoDialog() {
+        ephemeralState.update {
+            it.copy(showTapTempoDialog = true, tapTimestampsMs = emptyList(), tapBpmResult = null)
+        }
+    }
+
+    fun dismissTapTempoDialog() {
+        ephemeralState.update { it.copy(showTapTempoDialog = false) }
+    }
+
+    fun recordStudioTap() {
+        val now = System.currentTimeMillis()
+        ephemeralState.update { eph ->
+            val prev = eph.tapTimestampsMs
+            val list = if (prev.isNotEmpty() && now - prev.last() > 2500L) {
+                listOf(now)
+            } else {
+                (prev + now).takeLast(8)
+            }
+            val bpm = FrostbiteStudio.computeBpmFromTaps(list)
+            eph.copy(tapTimestampsMs = list, tapBpmResult = bpm)
+        }
+    }
+
+    fun resetStudioTaps() {
+        ephemeralState.update { it.copy(tapTimestampsMs = emptyList(), tapBpmResult = null) }
+    }
+
+    fun insertTapTempoIntoChat() {
+        val bpm = uiState.value.tapBpmResult ?: return
+        ephemeralState.update { it.copy(showTapTempoDialog = false) }
+        val report = FrostbiteStudio.analyzeBpm(bpm)
+        postLocalToolMessage("Studio /tap (${uiState.value.tapTimestampsMs.size} taps)", report)
+    }
+
+    fun selectThread(threadId: Long) {
+        activeThreadId.value = threadId
+    }
+
+    fun createNewThread() {
+        viewModelScope.launch {
+            val id = repository.createThread("R.I Session ${uiState.value.threads.size + 1}")
+            activeThreadId.value = id
+            ephemeralState.update { it.copy(lockedCrew = null, statusBanner = "Started fresh R.I session") }
+        }
+    }
+
+    fun deleteThread(threadId: Long) {
+        viewModelScope.launch {
+            repository.deleteThread(threadId)
+            if (activeThreadId.value == threadId) {
+                activeThreadId.value = uiState.value.threads.firstOrNull { it.id != threadId }?.id
+            }
+        }
+    }
+
+    fun attachImageUri(uri: Uri) {
+        if (!uiState.value.isImeSignedIn) {
+            openImeAuthSheet("Vision and image uploads require a signed-in IME Account.")
+            return
+        }
+        val name = resolveFileName(uri) ?: "image_capture.jpg"
+        ephemeralState.update {
+            it.copy(
+                pendingAttachment = PendingAttachment(
+                    uriString = uri.toString(),
+                    displayName = name,
+                    isImage = true
+                )
+            )
+        }
+    }
+
+    fun attachCameraXFrame(frame: CapturedCameraFrame) {
+        if (!uiState.value.isImeSignedIn) {
+            openImeAuthSheet("CameraX Vision requires a signed-in IME Account.")
+            return
+        }
+        ephemeralState.update {
+            it.copy(
+                pendingAttachment = PendingAttachment(
+                    uriString = frame.uri.toString(),
+                    displayName = "${frame.fileName} (${frame.width}x${frame.height})",
+                    isImage = true
+                ),
+                statusBanner = "CameraX frame captured (${frame.width}x${frame.height})"
+            )
+        }
+    }
+
+    fun analyzeCameraXFrameWithGemini(frame: CapturedCameraFrame, prompt: String) {
+        if (!uiState.value.isImeSignedIn) {
+            openImeAuthSheet("CameraX Vision requires a signed-in IME Account.")
+            return
+        }
+        val attachment = PendingAttachment(
+            uriString = frame.uri.toString(),
+            displayName = "${frame.fileName} (${frame.width}x${frame.height})",
+            isImage = true
+        )
+        sendPrompt(
+            overridePrompt = prompt,
+            speakResponseAfter = false,
+            overrideAttachment = attachment,
+            preferGeminiVision = true
+        )
+    }
+
+    fun attachDocumentUri(uri: Uri) {
+        if (!uiState.value.isImeSignedIn) {
+            openImeAuthSheet("File uploads require a signed-in IME Account.")
+            return
+        }
+        viewModelScope.launch {
+            val name = resolveFileName(uri) ?: "document.txt"
+            val snippet = withContext(Dispatchers.IO) {
+                runCatching {
+                    getApplication<Application>().contentResolver.openInputStream(uri)
+                        ?.bufferedReader()
+                        ?.use { it.readText().take(6_000) }
+                }.getOrNull()
+            }
+            ephemeralState.update {
+                it.copy(
+                    pendingAttachment = PendingAttachment(
+                        uriString = uri.toString(),
+                        displayName = name,
+                        isImage = false,
+                        textSnippet = snippet ?: "Attached binary file ($name)"
+                    )
+                )
+            }
+        }
+    }
+
+    fun clearPendingAttachment() {
+        ephemeralState.update { it.copy(pendingAttachment = null) }
+    }
+
+    fun sendPrompt(
+        overridePrompt: String? = null,
+        speakResponseAfter: Boolean = false,
+        overrideAttachment: PendingAttachment? = null,
+        preferGeminiVision: Boolean = false,
+        isFullDuplexTurn: Boolean = false
+    ) {
+        val state = uiState.value
+        val rawPrompt = (overridePrompt ?: state.composerText).trim()
+        if (rawPrompt.isEmpty() || (state.isGenerating && !isFullDuplexTurn)) return
+
+        // Handle v2.1 FROSTBITE slash commands before model inference
+        if (overridePrompt == null && rawPrompt.startsWith("/")) {
+            val handled = handleSlashCommand(rawPrompt, state)
+            if (handled.consumed) {
+                ephemeralState.update { it.copy(composerText = "", errorMessage = null) }
+                if (handled.rewrittenPrompt == null) return
+            }
+        }
+
+        val isCouncilCommand = rawPrompt.lowercase().startsWith("/council")
+        val useCouncil = isCouncilCommand || state.councilModeNextPrompt
+        val crewFromSlash = if (rawPrompt.startsWith("/")) {
+            val cmdToken = rawPrompt.substringBefore(' ').lowercase()
+            CrewMember.fromCommandToken(cmdToken)
+        } else {
+            null
+        }
+        val prompt = when {
+            isCouncilCommand -> rawPrompt.removePrefix("/council").removePrefix("/COUNCIL").trim()
+            crewFromSlash != null -> rawPrompt.substringAfter(' ', "").trim()
+            else -> rawPrompt
+        }
+        if (prompt.isEmpty()) return
+
+        val rawAttachment = overrideAttachment ?: state.pendingAttachment
+
+        // Strict Guest Gating
+        if (!state.isImeSignedIn) {
+            if (prompt.length > IcynigmaDefaults.MAX_GUEST_CHARS) {
+                openImeAuthSheet("Guest messages are strictly capped at 7,000 characters.")
+                return
+            }
+            if (rawAttachment != null) {
+                openImeAuthSheet("Attachments are restricted to signed-in IME Accounts.")
+                return
+            }
+        }
+
+        val attachment = if (state.isImeSignedIn) rawAttachment else null
+        val forceWeb = state.webSearchToggleForNextPrompt
+        val effectiveLockedCrew = crewFromSlash ?: state.lockedCrew
+
+        if (overridePrompt == null) {
+            ephemeralState.update {
+                it.copy(
+                    composerText = "",
+                    pendingAttachment = null,
+                    webSearchToggleForNextPrompt = false,
+                    councilModeNextPrompt = false,
+                    errorMessage = null
+                )
+            }
+        }
+
+        generationJob?.cancel()
+        generationJob = viewModelScope.launch {
+            val threadId = state.activeThreadId ?: repository.createThread("R.I Session").also {
+                activeThreadId.value = it
+            }
+            val historySnapshot = repository.getMessagesSnapshot(threadId)
+            if (historySnapshot.isEmpty()) {
+                repository.renameThread(threadId, prompt.take(36))
+            }
+
+            repository.insertMessage(
+                ChatMessageEntity(
+                    threadId = threadId,
+                    role = "user",
+                    content = if (useCouncil) "/council $prompt" else prompt,
+                    imageUri = if (attachment?.isImage == true) attachment.uriString else null,
+                    attachmentName = attachment?.displayName
+                )
+            )
+
+            val assistantMsgId = repository.insertMessage(
+                ChatMessageEntity(
+                    threadId = threadId,
+                    role = "assistant",
+                    content = "",
+                    providerTag = if (useCouncil) "THE COUNCIL • Convening..." else "Switchboard Routing..."
+                )
+            )
+
+            ephemeralState.update { it.copy(isGenerating = true, errorMessage = null) }
+            if (isFullDuplexTurn) {
+                voiceEngine.beginDuplexAssistantResponse(assistantMsgId)
+            } else if (speakResponseAfter) {
+                voiceEngine.setThinkingState()
+            }
+
+            val accumulated = StringBuilder()
+            var currentTag = state.preferences.selectedModelId
+            var currentTrace: String? = null
+            var chosenCrewCodename = (effectiveLockedCrew ?: state.activeCrew).codename
+
+            try {
+                val flow = if (useCouncil) {
+                    router.streamCouncilResponse(
+                        threadId = threadId,
+                        question = prompt,
+                        attachment = attachment,
+                        prefs = state.preferences,
+                        isImeSignedIn = state.isImeSignedIn,
+                        forceOfflineMode = state.forceOfflineMode
+                    )
+                } else {
+                    router.streamAssistantResponse(
+                        threadId = threadId,
+                        userPrompt = prompt,
+                        history = historySnapshot,
+                        attachment = attachment,
+                        prefs = state.preferences,
+                        isImeSignedIn = state.isImeSignedIn,
+                        forceWebSearch = forceWeb,
+                        preferGeminiVision = preferGeminiVision,
+                        lockedCrew = effectiveLockedCrew,
+                        stickyCrew = state.activeCrew,
+                        isFullDuplexVoiceMode = isFullDuplexTurn,
+                        forceOfflineMode = state.forceOfflineMode
+                    )
+                }
+
+                flow.collect { event ->
+                    when (event) {
+                        is StreamRoutingEvent.CrewSelected -> {
+                            chosenCrewCodename = event.crew.codename
+                            ephemeralState.update { it.copy(activeCrew = event.crew) }
+                        }
+                        is StreamRoutingEvent.ToolTrace -> {
+                            currentTrace = event.summary
+                            repository.updateMessage(
+                                assistantMsgId,
+                                accumulated.toString(),
+                                currentTag,
+                                currentTrace
+                            )
+                        }
+                        is StreamRoutingEvent.RouteSelected -> {
+                            currentTag = "${event.origin.label} (${event.modelLabel})"
+                            ephemeralState.update {
+                                it.copy(
+                                    activeRouteOrigin = event.origin,
+                                    activeRouteModel = event.modelLabel
+                                )
+                            }
+                            repository.updateMessage(
+                                assistantMsgId,
+                                accumulated.toString(),
+                                currentTag,
+                                currentTrace
+                            )
+                        }
+                        is StreamRoutingEvent.Token -> {
+                            accumulated.append(event.delta)
+                            if (isFullDuplexTurn) {
+                                voiceEngine.pushDuplexToken(
+                                    delta = event.delta,
+                                    autoSpeakEnabled = state.preferences.voiceAutoSpeak
+                                )
+                            }
+                            repository.updateMessage(
+                                assistantMsgId,
+                                accumulated.toString(),
+                                currentTag,
+                                currentTrace
+                            )
+                        }
+                        StreamRoutingEvent.Completed -> Unit
+                    }
+                }
+
+                val finalText = accumulated.toString().ifBlank {
+                    "No response text received from model."
+                }
+                repository.updateMessage(assistantMsgId, finalText, currentTag, currentTrace)
+
+                val threadTitle = state.threads.firstOrNull { it.id == threadId }?.title ?: prompt.take(36)
+                if (state.isImeSignedIn && accumulated.isNotBlank()) {
+                    repository.saveSessionMemory(
+                        AiSessionMemoryEntity(
+                            threadId = threadId,
+                            sessionTitle = threadTitle,
+                            memoryKey = prompt.take(40),
+                            summary = finalText.take(240),
+                            contextTags = "$chosenCrewCodename,$currentTag",
+                            importanceScore = 3,
+                            isPinned = false
+                        )
+                    )
+                }
+
+                // The Journal — auto-save every conversation turn to Markdown
+                if (accumulated.isNotBlank()) {
+                    rogueWorkspace.appendJournalTurn(
+                        sessionTitle = threadTitle,
+                        crewCodename = chosenCrewCodename,
+                        userPrompt = prompt,
+                        assistantReply = finalText
+                    )
+                    refreshRogueFiles()
+                }
+
+                if (isFullDuplexTurn && state.isImeSignedIn) {
+                    voiceEngine.finishDuplexResponse(
+                        fallbackFullText = finalText,
+                        autoSpeakEnabled = state.preferences.voiceAutoSpeak
+                    )
+                } else if (speakResponseAfter && state.isImeSignedIn && state.preferences.voiceAutoSpeak) {
+                    voiceEngine.speak(
+                        text = finalText,
+                        elevenLabsApiKey = state.preferences.elevenLabsApiKey,
+                        elevenLabsVoiceId = state.preferences.elevenLabsVoiceId,
+                        messageId = assistantMsgId
+                    )
+                } else if (!speakResponseAfter && state.preferences.chatAutoSpeak) {
+                    voiceEngine.speakMessageWithAndroidTts(finalText, assistantMsgId)
+                }
+            } catch (e: CancellationException) {
+                if (speakResponseAfter && !isFullDuplexTurn) voiceEngine.setIdleState()
+                throw e
+            } catch (e: Exception) {
+                val errText = e.localizedMessage ?: "Generation failed."
+                repository.updateMessage(
+                    assistantMsgId,
+                    if (accumulated.isNotBlank()) accumulated.toString() else "Error: $errText",
+                    "Error",
+                    currentTrace
+                )
+                ephemeralState.update { it.copy(errorMessage = errText) }
+                if (isFullDuplexTurn) {
+                    voiceEngine.finishDuplexResponse("", autoSpeakEnabled = false)
+                } else if (speakResponseAfter) {
+                    voiceEngine.setIdleState()
+                }
+            } finally {
+                ephemeralState.update { it.copy(isGenerating = false) }
+            }
+        }
+    }
+
+    private data class SlashHandleResult(
+        val consumed: Boolean,
+        val rewrittenPrompt: String? = null
+    )
+
+    private fun handleSlashCommand(raw: String, state: AppUiState): SlashHandleResult {
+        val parts = raw.split(Regex("\\s+"), limit = 2)
+        val cmd = parts[0].lowercase(java.util.Locale.US)
+        val arg = parts.getOrNull(1)?.trim().orEmpty()
+
+        // Crew locks: /oracle, /rogue, /forge, /eye, /pulse
+        val crew = CrewMember.fromCommandToken(cmd)
+        if (crew != null) {
+            return if (arg.isBlank()) {
+                setCrewLock(crew)
+                SlashHandleResult(consumed = true, rewrittenPrompt = null)
+            } else {
+                SlashHandleResult(consumed = false, rewrittenPrompt = raw)
+            }
+        }
+
+        return when (cmd) {
+            "/auto" -> {
+                setCrewLock(null)
+                SlashHandleResult(consumed = true)
+            }
+            "/new" -> {
+                createNewThread()
+                SlashHandleResult(consumed = true)
+            }
+            "/bpm" -> {
+                val bpm = arg.toDoubleOrNull()
+                val text = if (bpm != null) {
+                    FrostbiteStudio.analyzeBpm(bpm)
+                } else {
+                    "Usage: `/bpm 113` (computes beat, 1/8, 1/16, dotted delay, triplet, bar & 16-bar timing)"
+                }
+                postLocalToolMessage("Studio /bpm $arg", text)
+                SlashHandleResult(consumed = true)
+            }
+            "/key" -> {
+                val text = FrostbiteStudio.analyzeKey(arg)
+                postLocalToolMessage("Studio /key $arg", text)
+                SlashHandleResult(consumed = true)
+            }
+            "/tap" -> {
+                openTapTempoDialog()
+                SlashHandleResult(consumed = true)
+            }
+            "/remember" -> {
+                if (arg.isBlank()) {
+                    postLocalToolMessage("Vault", "Usage: `/remember <fact to save>`")
+                } else if (!state.isImeSignedIn) {
+                    openImeAuthSheet("The Vault memory storage requires a signed-in IME Account.")
+                } else {
+                    addMemoryFact("Vault", arg.take(48), arg)
+                    postLocalToolMessage("Vault /remember", "Saved to Vault: \"$arg\"")
+                }
+                SlashHandleResult(consumed = true)
+            }
+            "/memories" -> {
+                val listText = if (state.memoryFacts.isEmpty()) {
+                    "The Vault is empty. Use `/remember <fact>` to store persistent memories."
+                } else {
+                    buildString {
+                        appendLine("## THE VAULT (${state.memoryFacts.size} Memories)")
+                        state.memoryFacts.forEach { fact ->
+                            appendLine("- **#${fact.id}** [${fact.category}] **${fact.title}**: ${fact.content}")
+                        }
+                        append("\nUse `/forget <id>` to remove any entry.")
+                    }
+                }
+                postLocalToolMessage("Vault /memories", listText)
+                SlashHandleResult(consumed = true)
+            }
+            "/forget" -> {
+                val id = arg.toLongOrNull()
+                if (id == null) {
+                    postLocalToolMessage("Vault /forget", "Usage: `/forget <numeric id>` (check IDs with `/memories`)")
+                } else {
+                    deleteMemoryFact(id)
+                    postLocalToolMessage("Vault /forget #$id", "Deleted Vault memory #$id.")
+                }
+                SlashHandleResult(consumed = true)
+            }
+            "/save" -> {
+                val lastReply = state.messages.lastOrNull { it.role == "assistant" && it.content.isNotBlank() }?.content
+                if (lastReply.isNullOrBlank()) {
+                    postLocalToolMessage("Journal /save", "No assistant reply yet to export.")
+                } else {
+                    viewModelScope.launch {
+                        rogueWorkspace.exportAnswerToJournal(arg.ifBlank { null }, lastReply)
+                            .onSuccess { msg ->
+                                refreshRogueFiles()
+                                postLocalToolMessage("Journal /save", msg)
+                            }
+                            .onFailure { err ->
+                                ephemeralState.update { it.copy(errorMessage = err.message) }
+                            }
+                    }
+                }
+                SlashHandleResult(consumed = true)
+            }
+            "/read" -> {
+                if (arg.isBlank()) {
+                    postLocalToolMessage("Web Reader", "Usage: `/read https://example.com`")
+                } else {
+                    viewModelScope.launch {
+                        webAndMcpClient.readWebpage(arg)
+                            .onSuccess { md ->
+                                postLocalToolMessage("Jina Web Reader ($arg)", md)
+                            }
+                            .onFailure { err ->
+                                postLocalToolMessage("Web Reader Error", "Failed to read `$arg`: ${err.message ?: "Unreachable"}")
+                            }
+                    }
+                }
+                SlashHandleResult(consumed = true)
+            }
+            "/mcp" -> {
+                if (!state.isImeSignedIn) {
+                    openImeAuthSheet("MCP tool execution requires a signed-in IME Account.")
+                } else if (arg.isBlank()) {
+                    postLocalToolMessage("MCP Bridge", "Usage: `/mcp <query>`")
+                } else {
+                    val activeConnector = state.mcpConnectors.firstOrNull { it.isEnabled }
+                    if (activeConnector == null) {
+                        postLocalToolMessage("MCP Bridge", "No enabled MCP or REST connector found. Enable one in Settings.")
+                    } else {
+                        val toolName = activeConnector.discoveredTools
+                            .split(",")
+                            .map { it.trim() }
+                            .firstOrNull { it.isNotEmpty() } ?: "query"
+                        viewModelScope.launch {
+                            webAndMcpClient.invokeMcpOrRest(
+                                endpointUrl = activeConnector.endpointUrl,
+                                connectorType = activeConnector.connectorType,
+                                toolName = toolName,
+                                queryInput = arg
+                            ).onSuccess { out ->
+                                postLocalToolMessage("MCP [${activeConnector.name} / $toolName]", out)
+                            }.onFailure { err ->
+                                postLocalToolMessage("MCP Error [${activeConnector.name}]", err.message ?: "Execution failed")
+                            }
+                        }
+                    }
+                }
+                SlashHandleResult(consumed = true)
+            }
+            "/doctor" -> {
+                runCrewDoctorToChat()
+                SlashHandleResult(consumed = true)
+            }
+            "/control" -> {
+                if (arg.isBlank()) {
+                    ephemeralState.update { it.copy(pendingSideRoute = NavRoutes.CONTROLROOM) }
+                } else {
+                    viewModelScope.launch {
+                        val report = controlRoomCoordinator.executeCommand(
+                            prompt = arg,
+                            sourceApp = "Icynigma.ai",
+                            prefs = state.preferences,
+                            forceSimulator = state.forceOfflineMode
+                        )
+                        val body = buildString {
+                            appendLine("## CONTROLROOM DEVICE ACTION (`${report.status}`)")
+                            appendLine("**Task:** ${report.prompt}")
+                            appendLine("**Mode:** ${report.executionMode} • **Planner:** ${report.engineUsed}")
+                            appendLine()
+                            report.stepLogs.forEach { appendLine("- $it") }
+                            appendLine()
+                            append(report.summary)
+                        }
+                        postLocalToolMessage("ControlRoom /control", body)
+                    }
+                }
+                SlashHandleResult(consumed = true)
+            }
+            "/controlroom" -> {
+                ephemeralState.update { it.copy(pendingSideRoute = NavRoutes.CONTROLROOM) }
+                SlashHandleResult(consumed = true)
+            }
+            "/codereddit" -> {
+                ephemeralState.update { it.copy(pendingSideRoute = NavRoutes.CODEREDDIT) }
+                SlashHandleResult(consumed = true)
+            }
+            "/help" -> {
+                val helpText = buildString {
+                    appendLine("## ICYNIGMA.AI [R.I] v2.1 FROSTBITE — COMMANDS")
+                    appendLine("- **`/oracle`, `/rogue`, `/forge`, `/eye`, `/pulse`** — Lock to one crew member (or prefix a question)")
+                    appendLine("- **`/auto`** — Restore Switchboard sticky auto-routing")
+                    appendLine("- **`/council <question>`** — Convene the crew & synthesize disagreements")
+                    appendLine("- **`/control <task>` · `/controlroom`** — Automate Android UI via ControlRoom & Room Graphify")
+                    appendLine("- **`/codereddit`** — Open the CodeReddit IDE side utility")
+                    appendLine("- **`/bpm 113` · `/key F minor` · `/tap`** — Offline Studio music maths")
+                    appendLine("- **`/remember <fact>` · `/memories` · `/forget <id>`** — Manage Vault memory")
+                    appendLine("- **`/read <url>` · `/mcp <query>`** — Live Webpage Reader & MCP Tool Runner")
+                    appendLine("- **`/save [name]` · `/new`** — Export last reply to Journal / start fresh session")
+                    appendLine("- **`/doctor`** — Inspect Ollama crew models & Free Cloud LLM readiness")
+                }
+                postLocalToolMessage("FROSTBITE /help", helpText)
+                SlashHandleResult(consumed = true)
+            }
+            else -> SlashHandleResult(consumed = false, rewrittenPrompt = raw)
+        }
+    }
+
+    fun consumePendingSideRoute() {
+        ephemeralState.update { it.copy(pendingSideRoute = null) }
+    }
+
+    fun runCrewDoctorToChat() {
+        viewModelScope.launch {
+            val stateSnapshot = uiState.value
+            val prefs = stateSnapshot.preferences
+            val allowCloud = !stateSnapshot.forceOfflineMode && HybridAiRouter.isInternetAvailable(getApplication())
+            val discovery = ollamaClient.resolveEndpointAndFetchTags(
+                context = getApplication(),
+                customOverrideUrl = prefs.ollamaBaseUrl,
+                autoConnectEnabled = prefs.ollamaAutoConnect,
+                allowCloudEndpoints = allowCloud
+            )
+            resolvedOllamaEndpoint = discovery.endpoint
+            val discovered = discovery.models
+            val installedLower = discovered.map { it.name.lowercase(java.util.Locale.US) }.toSet()
+            val hasCloudKey = !BuildConfig.OLLAMA_API_KEY.isBlank() &&
+                !BuildConfig.OLLAMA_API_KEY.endsWith("_DEFAULT_VALUE", ignoreCase = true)
+            val hasSharedHost = !BuildConfig.OLLAMA_SHARED_HOST.isBlank() &&
+                !BuildConfig.OLLAMA_SHARED_HOST.endsWith("_DEFAULT_VALUE", ignoreCase = true)
+            val loci = lociModelManager.runtimeState.value
+            val hw = loci.hardware
+
+            val report = buildString {
+                appendLine("## ICYNIGMA.AI [R.I] v2.1 FROSTBITE — DOCTOR")
+                appendLine("**Loci Local AI Agent:** ACTIVE (`${loci.loadedModelLabel}` • ${hw.availableRamMb}/${hw.totalRamMb} MB RAM • ${hw.cpuCores} cores • Quant `${hw.recommendedQuant}`)")
+                appendLine(
+                    "**Zero-URL Ollama Auto-Connect:** ${
+                        discovery.endpoint?.let { "ONLINE via ${it.sourceLabel} (${discovered.size} models)" }
+                            ?: "STANDBY (Loci Offline Agent Active)"
+                    }"
+                )
+                appendLine("- **Ollama Cloud Secret (`OLLAMA_API_KEY`):** ${if (hasCloudKey) "Configured" else "Not configured"}")
+                appendLine("- **Shared Ollama Secret (`OLLAMA_SHARED_HOST`):** ${if (hasSharedHost) "Configured" else "Not configured"}")
+                appendLine("- **Local/LAN Auto-Discovery:** ${if (prefs.ollamaAutoConnect) "Enabled" else "Disabled"}")
+                appendLine("- **Network Mode:** ${if (allowCloud) "Hybrid Online + Local" else "100% Offline Local Mode"}")
+                appendLine()
+                appendLine("### 5-Member Crew Check (inomokgoko Defaults)")
+                CrewMember.entries.forEach { member ->
+                    val has21 = member.primaryTag.lowercase(java.util.Locale.US) in installedLower
+                    val hasBase = member.baseTag.lowercase(java.util.Locale.US) in installedLower
+                    val lociItem = loci.models.firstOrNull { it.spec.id.equals(member.primaryTag, true) }
+                    val status = when {
+                        has21 -> "[ok] ${member.primaryTag} (Ollama)"
+                        hasBase -> "[base only] ${member.baseTag}"
+                        lociItem != null -> "[Loci ${lociItem.status.name.lowercase()}] ${member.primaryTag}"
+                        else -> "[offline agent ready] ${member.primaryTag}"
+                    }
+                    appendLine("- **${member.codename}** (${member.runsOn}): $status")
+                }
+                appendLine()
+                appendLine("### Free Cloud Backends")
+                appendLine("- **Firebase Gemini Free Tier**: ${if (prefs.geminiFallbackEnabled) "READY (`gemini-3.8-flash` -> `gemini-3.5-flash-lite`)" else "Disabled"}")
+                appendLine("- **Pollinations Zero-Key**: READY (`pollinations/openai`)")
+                appendLine("- **OpenRouter (:free)**: ${if (prefs.openRouterApiKey.isNotBlank()) "Key Configured" else "Optional key empty"}")
+                append("- **Groq Free LPU**: ${if (prefs.groqApiKey.isNotBlank()) "Key Configured" else "Optional key empty"}")
+            }
+            postLocalToolMessage("FROSTBITE Doctor", report)
+        }
+    }
+
+    private fun postLocalToolMessage(toolLabel: String, markdownBody: String) {
+        viewModelScope.launch {
+            val state = uiState.value
+            val threadId = state.activeThreadId ?: repository.createThread("R.I Session").also {
+                activeThreadId.value = it
+            }
+            repository.insertMessage(
+                ChatMessageEntity(
+                    threadId = threadId,
+                    role = "assistant",
+                    content = markdownBody,
+                    providerTag = "${RouteOrigin.TOOL_BRIDGE.label} ($toolLabel)",
+                    toolTrace = toolLabel
+                )
+            )
+        }
+    }
+
+    fun stopGeneration() {
+        generationJob?.cancel()
+        ephemeralState.update { it.copy(isGenerating = false) }
+        if (voiceEngine.liveState.value == NigmaLiveState.THINKING) {
+            voiceEngine.setIdleState()
+        }
+    }
+
+    // Live Mode NIGMA-01 & Icynigma Flow Full-Duplex
+    fun setLivePersonaMode(mode: LivePersonaMode) {
+        if (uiState.value.livePersonaMode == mode) return
+        stopLiveInteraction()
+        ephemeralState.update { it.copy(livePersonaMode = mode) }
+    }
+
+    fun startLiveListening() {
+        if (!uiState.value.isImeSignedIn) {
+            openImeAuthSheet("NIGMA-01 Live Voice requires a signed-in IME Account.")
+            return
+        }
+        voiceEngine.startListening { spokenText ->
+            sendPrompt(overridePrompt = spokenText, speakResponseAfter = true)
+        }
+    }
+
+    fun stopLiveInteraction() {
+        generationJob?.cancel()
+        ephemeralState.update { it.copy(isGenerating = false) }
+        voiceEngine.stopDuplexSession()
+    }
+
+    fun startFullDuplexCall() {
+        if (!uiState.value.isImeSignedIn) {
+            openImeAuthSheet("Icynigma Flow Full-Duplex requires a signed-in IME Account.")
+            return
+        }
+        voiceEngine.startDuplexSession(
+            onUserTurnComplete = { spokenText ->
+                handleDuplexUserTurn(spokenText)
+            },
+            onBargeInInterrupt = {
+                generationJob?.cancel()
+                ephemeralState.update { it.copy(isGenerating = false) }
+            }
+        )
+    }
+
+    fun triggerDuplexBargeIn() {
+        voiceEngine.bargeInNow()
+    }
+
+    fun setDuplexCameraEnabled(enabled: Boolean) {
+        voiceEngine.updateCameraTelemetry(enabled)
+    }
+
+    fun updateDuplexCameraLuma(luma: Int) {
+        if (duplexTelemetry.value.isCameraEnabled) {
+            voiceEngine.updateCameraTelemetry(enabled = true, luma = luma)
+        }
+    }
+
+    fun setHandsFreeBargeIn(enabled: Boolean) {
+        voiceEngine.setHandsFreeBargeIn(enabled)
+    }
+
+    private fun handleDuplexUserTurn(spokenText: String) {
+        if (duplexTelemetry.value.isCameraEnabled) {
+            cameraSnapshotBridge.captureLatestFrame { frame ->
+                val attachment = frame?.let {
+                    PendingAttachment(
+                        uriString = it.uri.toString(),
+                        displayName = "${it.fileName} (${it.width}x${it.height})",
+                        isImage = true
+                    )
+                }
+                sendPrompt(
+                    overridePrompt = spokenText,
+                    speakResponseAfter = true,
+                    overrideAttachment = attachment,
+                    preferGeminiVision = attachment != null,
+                    isFullDuplexTurn = true
+                )
+            }
+        } else {
+            sendPrompt(
+                overridePrompt = spokenText,
+                speakResponseAfter = true,
+                isFullDuplexTurn = true
+            )
+        }
+    }
+
+    // Models, Loci Local Manager & GGUF
+    fun scanOllamaModels() {
+        viewModelScope.launch {
+            lociModelManager.refreshCatalog()
+            val stateSnapshot = uiState.value
+            val prefs = stateSnapshot.preferences
+            val allowCloud = !stateSnapshot.forceOfflineMode && HybridAiRouter.isInternetAvailable(getApplication())
+            ephemeralState.update {
+                it.copy(
+                    isScanningOllama = true,
+                    ollamaStatusMessage = if (allowCloud) {
+                        "Auto-discovering Ollama (Cloud / Shared / LAN / Localhost)..."
+                    } else {
+                        "Scanning Local/LAN Ollama • Loci Offline Agent ready..."
+                    }
+                )
+            }
+            val discovery = ollamaClient.resolveEndpointAndFetchTags(
+                context = getApplication(),
+                customOverrideUrl = prefs.ollamaBaseUrl,
+                autoConnectEnabled = prefs.ollamaAutoConnect,
+                allowCloudEndpoints = allowCloud
+            )
+            resolvedOllamaEndpoint = discovery.endpoint
+            ephemeralState.update {
+                it.copy(
+                    isScanningOllama = false,
+                    isOllamaReachable = discovery.endpoint != null,
+                    discoveredOllamaModels = discovery.models,
+                    ollamaStatusMessage = discovery.summaryMessage,
+                    activeOllamaEndpointLabel = discovery.endpoint?.sourceLabel
+                        ?: "Loci Offline (${lociModelManager.runtimeState.value.loadedModelId})",
+                    activeOllamaIsCloud = discovery.endpoint?.isCloud == true
+                )
+            }
+        }
+    }
+
+    fun pullOllamaModel(modelName: String) {
+        viewModelScope.launch {
+            val prefs = uiState.value.preferences
+            val allowCloud = !uiState.value.forceOfflineMode && HybridAiRouter.isInternetAvailable(getApplication())
+            val endpoint = resolvedOllamaEndpoint ?: ollamaClient.resolveEndpointAndFetchTags(
+                context = getApplication(),
+                customOverrideUrl = prefs.ollamaBaseUrl,
+                autoConnectEnabled = prefs.ollamaAutoConnect,
+                allowCloudEndpoints = allowCloud
+            ).endpoint
+
+            if (endpoint == null) {
+                ephemeralState.update {
+                    it.copy(errorMessage = "No active Ollama node found to pull $modelName.")
+                }
+                return@launch
+            }
+
+            ephemeralState.update {
+                it.copy(
+                    isPullingOllamaModel = modelName,
+                    statusBanner = "Pulling $modelName on ${endpoint.sourceLabel}..."
+                )
+            }
+            val result = ollamaClient.pullModel(endpoint, modelName)
+            ephemeralState.update { it.copy(isPullingOllamaModel = null) }
+            result.onSuccess { msg ->
+                ephemeralState.update { it.copy(statusBanner = msg) }
+                scanOllamaModels()
+            }.onFailure { err ->
+                ephemeralState.update {
+                    it.copy(errorMessage = "Pull $modelName failed: ${err.message ?: "error"}")
+                }
+            }
+        }
+    }
+
+    fun selectModel(modelId: String) {
+        viewModelScope.launch {
+            settingsStore.updateSelectedModel(modelId)
+            val cloudPreset = HybridAiRouter.findCloudPreset(modelId)
+            if (cloudPreset != null) {
+                settingsStore.updatePreferredCloudModel(modelId)
+            } else {
+                lociModelManager.loadModel(modelId)
+            }
+            ephemeralState.update {
+                it.copy(
+                    activeRouteModel = modelId,
+                    statusBanner = if (cloudPreset != null) {
+                        "Active Cloud Free LLM: ${cloudPreset.title}"
+                    } else {
+                        "Active local primary model: $modelId"
+                    }
+                )
+            }
+        }
+    }
+
+    fun loadLociModel(modelId: String) {
+        viewModelScope.launch {
+            lociModelManager.loadModel(modelId)
+            settingsStore.updateSelectedModel(modelId)
+            ephemeralState.update {
+                it.copy(
+                    activeRouteModel = modelId,
+                    statusBanner = "Loci loaded $modelId for local & offline AI agent"
+                )
+            }
+        }
+    }
+
+    fun downloadLociModel(modelId: String, customUrl: String? = null) {
+        lociModelManager.downloadLocalModel(modelId, customUrl) { result ->
+            result.onSuccess { summary ->
+                viewModelScope.launch {
+                    settingsStore.updateSelectedModel(modelId)
+                    repository.addGgufModel(
+                        GgufModelEntity(
+                            name = "$modelId.gguf",
+                            fileUri = "loci://$modelId",
+                            sizeLabel = "Loci Verified",
+                            quantization = inferQuantization(modelId),
+                            isConfiguredDefault = true
+                        )
+                    )
+                }
+                ephemeralState.update { it.copy(statusBanner = summary) }
+            }.onFailure { err ->
+                ephemeralState.update {
+                    it.copy(errorMessage = err.message ?: "Loci download failed (offline)")
+                }
+            }
+        }
+    }
+
+    fun cancelLociDownload() {
+        lociModelManager.cancelActiveDownload()
+        ephemeralState.update { it.copy(statusBanner = "Loci download cancelled") }
+    }
+
+    fun deleteLociModel(modelId: String) {
+        val removed = lociModelManager.deleteDownloadedModel(modelId)
+        ephemeralState.update {
+            it.copy(
+                statusBanner = if (removed) "Removed downloaded weights for $modelId" else "Nothing to remove"
+            )
+        }
+    }
+
+    fun setForceOfflineMode(enabled: Boolean) {
+        ephemeralState.update {
+            it.copy(
+                forceOfflineMode = enabled,
+                statusBanner = if (enabled) {
+                    "Offline AI Agent Active (Loci • ${lociModelManager.runtimeState.value.loadedModelId})"
+                } else {
+                    "Hybrid Online + Local Auto-Route Restored"
+                }
+            )
+        }
+        scanOllamaModels()
+    }
+
+    fun selectPreferredCloudModel(modelId: String) {
+        viewModelScope.launch {
+            settingsStore.updatePreferredCloudModel(modelId)
+            ephemeralState.update {
+                it.copy(statusBanner = "Cloud fallback model set to $modelId")
+            }
+        }
+    }
+
+    fun registerLocalGguf(uri: Uri) {
+        viewModelScope.launch {
+            runCatching {
+                getApplication<Application>().contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            val meta = resolveFileMeta(uri)
+            val header = withContext(Dispatchers.IO) {
+                runCatching {
+                    getApplication<Application>().contentResolver.openInputStream(uri)?.use { stream ->
+                        LociLocalModelManager.parseGgufHeader(stream)
+                    }
+                }.getOrNull()
+            }
+            val verifiedNote = if (header?.isValidGguf == true) {
+                "GGUF v${header.version} (${header.tensorCount} tensors)"
+            } else {
+                meta.second
+            }
+            repository.addGgufModel(
+                GgufModelEntity(
+                    name = meta.first,
+                    fileUri = uri.toString(),
+                    sizeLabel = "${meta.second} • $verifiedNote",
+                    quantization = inferQuantization(meta.first),
+                    isConfiguredDefault = false
+                )
+            )
+            ephemeralState.update {
+                it.copy(statusBanner = "Loci registered GGUF: ${meta.first} ($verifiedNote)")
+            }
+        }
+    }
+
+    fun setDefaultGguf(id: Long) {
+        viewModelScope.launch { repository.setDefaultGguf(id) }
+    }
+
+    fun deleteGguf(id: Long) {
+        viewModelScope.launch { repository.deleteGguf(id) }
+    }
+
+    // Memory & Rogue Workspace CRUD
+    fun addMemoryFact(category: String, title: String, content: String) {
+        if (title.isBlank() || content.isBlank()) return
+        viewModelScope.launch {
+            repository.saveMemoryFact(
+                MemoryFactEntity(
+                    category = category,
+                    title = title.trim(),
+                    content = content.trim(),
+                    isPinned = true
+                )
+            )
+            DataSyncWorker.triggerImmediateSync(getApplication(), DataSyncWorker.REASON_CORE_MEMORY_UPDATED)
+        }
+    }
+
+    fun togglePinMemoryFact(fact: MemoryFactEntity) {
+        viewModelScope.launch {
+            repository.updateMemoryFact(fact.copy(isPinned = !fact.isPinned, updatedAt = System.currentTimeMillis()))
+            DataSyncWorker.triggerImmediateSync(getApplication(), DataSyncWorker.REASON_CORE_MEMORY_UPDATED)
+        }
+    }
+
+    fun deleteMemoryFact(id: Long) {
+        viewModelScope.launch {
+            repository.deleteMemoryFact(id)
+            DataSyncWorker.triggerImmediateSync(getApplication(), DataSyncWorker.REASON_CORE_MEMORY_UPDATED)
+        }
+    }
+
+    fun addSessionMemory(memoryKey: String, summary: String, tags: String) {
+        if (memoryKey.isBlank() || summary.isBlank()) return
+        val state = uiState.value
+        val threadId = state.activeThreadId ?: state.threads.firstOrNull()?.id ?: 1L
+        val sessionTitle = state.threads.firstOrNull { it.id == threadId }?.title ?: "R.I Session"
+        viewModelScope.launch {
+            repository.saveSessionMemory(
+                AiSessionMemoryEntity(
+                    threadId = threadId,
+                    sessionTitle = sessionTitle,
+                    memoryKey = memoryKey.trim(),
+                    summary = summary.trim(),
+                    contextTags = tags.trim(),
+                    importanceScore = 4,
+                    isPinned = true
+                )
+            )
+            DataSyncWorker.triggerImmediateSync(getApplication(), DataSyncWorker.REASON_CORE_MEMORY_UPDATED)
+        }
+    }
+
+    fun togglePinSessionMemory(memory: AiSessionMemoryEntity) {
+        viewModelScope.launch {
+            repository.togglePinSessionMemory(memory.id, memory.isPinned)
+            DataSyncWorker.triggerImmediateSync(getApplication(), DataSyncWorker.REASON_CORE_MEMORY_UPDATED)
+        }
+    }
+
+    fun deleteSessionMemory(id: Long) {
+        viewModelScope.launch {
+            repository.deleteSessionMemory(id)
+            DataSyncWorker.triggerImmediateSync(getApplication(), DataSyncWorker.REASON_CORE_MEMORY_UPDATED)
+        }
+    }
+
+    fun refreshRogueFiles() {
+        viewModelScope.launch {
+            val files = rogueWorkspace.listFiles()
+            ephemeralState.update { it.copy(rogueFiles = files) }
+        }
+    }
+
+    fun saveRogueFile(name: String, content: String) {
+        viewModelScope.launch {
+            rogueWorkspace.createOrUpdateFile(name, content)
+                .onSuccess { msg ->
+                    refreshRogueFiles()
+                    ephemeralState.update { it.copy(statusBanner = msg) }
+                }
+                .onFailure { err ->
+                    ephemeralState.update { it.copy(errorMessage = err.message) }
+                }
+        }
+    }
+
+    suspend fun readRogueFile(name: String): Result<String> = rogueWorkspace.readFile(name)
+
+    fun deleteRogueFile(name: String) {
+        viewModelScope.launch {
+            rogueWorkspace.deleteFile(name)
+                .onSuccess { msg ->
+                    refreshRogueFiles()
+                    ephemeralState.update { it.copy(statusBanner = msg) }
+                }
+                .onFailure { err ->
+                    ephemeralState.update { it.copy(errorMessage = err.message) }
+                }
+        }
+    }
+
+    // MCP & Settings
+    fun addMcpConnector(name: String, url: String, type: String) {
+        if (name.isBlank() || url.isBlank()) return
+        viewModelScope.launch {
+            repository.saveConnector(
+                McpConnectorEntity(
+                    name = name.trim(),
+                    endpointUrl = url.trim(),
+                    connectorType = type,
+                    isEnabled = true
+                )
+            )
+        }
+    }
+
+    fun toggleConnector(connector: McpConnectorEntity) {
+        viewModelScope.launch {
+            repository.updateConnector(connector.copy(isEnabled = !connector.isEnabled))
+        }
+    }
+
+    fun testAndDiscoverConnector(connector: McpConnectorEntity) {
+        viewModelScope.launch {
+            val res = webAndMcpClient.discoverMcpTools(connector.endpointUrl, connector.connectorType)
+            res.onSuccess { tools ->
+                val joined = tools.joinToString(", ")
+                repository.updateConnector(
+                    connector.copy(
+                        discoveredTools = joined,
+                        lastStatus = "Connected (${tools.size} tool(s))",
+                        lastCheckedAt = System.currentTimeMillis()
+                    )
+                )
+            }.onFailure { err ->
+                repository.updateConnector(
+                    connector.copy(
+                        lastStatus = "Failed: ${err.message ?: "Unreachable"}",
+                        lastCheckedAt = System.currentTimeMillis()
+                    )
+                )
+            }
+        }
+    }
+
+    fun invokeConnectorTest(connector: McpConnectorEntity, query: String) {
+        val toolName = connector.discoveredTools
+            .split(",")
+            .map { it.trim() }
+            .firstOrNull { it.isNotEmpty() } ?: "query"
+        viewModelScope.launch {
+            val res = webAndMcpClient.invokeMcpOrRest(
+                endpointUrl = connector.endpointUrl,
+                connectorType = connector.connectorType,
+                toolName = toolName,
+                queryInput = query.ifBlank { "ping" }
+            )
+            res.onSuccess { out ->
+                repository.updateConnector(
+                    connector.copy(
+                        lastStatus = "Executed $toolName (${out.take(80)})",
+                        lastCheckedAt = System.currentTimeMillis()
+                    )
+                )
+                postLocalToolMessage("MCP [${connector.name} / $toolName]", out)
+            }.onFailure { err ->
+                repository.updateConnector(
+                    connector.copy(
+                        lastStatus = "Tool error: ${err.message ?: "Failed"}",
+                        lastCheckedAt = System.currentTimeMillis()
+                    )
+                )
+            }
+        }
+    }
+
+    fun deleteConnector(id: Long) {
+        viewModelScope.launch { repository.deleteConnector(id) }
+    }
+
+    fun updateThemePreset(themeId: String) {
+        viewModelScope.launch {
+            settingsStore.updateThemePreset(themeId)
+            val title = when (themeId) {
+                "cryo_frost_glass" -> "Cryo Frost Glass"
+                "solar_amber_forge" -> "Solar Amber Forge"
+                "alabaster_jade_prism" -> "Alabaster Jade Prism"
+                else -> "Void Obsidian Slate"
+            }
+            ephemeralState.update { it.copy(statusBanner = "Switched theme to $title") }
+        }
+    }
+
+    fun updateOllamaBaseUrl(url: String) {
+        viewModelScope.launch {
+            settingsStore.updateOllamaBaseUrl(url)
+            scanOllamaModels()
+        }
+    }
+
+    fun setOllamaAutoConnect(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsStore.setOllamaAutoConnect(enabled)
+            scanOllamaModels()
+        }
+    }
+
+    fun setGeminiFallbackEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setGeminiFallbackEnabled(enabled) }
+    }
+
+    fun setWebSearchEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setWebSearchEnabled(enabled) }
+    }
+
+    fun setVoiceAutoSpeak(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setVoiceAutoSpeak(enabled) }
+    }
+
+    fun toggleSpeakMessage(messageId: Long, text: String) {
+        val current = ttsState.value
+        if (current.isSpeaking && current.activeMessageId == messageId) {
+            voiceEngine.stopSpeaking()
+        } else {
+            voiceEngine.speakMessageWithAndroidTts(text, messageId)
+        }
+    }
+
+    fun stopTts() {
+        voiceEngine.stopSpeaking()
+    }
+
+    fun setChatAutoSpeak(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setChatAutoSpeak(enabled) }
+    }
+
+    fun updateTtsSettings(rate: Float, pitch: Float) {
+        voiceEngine.androidTtsService.setSpeechRate(rate)
+        voiceEngine.androidTtsService.setPitch(pitch)
+        viewModelScope.launch { settingsStore.updateTtsSettings(rate, pitch) }
+    }
+
+    fun testTtsVoice() {
+        voiceEngine.speakMessageWithAndroidTts(
+            text = "Icynigma text to speech service is online and calibrated.",
+            messageId = -1L
+        )
+    }
+
+    fun saveElevenLabsConfig(apiKey: String, voiceId: String) {
+        viewModelScope.launch {
+            settingsStore.updateElevenLabsConfig(apiKey, voiceId)
+            ephemeralState.update { it.copy(statusBanner = "Voice settings updated") }
+        }
+    }
+
+    fun saveFreeCloudKeys(openRouterKey: String, groqKey: String) {
+        viewModelScope.launch {
+            settingsStore.updateFreeCloudKeys(openRouterKey, groqKey)
+            ephemeralState.update { it.copy(statusBanner = "Free Cloud LLM keys updated") }
+        }
+    }
+
+    // AI Self-Prompting Face Evolution
+    fun currentInteractionDigest(): InteractionPersonaDigest {
+        val state = uiState.value
+        return FaceEvolutionEngine.buildInteractionDigest(
+            messages = state.messages,
+            facts = state.memoryFacts,
+            sessionMemories = state.sessionMemories,
+            activeCrew = state.activeCrew,
+            activeModelId = state.activeRouteModel,
+            duplexTurns = duplexTelemetry.value.turnCount
+        )
+    }
+
+    fun openFaceEvolutionSheet() {
+        val saved = faceEvolutionEngine.listSavedFaces().map { it.absolutePath }
+        ephemeralState.update {
+            it.copy(
+                showFaceEvolutionSheet = true,
+                savedGeneratedFacePaths = saved
+            )
+        }
+    }
+
+    fun dismissFaceEvolutionSheet() {
+        ephemeralState.update { it.copy(showFaceEvolutionSheet = false) }
+    }
+
+    fun evolveAiFaceFromUsage(anchorToDefaultLikeness: Boolean = true) {
+        val stateSnapshot = uiState.value
+        val digest = currentInteractionDigest()
+        val allowCloud = !stateSnapshot.forceOfflineMode && HybridAiRouter.isInternetAvailable(getApplication())
+
+        faceGenerationJob?.cancel()
+        faceGenerationJob = viewModelScope.launch {
+            var latestSpec: com.example.domain.SelfFacePromptSpec? = null
+            try {
+                ephemeralState.update { it.copy(faceGenState = FaceGenUiState.SelfPrompting(digest)) }
+                val spec = faceEvolutionEngine.generateSelfPrompt(
+                    digest = digest,
+                    allowCloud = allowCloud
+                )
+                latestSpec = spec
+                ephemeralState.update { it.copy(faceGenState = FaceGenUiState.GeneratingImage(spec)) }
+
+                if (!allowCloud) {
+                    // Save the AI's self-prompt & reflection even when offline, and report clearly that image synthesis requires cloud.
+                    settingsStore.updateCustomFace(
+                        path = stateSnapshot.preferences.customFacePath,
+                        title = stateSnapshot.preferences.customFaceTitle,
+                        selfPrompt = spec.visualImagePrompt,
+                        reflection = spec.personalityReflection
+                    )
+                    ephemeralState.update {
+                        it.copy(
+                            faceGenState = FaceGenUiState.Error(
+                                message = "Offline mode active: Icynigma wrote your interaction self-prompt above, and Nano Banana 3D portrait rendering will run once back online.",
+                                spec = spec
+                            )
+                        )
+                    }
+                    return@launch
+                }
+
+                val savedPath = faceEvolutionEngine.generateEvolvedFaceImage(
+                    spec = spec,
+                    anchorToDefaultLikeness = anchorToDefaultLikeness
+                )
+                settingsStore.updateCustomFace(
+                    path = savedPath,
+                    title = spec.archetypeTitle,
+                    selfPrompt = spec.visualImagePrompt,
+                    reflection = spec.personalityReflection
+                )
+                val updatedList = faceEvolutionEngine.listSavedFaces().map { it.absolutePath }
+                ephemeralState.update {
+                    it.copy(
+                        faceGenState = FaceGenUiState.Success(spec, savedPath),
+                        savedGeneratedFacePaths = updatedList,
+                        statusBanner = "Evolved 3D face applied: ${spec.archetypeTitle}"
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val msg = e.localizedMessage ?: "Failed to synthesize evolved 3D portrait."
+                ephemeralState.update {
+                    it.copy(
+                        faceGenState = FaceGenUiState.Error(message = msg, spec = latestSpec)
+                    )
+                }
+            }
+        }
+    }
+
+    fun applySavedCustomFace(path: String, title: String) {
+        viewModelScope.launch {
+            val prefs = uiState.value.preferences
+            settingsStore.updateCustomFace(
+                path = path,
+                title = title,
+                selfPrompt = prefs.customFaceSelfPrompt,
+                reflection = prefs.customFaceReflection
+            )
+            ephemeralState.update {
+                it.copy(
+                    faceGenState = FaceGenUiState.Idle,
+                    statusBanner = "Switched 3D face to $title"
+                )
+            }
+        }
+    }
+
+    fun resetToDefault3DFace() {
+        viewModelScope.launch {
+            settingsStore.resetToDefaultFace()
+            ephemeralState.update {
+                it.copy(
+                    faceGenState = FaceGenUiState.Idle,
+                    statusBanner = "Restored Icynigma.ai Default 3D Face"
+                )
+            }
+        }
+    }
+
+    private fun resolveFileName(uri: Uri): String? {
+        return getApplication<Application>().contentResolver
+            .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+    }
+
+    private fun resolveFileMeta(uri: Uri): Pair<String, String> {
+        var name = "model.gguf"
+        var sizeStr = "Unknown size"
+        getApplication<Application>().contentResolver
+            .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)
+            ?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    name = cursor.getString(0) ?: name
+                    val bytes = cursor.getLong(1)
+                    if (bytes > 0) {
+                        val mb = bytes / (1024.0 * 1024.0)
+                        sizeStr = if (mb >= 1024) {
+                            String.format(java.util.Locale.US, "%.2f GB", mb / 1024.0)
+                        } else {
+                            String.format(java.util.Locale.US, "%.1f MB", mb)
+                        }
+                    }
+                }
+            }
+        return name to sizeStr
+    }
+
+    private fun inferQuantization(name: String): String {
+        val upper = name.uppercase()
+        return listOf("Q4_K_M", "Q4_K_S", "Q5_K_M", "Q8_0", "Q6_K", "F16")
+            .firstOrNull { upper.contains(it) } ?: "GGUF"
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        voiceEngine.release()
+    }
+}

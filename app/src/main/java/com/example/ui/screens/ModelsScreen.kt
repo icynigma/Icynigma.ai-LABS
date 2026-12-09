@@ -1,0 +1,798 @@
+package com.example.ui.screens
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.domain.CrewMember
+import com.example.domain.IcynigmaDefaults
+import com.example.domain.LociModelStatus
+import com.example.domain.OllamaModelInfo
+import com.example.ui.AppUiState
+import com.example.ui.theme.LocalIcynigmaGlassTokens
+
+@Composable
+fun ModelsScreen(
+    state: AppUiState,
+    onScanOllama: () -> Unit,
+    onSelectModel: (String) -> Unit,
+    onPullOllamaModel: (String) -> Unit,
+    onSelectPreferredCloudModel: (String) -> Unit,
+    onSelectCrewLock: (CrewMember?) -> Unit,
+    onRunDoctor: () -> Unit,
+    onToggleGeminiFallback: (Boolean) -> Unit,
+    onImportGguf: (Uri) -> Unit,
+    onSetDefaultGguf: (Long) -> Unit,
+    onDeleteGguf: (Long) -> Unit,
+    onLoadLociModel: (String) -> Unit = {},
+    onDownloadLociModel: (String) -> Unit = {},
+    onCancelLociDownload: () -> Unit = {},
+    onDeleteLociModel: (String) -> Unit = {},
+    onToggleForceOfflineMode: (Boolean) -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val glassTokens = LocalIcynigmaGlassTokens.current
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val onPrimaryColor = MaterialTheme.colorScheme.onPrimary
+    val tertiaryColor = MaterialTheme.colorScheme.tertiary
+    val surfaceColor = glassTokens.panelContainerColor
+    val surfaceVariantColor = MaterialTheme.colorScheme.surfaceVariant
+    val onSurfaceColor = MaterialTheme.colorScheme.onSurface
+    val onSurfaceVariantColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val outlineColor = MaterialTheme.colorScheme.outline
+    val positiveColor = glassTokens.statusPositiveColor
+    val warningColor = glassTokens.statusWarningColor
+    val elevation = if (glassTokens.isLight) 4.dp else 1.dp
+
+    val ggufPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+        onResult = { uri -> uri?.let(onImportGguf) }
+    )
+
+    // Merge live discovered tags with core inomokgoko & top-rated free local open-weight models
+    val discoveredNames = state.discoveredOllamaModels.map { it.name }.toSet()
+    val mergedModels = buildList {
+        addAll(state.discoveredOllamaModels)
+        IcynigmaDefaults.knownInomokgokoModels.forEach { preset ->
+            if (discoveredNames.none { it.equals(preset, ignoreCase = true) }) {
+                add(OllamaModelInfo(name = preset, family = "preset"))
+            }
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 760.dp),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                Text(
+                    text = "AI BRAIN & FREE LLM ROUTER",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = onSurfaceColor
+                )
+                Text(
+                    text = "Local Free Ollama (inomokgoko, Qwen, DeepSeek, Llama, Gemma) + Free Cloud Tier",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = onSurfaceVariantColor
+                )
+            }
+
+            // Ollama Node Status Card
+            item {
+                Surface(
+                    color = surfaceColor,
+                    border = BorderStroke(
+                        1.dp,
+                        if (state.isOllamaReachable) positiveColor.copy(alpha = 0.55f) else outlineColor
+                    ),
+                    shadowElevation = elevation,
+                    shape = MaterialTheme.shapes.medium
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "Zero-URL Ollama • ${state.activeOllamaEndpointLabel}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = primaryColor
+                            )
+                            Text(
+                                text = state.ollamaStatusMessage,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (state.isOllamaReachable) positiveColor else onSurfaceVariantColor
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Button(
+                            onClick = onScanOllama,
+                            enabled = !state.isScanningOllama,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = primaryColor,
+                                contentColor = onPrimaryColor
+                            ),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("scan_ollama_button")
+                        ) {
+                            if (state.isScanningOllama) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    color = onPrimaryColor,
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Scan", fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Gemini Cloud Fallback Card
+            item {
+                Surface(
+                    color = surfaceColor,
+                    border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.35f)),
+                    shadowElevation = elevation,
+                    shape = MaterialTheme.shapes.medium
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(Icons.Default.CloudDone, contentDescription = null, tint = primaryColor)
+                            Column {
+                                Text(
+                                    text = "Cloud Free Tier Auto-Fallback",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = onSurfaceColor
+                                )
+                                Text(
+                                    text = "Routes to Gemini 3.8 Flash -> Gemini 3.5 Flash-Lite & free cloud gateways when Ollama is offline",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = onSurfaceVariantColor
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = state.preferences.geminiFallbackEnabled,
+                            onCheckedChange = onToggleGeminiFallback,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = onPrimaryColor,
+                                checkedTrackColor = primaryColor
+                            ),
+                            modifier = Modifier.testTag("gemini_fallback_switch")
+                        )
+                    }
+                }
+            }
+
+            // Loci Local AI Agent & Hardware Profiler Card
+            item {
+                val loci = state.lociRuntime
+                val hw = loci.hardware
+                Surface(
+                    color = surfaceColor,
+                    border = BorderStroke(
+                        1.dp,
+                        if (state.forceOfflineMode) primaryColor else positiveColor.copy(alpha = 0.45f)
+                    ),
+                    shadowElevation = elevation,
+                    shape = MaterialTheme.shapes.medium
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "LOCI LOCAL AI AGENT • INOMOKGOKO DEFAULT",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = positiveColor
+                                )
+                                Text(
+                                    text = loci.loadedModelLabel,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = onSurfaceColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${hw.availableRamMb}/${hw.totalRamMb} MB RAM • ${hw.cpuCores} Cores • Rec ${hw.recommendedQuant} • ${loci.loadedThreads} Threads",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = onSurfaceVariantColor
+                                )
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    text = "Offline Only",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (state.forceOfflineMode) primaryColor else onSurfaceVariantColor
+                                )
+                                Switch(
+                                    checked = state.forceOfflineMode,
+                                    onCheckedChange = onToggleForceOfflineMode,
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = onPrimaryColor,
+                                        checkedTrackColor = primaryColor
+                                    ),
+                                    modifier = Modifier.testTag("force_offline_switch")
+                                )
+                            }
+                        }
+                        Text(
+                            text = loci.statusMessage,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = primaryColor
+                        )
+                    }
+                }
+            }
+
+            // v2.1 FROSTBITE 5-Mind R.I Crew & Doctor
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "v2.1 FROSTBITE — 5-MIND [R.I] CREW",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = primaryColor
+                    )
+                    OutlinedButton(
+                        onClick = onRunDoctor,
+                        border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.6f)),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("run_doctor_button")
+                    ) {
+                        Text("Run /doctor", color = primaryColor)
+                    }
+                }
+            }
+
+            items(CrewMember.entries, key = { it.id }) { member ->
+                val isLocked = state.lockedCrew == member
+                val isInstalled = discoveredNames.any {
+                    it.equals(member.primaryTag, true) || it.equals(member.baseTag, true)
+                }
+                Surface(
+                    color = if (isLocked) tertiaryColor.copy(alpha = 0.16f) else surfaceColor,
+                    border = BorderStroke(
+                        1.dp,
+                        if (isLocked) primaryColor else outlineColor
+                    ),
+                    shadowElevation = elevation,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSelectCrewLock(if (isLocked) null else member) }
+                        .testTag("crew_model_card_${member.id}")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = "${member.codename} • ${member.primaryTag}",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = onSurfaceColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = member.roleSummary,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = onSurfaceVariantColor
+                            )
+                            Text(
+                                text = "${if (isInstalled) "[ok] Ollama Installed" else "Cloud/Fallback Ready"} • Temp ${member.temperature} • ${member.inputCaps}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isInstalled) positiveColor else primaryColor
+                            )
+                        }
+                        if (isLocked) {
+                            Icon(
+                                Icons.Default.CheckCircle,
+                                contentDescription = "Locked crew member",
+                                tint = primaryColor
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Top-Rated Free Cloud LLMs Section
+            item {
+                Text(
+                    text = "TOP-RATED FREE CLOUD LLMS",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = primaryColor,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+            }
+
+            items(IcynigmaDefaults.topFreeCloudModels, key = { it.id }) { preset ->
+                val isSelectedPrimary = state.preferences.selectedModelId.equals(preset.id, ignoreCase = true)
+                val isSelectedFallback = state.preferences.preferredCloudModel.equals(preset.id, ignoreCase = true)
+                val hasOptionalKey = when (preset.provider) {
+                    com.example.domain.CloudLlmProvider.OPENROUTER_FREE -> state.preferences.openRouterApiKey.isNotBlank()
+                    com.example.domain.CloudLlmProvider.GROQ_FREE -> state.preferences.groqApiKey.isNotBlank()
+                    else -> true
+                }
+
+                Surface(
+                    color = if (isSelectedPrimary) primaryColor.copy(alpha = 0.14f) else surfaceColor,
+                    border = BorderStroke(
+                        1.dp,
+                        when {
+                            isSelectedPrimary -> primaryColor
+                            isSelectedFallback -> positiveColor.copy(alpha = 0.55f)
+                            else -> outlineColor
+                        }
+                    ),
+                    shadowElevation = elevation,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            onSelectPreferredCloudModel(preset.id)
+                            onSelectModel(preset.id)
+                        }
+                        .testTag("cloud_model_card_${preset.id}")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.CloudDone,
+                                contentDescription = null,
+                                tint = if (hasOptionalKey) primaryColor else warningColor
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = preset.title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = onSurfaceColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                val statusSuffix = when {
+                                    !preset.requiresOptionalKey -> "Ready (No Key Required)"
+                                    hasOptionalKey -> "Key Ready"
+                                    else -> "Optional Free Key in Settings"
+                                }
+                                Text(
+                                    text = "${preset.tierBadge} • $statusSuffix",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (hasOptionalKey) positiveColor else warningColor
+                                )
+                            }
+                        }
+                        if (isSelectedPrimary || isSelectedFallback) {
+                            Icon(
+                                Icons.Default.CheckCircle,
+                                contentDescription = "Selected free cloud model",
+                                tint = if (isSelectedPrimary) primaryColor else positiveColor
+                            )
+                        }
+                    }
+                }
+            }
+
+            item {
+                Text(
+                    text = "TOP-RATED FREE LOCAL OLLAMA LLMS",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = onSurfaceVariantColor,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+            }
+
+            items(mergedModels, key = { it.name }) { model ->
+                val isSelected = state.preferences.selectedModelId.equals(model.name, ignoreCase = true)
+                val isPulled = discoveredNames.any { it.equals(model.name, ignoreCase = true) }
+                val isPullingThis = state.isPullingOllamaModel.equals(model.name, ignoreCase = true)
+
+                Surface(
+                    color = if (isSelected) primaryColor.copy(alpha = 0.12f) else surfaceColor,
+                    border = BorderStroke(
+                        1.dp,
+                        if (isSelected) primaryColor else outlineColor
+                    ),
+                    shadowElevation = elevation,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSelectModel(model.name) }
+                        .testTag("model_card_${model.name}")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Memory,
+                                contentDescription = null,
+                                tint = if (model.isInomokgokoSeries) primaryColor else tertiaryColor
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = model.name,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = onSurfaceColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                val badge = buildString {
+                                    append(
+                                        when {
+                                            isPulled && state.activeOllamaIsCloud -> "Ready on Ollama Cloud"
+                                            isPulled -> "Installed on Ollama"
+                                            model.isInomokgokoSeries -> "Creator Model (Zero-URL Auto-Route)"
+                                            else -> "Free Open-Weight Preset"
+                                        }
+                                    )
+                                    if (model.isVisionCapable) append(" • Vision")
+                                    if (model.name.startsWith("qwen2.5", true)) append(" • Auto Fallback")
+                                    if (model.name.startsWith("deepseek-r1", true)) append(" • Reasoning")
+                                }
+                                Text(
+                                    text = badge,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isPulled) positiveColor else warningColor
+                                )
+                            }
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (state.isOllamaReachable && !state.activeOllamaIsCloud && !isPulled) {
+                                OutlinedButton(
+                                    onClick = { onPullOllamaModel(model.name) },
+                                    enabled = state.isPullingOllamaModel == null,
+                                    border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.6f)),
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("pull_model_${model.name}")
+                                ) {
+                                    if (isPullingThis) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            color = primaryColor,
+                                            strokeWidth = 2.dp
+                                        )
+                                    } else {
+                                        Text("Pull", color = primaryColor)
+                                    }
+                                }
+                            }
+                            if (isSelected) {
+                                Icon(
+                                    Icons.Default.CheckCircle,
+                                    contentDescription = "Selected primary model",
+                                    tint = primaryColor
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Loci Inomokgoko Local Model Loader & GGUF Registry
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "LOCI LOCAL LOADER & .GGUF REGISTRY",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = primaryColor
+                    )
+                    OutlinedButton(
+                        onClick = { ggufPickerLauncher.launch(arrayOf("*/*")) },
+                        border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.6f)),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("import_gguf_button")
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null, tint = primaryColor, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Register GGUF", color = primaryColor)
+                    }
+                }
+            }
+
+            items(state.lociRuntime.models, key = { "loci_${it.spec.id}" }) { item ->
+                val isLoaded = item.status == LociModelStatus.LOADED
+                val isDownloading = item.status == LociModelStatus.DOWNLOADING
+                val isOnDisk = item.localFilePath != null
+
+                Surface(
+                    color = if (isLoaded) primaryColor.copy(alpha = 0.14f) else surfaceVariantColor,
+                    border = BorderStroke(
+                        1.dp,
+                        when {
+                            isLoaded -> positiveColor.copy(alpha = 0.8f)
+                            isOnDisk -> primaryColor.copy(alpha = 0.5f)
+                            else -> outlineColor
+                        }
+                    ),
+                    shadowElevation = elevation,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("loci_model_card_${item.spec.id}")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = item.spec.title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = onSurfaceColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${item.spec.id} • ${item.spec.quantization} • ${item.spec.estimatedSizeLabel}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (item.spec.isInomokgokoDefault) primaryColor else onSurfaceVariantColor
+                                )
+                                val statusText = when {
+                                    isDownloading -> "Downloading ${(item.downloadProgress * 100).toInt()}%..."
+                                    isLoaded && item.ggufVerified -> "ACTIVE LOADED • ${item.ggufSummary ?: "GGUF Verified"}"
+                                    isLoaded -> "ACTIVE DEFAULT • Offline Agent Ready"
+                                    isOnDisk && item.ggufVerified -> "READY ON DISK • ${item.ggufSummary ?: "GGUF Verified"}"
+                                    isOnDisk -> "READY ON DISK • ${(item.sizeOnDiskBytes / 1024).coerceAtLeast(1)} KB"
+                                    else -> "${item.spec.crewCodename} • Min RAM ${item.spec.minRamMb} MB"
+                                }
+                                Text(
+                                    text = statusText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isLoaded || isOnDisk) positiveColor else onSurfaceVariantColor
+                                )
+                            }
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (isDownloading) {
+                                    OutlinedButton(
+                                        onClick = onCancelLociDownload,
+                                        border = BorderStroke(1.dp, warningColor),
+                                        modifier = Modifier
+                                            .height(48.dp)
+                                            .testTag("loci_cancel_${item.spec.id}")
+                                    ) {
+                                        Text("Cancel", color = warningColor)
+                                    }
+                                } else {
+                                    if (!isOnDisk) {
+                                        OutlinedButton(
+                                            onClick = { onDownloadLociModel(item.spec.id) },
+                                            border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.6f)),
+                                            modifier = Modifier
+                                                .height(48.dp)
+                                                .testTag("loci_download_${item.spec.id}")
+                                        ) {
+                                            Text("Get GGUF", color = primaryColor)
+                                        }
+                                    }
+                                    Button(
+                                        onClick = { onLoadLociModel(item.spec.id) },
+                                        enabled = !isLoaded,
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = if (isLoaded) positiveColor.copy(alpha = 0.25f) else primaryColor,
+                                            contentColor = onPrimaryColor,
+                                            disabledContainerColor = positiveColor.copy(alpha = 0.2f),
+                                            disabledContentColor = positiveColor
+                                        ),
+                                        modifier = Modifier
+                                            .height(48.dp)
+                                            .testTag("loci_load_${item.spec.id}")
+                                    ) {
+                                        Text(
+                                            text = if (isLoaded) "Loaded" else "Load",
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                    if (isOnDisk) {
+                                        IconButton(
+                                            onClick = { onDeleteLociModel(item.spec.id) },
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .testTag("loci_delete_${item.spec.id}")
+                                        ) {
+                                            Icon(
+                                                Icons.Default.DeleteOutline,
+                                                contentDescription = "Delete downloaded weights",
+                                                tint = onSurfaceVariantColor
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (isDownloading) {
+                            LinearProgressIndicator(
+                                progress = { item.downloadProgress.coerceIn(0f, 1f) },
+                                color = primaryColor,
+                                trackColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+            }
+
+            items(state.ggufModels, key = { it.id }) { gguf ->
+                Surface(
+                    color = surfaceVariantColor,
+                    border = BorderStroke(
+                        1.dp,
+                        if (gguf.isConfiguredDefault) positiveColor.copy(alpha = 0.6f) else outlineColor
+                    ),
+                    shadowElevation = elevation,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSetDefaultGguf(gguf.id) }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(Icons.Default.Storage, contentDescription = null, tint = positiveColor)
+                            Column {
+                                Text(
+                                    text = gguf.name,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = onSurfaceColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${gguf.quantization} • ${gguf.sizeLabel}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = onSurfaceVariantColor
+                                )
+                            }
+                        }
+                        if (!gguf.fileUri.startsWith("catalog://")) {
+                            IconButton(
+                                onClick = { onDeleteGguf(gguf.id) },
+                                modifier = Modifier.minimumInteractiveComponentSize()
+                            ) {
+                                Icon(Icons.Default.DeleteOutline, contentDescription = "Remove GGUF", tint = onSurfaceVariantColor)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

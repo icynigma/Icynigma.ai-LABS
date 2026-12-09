@@ -1,0 +1,96 @@
+package com.example.data.local
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+
+@Entity(tableName = "ime_accounts")
+data class ImeAccountEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val handle: String,
+    val displayName: String,
+    val avatarId: Int = 1,
+    val isSignedIn: Boolean = true,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "chat_threads")
+data class ChatThreadEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val title: String,
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "chat_messages")
+data class ChatMessageEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val threadId: Long,
+    val role: String, // "user" | "assistant" | "system"
+    val content: String,
+    val imageUri: String? = null,
+    val attachmentName: String? = null,
+    val providerTag: String? = null,
+    val toolTrace: String? = null,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "memory_facts")
+data class MemoryFactEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val category: String, // "Profile", "2026 Context", "R.I System", "User Memory"
+    val title: String,
+    val content: String,
+    val isPinned: Boolean = true,
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "ai_session_memories")
+data class AiSessionMemoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val threadId: Long,
+    val sessionTitle: String,
+    val memoryKey: String,
+    val summary: String,
+    val contextTags: String = "",
+    val importanceScore: Int = 3, // 1..5 priority weighting for prompt injection
+    val isPinned: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "user_preferences")
+data class UserPreferencesEntity(
+    @PrimaryKey val id: Int = 1,
+    val ollamaBaseUrl: String = "http://127.0.0.1:11434",
+    val selectedModelId: String = "inomokgoko/icynigma.ai",
+    val fallbackOllamaModel: String = "qwen2.5:latest",
+    val geminiFallbackEnabled: Boolean = true,
+    val webSearchEnabled: Boolean = true,
+    val voiceAutoSpeak: Boolean = true,
+    val elevenLabsVoiceId: String = "21m00Tcm4TlvDq8ikWAM",
+    val preferredAvatarId: Int = 1,
+    val obsidianThemeVariant: String = "CYBER_MINIMALISM",
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "gguf_models")
+data class GgufModelEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val name: String,
+    val fileUri: String,
+    val sizeLabel: String,
+    val quantization: String,
+    val isConfiguredDefault: Boolean = false,
+    val addedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "mcp_connectors")
+data class McpConnectorEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val name: String,
+    val endpointUrl: String,
+    val connectorType: String, // "MCP_HTTP" | "REST_WEBHOOK"
+    val isEnabled: Boolean = false,
+    val discoveredTools: String = "",
+    val lastStatus: String = "Not tested",
+    val lastCheckedAt: Long = 0L
+)

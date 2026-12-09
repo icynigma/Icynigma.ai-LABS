@@ -1,0 +1,1001 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Accessibility
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Hub
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
+import com.example.data.local.McpConnectorEntity
+import com.example.ui.AppUiState
+import com.example.ui.base.ObsidianPanel
+import com.example.ui.base.ObsidianSectionHeader
+import com.example.ui.components.AvatarStatesContainer
+import com.example.ui.components.CyberAvatarPortrait
+import com.example.domain.NigmaLiveState
+import com.example.ui.components.Living3DIcynigmaPortrait
+import com.example.ui.theme.LocalIcynigmaGlassTokens
+import com.example.voice.TtsPlaybackState
+import java.util.Locale
+
+@Composable
+fun SettingsScreen(
+    state: AppUiState,
+    ttsState: TtsPlaybackState,
+    onOpenImeAuth: (String?) -> Unit,
+    onOpenFaceEvolution: () -> Unit,
+    onSelectAvatar: (Int) -> Unit,
+    onToggleOllamaAutoConnect: (Boolean) -> Unit,
+    onUpdateOllamaUrl: (String) -> Unit,
+    onToggleWebSearch: (Boolean) -> Unit,
+    onToggleGeminiFallback: (Boolean) -> Unit,
+    onToggleVoiceAutoSpeak: (Boolean) -> Unit,
+    onToggleChatAutoSpeak: (Boolean) -> Unit,
+    onUpdateTtsSettings: (rate: Float, pitch: Float) -> Unit,
+    onTestTts: () -> Unit,
+    onStopTts: () -> Unit,
+    onSaveElevenLabs: (apiKey: String, voiceId: String) -> Unit,
+    onSaveFreeCloudKeys: (openRouterKey: String, groqKey: String) -> Unit,
+    onAddConnector: (name: String, url: String, type: String) -> Unit,
+    onToggleConnector: (McpConnectorEntity) -> Unit,
+    onTestConnector: (McpConnectorEntity) -> Unit,
+    onRunConnector: (McpConnectorEntity, String) -> Unit,
+    onDeleteConnector: (Long) -> Unit,
+    onUpdateThemePreset: (String) -> Unit,
+    onOpenControlRoom: () -> Unit,
+    onOpenCodeReddit: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val glassTokens = LocalIcynigmaGlassTokens.current
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val onPrimaryColor = MaterialTheme.colorScheme.onPrimary
+    val secondaryColor = MaterialTheme.colorScheme.secondary
+    val tertiaryColor = MaterialTheme.colorScheme.tertiary
+    val surfaceColor = glassTokens.panelContainerColor
+    val surfaceVariantColor = MaterialTheme.colorScheme.surfaceVariant
+    val onSurfaceColor = MaterialTheme.colorScheme.onSurface
+    val onSurfaceVariantColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val outlineColor = MaterialTheme.colorScheme.outline
+    val positiveColor = glassTokens.statusPositiveColor
+    val elevation = if (glassTokens.isLight) 4.dp else 1.dp
+
+    var ollamaUrlInput by remember(state.preferences.ollamaBaseUrl) {
+        mutableStateOf(state.preferences.ollamaBaseUrl)
+    }
+    var showAdvancedHostOverride by remember(state.preferences.ollamaBaseUrl) {
+        mutableStateOf(state.preferences.ollamaBaseUrl.isNotBlank())
+    }
+    var elevenKeyInput by remember(state.preferences.elevenLabsApiKey) {
+        mutableStateOf(state.preferences.elevenLabsApiKey)
+    }
+    var elevenVoiceInput by remember(state.preferences.elevenLabsVoiceId) {
+        mutableStateOf(state.preferences.elevenLabsVoiceId)
+    }
+    var openRouterKeyInput by remember(state.preferences.openRouterApiKey) {
+        mutableStateOf(state.preferences.openRouterApiKey)
+    }
+    var groqKeyInput by remember(state.preferences.groqApiKey) {
+        mutableStateOf(state.preferences.groqApiKey)
+    }
+    var showAddConnectorDialog by remember { mutableStateOf(false) }
+    var runningConnector by remember { mutableStateOf<McpConnectorEntity?>(null) }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 760.dp),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            item {
+                Text(
+                    text = "SETTINGS & MCP CONNECTORS",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = onSurfaceColor
+                )
+                Text(
+                    text = "Endpoints, Neural Voice, IME Identity & HTTP MCP Bridges",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = onSurfaceVariantColor
+                )
+            }
+
+            // IME Account Identity Card
+            item {
+                ObsidianPanel {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            val acc = state.activeAccount
+                            if (acc != null) {
+                                CyberAvatarPortrait(avatarId = acc.avatarId, modifier = Modifier.size(48.dp))
+                                Column {
+                                    Text(acc.displayName, style = MaterialTheme.typography.titleMedium, color = onSurfaceColor)
+                                    Text("@${acc.handle} • Full IME Access", style = MaterialTheme.typography.labelSmall, color = positiveColor)
+                                }
+                            } else {
+                                Column {
+                                    Text("Guest Mode Active", style = MaterialTheme.typography.titleMedium, color = onSurfaceColor)
+                                    Text("7,000 char cap • No uploads or Live Voice", style = MaterialTheme.typography.labelSmall, color = onSurfaceVariantColor)
+                                }
+                            }
+                        }
+                        Button(
+                            onClick = { onOpenImeAuth(null) },
+                            colors = ButtonDefaults.buttonColors(containerColor = primaryColor, contentColor = onPrimaryColor),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("settings_ime_profile_button")
+                        ) {
+                            Text(if (state.isImeSignedIn) "Manage" else "Sign In", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+
+            // Living 3D Icynigma Face & AI Self-Prompting Persona Card
+            item {
+                ObsidianPanel {
+                    ObsidianSectionHeader(
+                        title = "Icynigma.ai Living 3D Face",
+                        subtitle = state.preferences.customFaceTitle
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Living3DIcynigmaPortrait(
+                            liveState = NigmaLiveState.IDLE,
+                            rmsLevel = 0.2f,
+                            stateAccent = primaryColor,
+                            crestAccent = tertiaryColor,
+                            customFacePath = state.preferences.customFacePath.ifBlank { null },
+                            modifier = Modifier.size(64.dp)
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = state.preferences.customFaceReflection.ifBlank {
+                                    "Using the humanized 3D Icynigma.ai default portrait. Let the AI prompt a new 3D face from how you interact."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = onSurfaceVariantColor
+                            )
+                        }
+                        Button(
+                            onClick = onOpenFaceEvolution,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = tertiaryColor,
+                                contentColor = MaterialTheme.colorScheme.onTertiary
+                            ),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("settings_evolve_face_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AutoAwesome,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text("Evolve", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+
+            // Theme Gallery & Liquid Glass 3D Selector
+            item {
+                ObsidianPanel {
+                    ObsidianSectionHeader(
+                        title = "Visual Atmosphere & Liquid Glass 3D",
+                        subtitle = "Select from 4 distinct dark and light 3D glass atmospheres"
+                    )
+                    val currentThemeId = state.preferences.themePresetId
+                    val themes = listOf(
+                        Triple("void_obsidian", "Void Obsidian Slate", "Dark Cyber Void (Default)"),
+                        Triple("cryo_frost_glass", "Cryo Frost Glass", "Light Liquid Glass 3D"),
+                        Triple("solar_amber_forge", "Solar Amber Forge", "Dark Basalt & Amber"),
+                        Triple("alabaster_jade_prism", "Alabaster Jade Prism", "Light Mineral Jade 3D")
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        themes.forEach { (id, title, desc) ->
+                            val isSelected = currentThemeId == id
+                            Surface(
+                                color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant,
+                                border = BorderStroke(
+                                    width = if (isSelected) 2.dp else 1.dp,
+                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                                ),
+                                shape = MaterialTheme.shapes.small,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(MaterialTheme.shapes.small)
+                                    .clickable { onUpdateThemePreset(id) }
+                                    .testTag("theme_preset_$id")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = title,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = desc,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    if (isSelected) {
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.primary,
+                                            shape = CircleShape,
+                                            modifier = Modifier.size(24.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    imageVector = Icons.Default.AutoAwesome,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Side Modules: ControlRoom (Open-Jarvis Automation) & CodeReddit IDE
+            item {
+                ObsidianPanel {
+                    ObsidianSectionHeader(
+                        title = "Side Modules & Device Control",
+                        subtitle = "Launch ControlRoom automation or CodeReddit IDE without altering Icynigma's main interface (or run /control <task> in Chat)"
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = onOpenControlRoom,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("open_controlroom_button")
+                        ) {
+                            Icon(Icons.Default.Accessibility, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("ControlRoom", fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = onOpenCodeReddit,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("open_codereddit_button")
+                        ) {
+                            Icon(
+                                Icons.Default.Code,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.tertiary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("CodeReddit", color = MaterialTheme.colorScheme.tertiary, maxLines = 1)
+                        }
+                    }
+                }
+            }
+
+            // 8 Operative Avatar States Matrix
+            item {
+                ObsidianPanel {
+                    ObsidianSectionHeader(
+                        title = "Operative Avatar Matrix (8 States)",
+                        subtitle = if (state.isImeSignedIn) {
+                            "Select your active cyber identity across Chat & Profile"
+                        } else {
+                            "Preview all 8 avatars — tap any state to sign in with IME"
+                        }
+                    )
+                    AvatarStatesContainer(
+                        selectedAvatarId = state.activeAccount?.avatarId ?: 1,
+                        onSelectAvatar = { avatar ->
+                            if (state.isImeSignedIn) {
+                                onSelectAvatar(avatar.id)
+                            } else {
+                                onOpenImeAuth("Activate your IME Account to equip ${avatar.name}.")
+                            }
+                        }
+                    )
+                }
+            }
+
+            // Zero-URL Ollama Auto-Connect Configuration
+            item {
+                val hasCloudSecret = BuildConfig.OLLAMA_API_KEY.isNotBlank() &&
+                    !BuildConfig.OLLAMA_API_KEY.endsWith("_DEFAULT_VALUE", ignoreCase = true)
+                val hasSharedHost = BuildConfig.OLLAMA_SHARED_HOST.isNotBlank() &&
+                    !BuildConfig.OLLAMA_SHARED_HOST.endsWith("_DEFAULT_VALUE", ignoreCase = true)
+
+                ObsidianPanel {
+                    Text("OLLAMA ZERO-URL AUTO-CONNECT", style = MaterialTheme.typography.labelSmall, color = primaryColor)
+                    Text(
+                        text = "Active Route: ${state.activeOllamaEndpointLabel} — connects automatically to creator Ollama models without entering a URL.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (state.isOllamaReachable) positiveColor else onSurfaceVariantColor
+                    )
+                    Text(
+                        text = buildString {
+                            append("Secrets Status: ")
+                            append(if (hasCloudSecret) "Ollama Cloud Ready" else "Ollama Cloud Unset")
+                            append(" • ")
+                            append(if (hasSharedHost) "Shared Host Ready" else "Shared Host Unset")
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (hasCloudSecret || hasSharedHost) positiveColor else onSurfaceVariantColor
+                    )
+                    SettingSwitchRow(
+                        title = "Auto-Discover Local & LAN Ollama",
+                        subtitle = "Automatically scans localhost, loopback & mDNS LAN nodes with zero configuration",
+                        checked = state.preferences.ollamaAutoConnect,
+                        onCheckedChange = onToggleOllamaAutoConnect,
+                        switchModifier = Modifier.testTag("ollama_auto_connect_switch")
+                    )
+                    TextButton(
+                        onClick = { showAdvancedHostOverride = !showAdvancedHostOverride },
+                        modifier = Modifier.height(48.dp)
+                    ) {
+                        Text(
+                            text = if (showAdvancedHostOverride) {
+                                "Hide Optional Custom Host Override"
+                            } else {
+                                "Advanced: Optional Custom Host Override"
+                            },
+                            color = primaryColor
+                        )
+                    }
+                    if (showAdvancedHostOverride) {
+                        OutlinedTextField(
+                            value = ollamaUrlInput,
+                            onValueChange = { ollamaUrlInput = it },
+                            label = { Text("Optional Custom Host URL (leave blank for Auto)") },
+                            placeholder = { Text("Auto-Connect Enabled") },
+                            singleLine = true,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = onSurfaceColor,
+                                unfocusedTextColor = onSurfaceColor,
+                                focusedBorderColor = primaryColor,
+                                unfocusedBorderColor = outlineColor,
+                                focusedLabelColor = primaryColor,
+                                unfocusedLabelColor = onSurfaceVariantColor
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("ollama_url_input")
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = { onUpdateOllamaUrl(ollamaUrlInput) },
+                                colors = ButtonDefaults.buttonColors(containerColor = primaryColor, contentColor = onPrimaryColor),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("save_ollama_url_button")
+                            ) {
+                                Text("Apply & Scan", fontWeight = FontWeight.SemiBold)
+                            }
+                            if (ollamaUrlInput.isNotBlank() || state.preferences.ollamaBaseUrl.isNotBlank()) {
+                                OutlinedButton(
+                                    onClick = {
+                                        ollamaUrlInput = ""
+                                        onUpdateOllamaUrl("")
+                                    },
+                                    border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.6f)),
+                                    modifier = Modifier.height(48.dp)
+                                ) {
+                                    Text("Use Auto", color = primaryColor)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Routing & Capabilities Toggles
+            item {
+                ObsidianPanel {
+                    Text("ENGINE CAPABILITIES", style = MaterialTheme.typography.labelSmall, color = primaryColor)
+                    SettingSwitchRow(
+                        title = "Gemini 3.8 Flash Cloud Fallback",
+                        subtitle = "Automatically route via Firebase AI Logic when Ollama is offline",
+                        checked = state.preferences.geminiFallbackEnabled,
+                        onCheckedChange = onToggleGeminiFallback
+                    )
+                    SettingSwitchRow(
+                        title = "Live 2026 Web Search",
+                        subtitle = "Allow real-time DuckDuckGo & Jina Reader lookup",
+                        checked = state.preferences.webSearchEnabled,
+                        onCheckedChange = onToggleWebSearch
+                    )
+                    SettingSwitchRow(
+                        title = "Auto-Speak NIGMA-01 Replies",
+                        subtitle = "Synthesize responses aloud during Live Voice sessions",
+                        checked = state.preferences.voiceAutoSpeak,
+                        onCheckedChange = onToggleVoiceAutoSpeak
+                    )
+                }
+            }
+
+            // Android Text-to-Speech Service Calibration
+            item {
+                ObsidianPanel {
+                    ObsidianSectionHeader(
+                        title = "Android Text-to-Speech Service",
+                        subtitle = ttsState.statusLabel
+                    )
+                    if (!ttsState.error.isNullOrBlank()) {
+                        Text(
+                            text = ttsState.error,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = secondaryColor
+                        )
+                    }
+                    SettingSwitchRow(
+                        title = "Auto-Speak Chat Replies",
+                        subtitle = "Automatically read assistant messages aloud when they finish",
+                        checked = state.preferences.chatAutoSpeak,
+                        onCheckedChange = onToggleChatAutoSpeak
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = String.format(Locale.US, "Speech Rate: %.2fx", state.preferences.ttsSpeechRate),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = onSurfaceColor
+                        )
+                        Slider(
+                            value = state.preferences.ttsSpeechRate,
+                            onValueChange = { onUpdateTtsSettings(it, state.preferences.ttsPitch) },
+                            valueRange = 0.6f..1.8f,
+                            colors = SliderDefaults.colors(
+                                thumbColor = primaryColor,
+                                activeTrackColor = primaryColor,
+                                inactiveTrackColor = outlineColor
+                            ),
+                            modifier = Modifier.testTag("tts_rate_slider")
+                        )
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = String.format(Locale.US, "Voice Pitch: %.2fx", state.preferences.ttsPitch),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = onSurfaceColor
+                        )
+                        Slider(
+                            value = state.preferences.ttsPitch,
+                            onValueChange = { onUpdateTtsSettings(state.preferences.ttsSpeechRate, it) },
+                            valueRange = 0.7f..1.4f,
+                            colors = SliderDefaults.colors(
+                                thumbColor = primaryColor,
+                                activeTrackColor = primaryColor,
+                                inactiveTrackColor = outlineColor
+                            ),
+                            modifier = Modifier.testTag("tts_pitch_slider")
+                        )
+                    }
+                    Button(
+                        onClick = { if (ttsState.isSpeaking) onStopTts() else onTestTts() },
+                        enabled = ttsState.isReady,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (ttsState.isSpeaking) secondaryColor else primaryColor,
+                            contentColor = if (ttsState.isSpeaking) MaterialTheme.colorScheme.onSecondary else onPrimaryColor
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("test_tts_button")
+                    ) {
+                        Icon(
+                            imageVector = if (ttsState.isSpeaking) Icons.Default.Stop else Icons.AutoMirrored.Filled.VolumeUp,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = if (ttsState.isSpeaking) "Stop Speech" else "Test Android TTS",
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+
+            // Optional ElevenLabs Configuration
+            item {
+                ObsidianPanel {
+                    Text("VOICE SYNTHESIS (OPTIONAL ELEVENLABS)", style = MaterialTheme.typography.labelSmall, color = primaryColor)
+                    Text(
+                        text = "Native Android TTS works automatically. Add an ElevenLabs API key below to override with neural voice.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = onSurfaceVariantColor
+                    )
+                    OutlinedTextField(
+                        value = elevenKeyInput,
+                        onValueChange = { elevenKeyInput = it },
+                        label = { Text("ElevenLabs API Key (Optional)") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = onSurfaceColor,
+                            unfocusedTextColor = onSurfaceColor,
+                            focusedBorderColor = primaryColor,
+                            unfocusedBorderColor = outlineColor,
+                            focusedLabelColor = primaryColor,
+                            unfocusedLabelColor = onSurfaceVariantColor
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = elevenVoiceInput,
+                        onValueChange = { elevenVoiceInput = it },
+                        label = { Text("Voice ID") },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = onSurfaceColor,
+                            unfocusedTextColor = onSurfaceColor,
+                            focusedBorderColor = primaryColor,
+                            unfocusedBorderColor = outlineColor,
+                            focusedLabelColor = primaryColor,
+                            unfocusedLabelColor = onSurfaceVariantColor
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedButton(
+                        onClick = { onSaveElevenLabs(elevenKeyInput, elevenVoiceInput) },
+                        border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.6f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("save_elevenlabs_button")
+                    ) {
+                        Text("Save Voice Settings", color = primaryColor)
+                    }
+                }
+            }
+
+            // Optional Free Cloud Open-Weight LLM Keys
+            item {
+                ObsidianPanel {
+                    ObsidianSectionHeader(
+                        title = "Free Cloud Open-Weight Keys (Optional)",
+                        subtitle = "Gemini Free Tier & Pollinations work with zero keys; add OpenRouter (:free) or Groq keys for DeepSeek R1 & Llama 3.3"
+                    )
+                    OutlinedTextField(
+                        value = openRouterKeyInput,
+                        onValueChange = { openRouterKeyInput = it },
+                        label = { Text("OpenRouter API Key (:free models)") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = onSurfaceColor,
+                            unfocusedTextColor = onSurfaceColor,
+                            focusedBorderColor = primaryColor,
+                            unfocusedBorderColor = outlineColor,
+                            focusedLabelColor = primaryColor,
+                            unfocusedLabelColor = onSurfaceVariantColor
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("openrouter_key_input")
+                    )
+                    OutlinedTextField(
+                        value = groqKeyInput,
+                        onValueChange = { groqKeyInput = it },
+                        label = { Text("Groq Free Tier API Key") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = onSurfaceColor,
+                            unfocusedTextColor = onSurfaceColor,
+                            focusedBorderColor = primaryColor,
+                            unfocusedBorderColor = outlineColor,
+                            focusedLabelColor = primaryColor,
+                            unfocusedLabelColor = onSurfaceVariantColor
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("groq_key_input")
+                    )
+                    OutlinedButton(
+                        onClick = { onSaveFreeCloudKeys(openRouterKeyInput, groqKeyInput) },
+                        border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.6f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("save_free_cloud_keys_button")
+                    ) {
+                        Text("Save Free Cloud Keys", color = primaryColor)
+                    }
+                }
+            }
+
+            // MCP & REST Connectors Hub
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "HTTP MCP & REST CONNECTORS",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = onSurfaceVariantColor
+                    )
+                    Button(
+                        onClick = { showAddConnectorDialog = true },
+                        colors = ButtonDefaults.buttonColors(containerColor = primaryColor, contentColor = onPrimaryColor),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("add_mcp_connector_button")
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Add Connector", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+
+            if (state.mcpConnectors.isEmpty()) {
+                item {
+                    Surface(
+                        color = surfaceVariantColor,
+                        border = BorderStroke(1.dp, outlineColor),
+                        shadowElevation = elevation,
+                        shape = MaterialTheme.shapes.medium
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(Icons.Default.Hub, contentDescription = null, tint = onSurfaceVariantColor)
+                            Text(
+                                text = "No MCP or REST connectors added yet. Tap Add Connector to bridge external tools.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = onSurfaceVariantColor
+                            )
+                        }
+                    }
+                }
+            } else {
+                items(state.mcpConnectors, key = { it.id }) { connector ->
+                    Surface(
+                        color = surfaceColor,
+                        border = BorderStroke(
+                            1.dp,
+                            if (connector.isEnabled) primaryColor.copy(alpha = 0.45f) else outlineColor
+                        ),
+                        shadowElevation = elevation,
+                        shape = MaterialTheme.shapes.medium
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(connector.name, style = MaterialTheme.typography.titleMedium, color = onSurfaceColor)
+                                    Text("${connector.connectorType} • ${connector.endpointUrl}", style = MaterialTheme.typography.labelSmall, color = primaryColor)
+                                }
+                                Switch(
+                                    checked = connector.isEnabled,
+                                    onCheckedChange = { onToggleConnector(connector) },
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = onPrimaryColor,
+                                        checkedTrackColor = primaryColor
+                                    )
+                                )
+                            }
+                            Text(
+                                text = "Status: ${connector.lastStatus}" +
+                                    if (connector.discoveredTools.isNotBlank()) " • Tools: ${connector.discoveredTools}" else "",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = onSurfaceVariantColor
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = { onTestConnector(connector) },
+                                    border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.6f)),
+                                    modifier = Modifier.height(48.dp)
+                                ) {
+                                    Icon(Icons.Default.PlayArrow, contentDescription = null, tint = primaryColor, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Discover", color = primaryColor)
+                                }
+                                OutlinedButton(
+                                    onClick = { runningConnector = connector },
+                                    border = BorderStroke(1.dp, positiveColor.copy(alpha = 0.6f)),
+                                    modifier = Modifier.height(48.dp)
+                                ) {
+                                    Text("Run Tool", color = positiveColor)
+                                }
+                                IconButton(
+                                    onClick = { onDeleteConnector(connector.id) },
+                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                ) {
+                                    Icon(Icons.Default.DeleteOutline, contentDescription = "Delete connector", tint = onSurfaceVariantColor)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAddConnectorDialog) {
+        var name by remember { mutableStateOf("") }
+        var url by remember { mutableStateOf("http://127.0.0.1:3001/mcp") }
+        var type by remember { mutableStateOf("MCP_HTTP") }
+        AlertDialog(
+            onDismissRequest = { showAddConnectorDialog = false },
+            containerColor = surfaceColor,
+            title = { Text("Add MCP / REST Connector", color = onSurfaceColor) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text("Connector Name") },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = onSurfaceColor,
+                            unfocusedTextColor = onSurfaceColor,
+                            focusedBorderColor = primaryColor,
+                            unfocusedBorderColor = outlineColor,
+                            focusedLabelColor = primaryColor,
+                            unfocusedLabelColor = onSurfaceVariantColor
+                        )
+                    )
+                    OutlinedTextField(
+                        value = url,
+                        onValueChange = { url = it },
+                        label = { Text("Endpoint URL") },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = onSurfaceColor,
+                            unfocusedTextColor = onSurfaceColor,
+                            focusedBorderColor = primaryColor,
+                            unfocusedBorderColor = outlineColor,
+                            focusedLabelColor = primaryColor,
+                            unfocusedLabelColor = onSurfaceVariantColor
+                        )
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = type == "MCP_HTTP",
+                            onClick = { type = "MCP_HTTP" },
+                            label = { Text("MCP HTTP/SSE") },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = surfaceVariantColor.copy(alpha = 0.72f),
+                                labelColor = onSurfaceVariantColor,
+                                selectedContainerColor = primaryColor.copy(alpha = 0.18f),
+                                selectedLabelColor = primaryColor
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = type == "MCP_HTTP",
+                                borderColor = outlineColor,
+                                selectedBorderColor = primaryColor.copy(alpha = 0.75f)
+                            )
+                        )
+                        FilterChip(
+                            selected = type == "REST_WEBHOOK",
+                            onClick = { type = "REST_WEBHOOK" },
+                            label = { Text("REST Webhook") },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = surfaceVariantColor.copy(alpha = 0.72f),
+                                labelColor = onSurfaceVariantColor,
+                                selectedContainerColor = primaryColor.copy(alpha = 0.18f),
+                                selectedLabelColor = primaryColor
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = type == "REST_WEBHOOK",
+                                borderColor = outlineColor,
+                                selectedBorderColor = primaryColor.copy(alpha = 0.75f)
+                            )
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onAddConnector(name, url, type)
+                        showAddConnectorDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = primaryColor, contentColor = onPrimaryColor)
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddConnectorDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    val targetConnector = runningConnector
+    if (targetConnector != null) {
+        var toolQuery by remember(targetConnector.id) { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { runningConnector = null },
+            containerColor = surfaceColor,
+            title = { Text("Run ${targetConnector.name}", color = onSurfaceColor) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Sends input directly to ${targetConnector.endpointUrl} and posts output into Chat.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = onSurfaceVariantColor
+                    )
+                    OutlinedTextField(
+                        value = toolQuery,
+                        onValueChange = { toolQuery = it },
+                        label = { Text("Tool Input / Query") },
+                        minLines = 2,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = onSurfaceColor,
+                            unfocusedTextColor = onSurfaceColor,
+                            focusedBorderColor = primaryColor,
+                            unfocusedBorderColor = outlineColor,
+                            focusedLabelColor = primaryColor,
+                            unfocusedLabelColor = onSurfaceVariantColor
+                        )
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onRunConnector(targetConnector, toolQuery)
+                        runningConnector = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = positiveColor, contentColor = onPrimaryColor)
+                ) {
+                    Text("Execute")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { runningConnector = null }) { Text("Cancel") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun SettingSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    switchModifier: Modifier = Modifier
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.width(12.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = switchModifier,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                checkedTrackColor = MaterialTheme.colorScheme.primary
+            )
+        )
+    }
+}

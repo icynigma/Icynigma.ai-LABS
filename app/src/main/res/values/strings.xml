@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Icynigma.ai</string>
+    <string name="nav_chat">Chat</string>
+    <string name="nav_live">Live</string>
+    <string name="nav_models">Models</string>
+    <string name="nav_memory">Memory</string>
+    <string name="nav_settings">Settings</string>
+    <string name="guest_mode_label">Guest</string>
+    <string name="ime_sign_in">Sign in IME</string>
+    <string name="ime_gate_title">IME Account Required</string>
+    <string name="ime_gate_description">Sign in with a local IME Account to unlock unlimited prompts, Vision and file uploads, NIGMA-01 Live Voice, and persistent memory.</string>
+    <string name="guest_limit_reached">Guest prompts are capped at 7,000 characters. Sign in with your IME Account for unlimited access.</string>
+    <string name="cd_icynigma_logo">Icynigma.ai 3D orbital core emblem</string>
+    <string name="cd_send_message">Send prompt</string>
+    <string name="cd_attach_photo">Attach photo from gallery</string>
+    <string name="cd_capture_camera">Capture photo with camera</string>
+    <string name="cd_attach_file">Attach document</string>
+    <string name="cd_live_voice">Open NIGMA-01 Live Voice mode</string>
+    <string name="cd_speak_message">Speak response aloud</string>
+    <string name="cd_stop_speaking">Stop speaking response</string>
+    <string name="cd_camera_close">Close CameraX viewfinder</string>
+    <string name="cd_camera_switch">Switch front or back camera</string>
+    <string name="cd_camera_torch">Toggle camera flash</string>
+    <string name="cd_camera_shutter">Capture camera frame</string>
+    <string name="accessibility_service_description">ControlRoom Automation &amp; Accessibility Service for screen inspection and automated execution.</string>
+    <string name="nav_controlroom">ControlRoom</string>
+    <string name="nav_codereddit">CodeReddit</string>
+</resources>

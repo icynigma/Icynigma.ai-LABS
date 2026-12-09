@@ -1,0 +1,134 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="void_obsidian"] {
+  --bg: #07080b;
+  --surface: #11131a;
+  --surface-elevated: #181b26;
+  --surface-overlay: rgba(30, 34, 48, 0.88);
+  --primary: #00f0ff;
+  --primary-fg: #07080b;
+  --secondary: #ff2a6d;
+  --tertiary: #7000ff;
+  --border: #232838;
+  --border-bright: #343d54;
+  --text-primary: #f4f6fb;
+  --text-secondary: #9aa3b8;
+  --text-muted: #5c6478;
+  --positive: #00e699;
+  --warning: #ffb800;
+  --danger: #ff4d6d;
+  --backdrop: linear-gradient(180deg, #07080b 0%, #11131a 52%, #07080b 100%);
+  --specular-border: linear-gradient(135deg, rgba(0, 240, 255, 0.55), rgba(112, 0, 255, 0.45), rgba(35, 40, 56, 0.9));
+  --glass-shadow: 0 18px 45px rgba(0, 0, 0, 0.52);
+  color-scheme: dark;
+}
+
+[data-theme="cryo_frost_glass"] {
+  --bg: #f0f4f8;
+  --surface: rgba(255, 255, 255, 0.93);
+  --surface-elevated: rgba(248, 250, 252, 0.96);
+  --surface-overlay: rgba(226, 232, 240, 0.72);
+  --primary: #0099ee;
+  --primary-fg: #ffffff;
+  --secondary: #ee1155;
+  --tertiary: #5511ee;
+  --border: #d2dce6;
+  --border-bright: #a8b8c8;
+  --text-primary: #0d131f;
+  --text-secondary: #4a5568;
+  --text-muted: #64748b;
+  --positive: #007a4d;
+  --warning: #b26a00;
+  --danger: #ba1a1a;
+  --backdrop: linear-gradient(180deg, #e6eef5 0%, #f7fafc 50%, #e2ecf5 100%);
+  --specular-border: linear-gradient(135deg, #ffffff 0%, rgba(0, 153, 238, 0.6) 45%, #d2dce6 100%);
+  --glass-shadow: 0 14px 36px rgba(15, 23, 42, 0.12);
+  color-scheme: light;
+}
+
+[data-theme="solar_amber_forge"] {
+  --bg: #120e0a;
+  --surface: #1e1712;
+  --surface-elevated: #2a211a;
+  --surface-overlay: rgba(53, 43, 34, 0.9);
+  --primary: #ff9900;
+  --primary-fg: #120e0a;
+  --secondary: #e25515;
+  --tertiary: #00c49f;
+  --border: #3e3025;
+  --border-bright: #524032;
+  --text-primary: #fdf8f2;
+  --text-secondary: #b5a493;
+  --text-muted: #8c7a69;
+  --positive: #2dd4bf;
+  --warning: #ff9900;
+  --danger: #ff4d6d;
+  --backdrop: linear-gradient(180deg, #120e0a 0%, #1e1712 52%, #120e0a 100%);
+  --specular-border: linear-gradient(135deg, rgba(255, 153, 0, 0.72), rgba(226, 85, 21, 0.52), rgba(62, 48, 37, 0.95));
+  --glass-shadow: 0 18px 45px rgba(0, 0, 0, 0.56);
+  color-scheme: dark;
+}
+
+[data-theme="alabaster_jade_prism"] {
+  --bg: #f5f7f6;
+  --surface: rgba(255, 255, 255, 0.93);
+  --surface-elevated: rgba(234, 242, 237, 0.96);
+  --surface-overlay: rgba(220, 232, 227, 0.78);
+  --primary: #008955;
+  --primary-fg: #ffffff;
+  --secondary: #d4af37;
+  --tertiary: #007a87;
+  --border: #d0dfd8;
+  --border-bright: #b3c8bd;
+  --text-primary: #11221a;
+  --text-secondary: #4c6659;
+  --text-muted: #5d786a;
+  --positive: #006e46;
+  --warning: #9a6f00;
+  --danger: #ba1a1a;
+  --backdrop: linear-gradient(180deg, #e8f0ec 0%, #f5f7f6 50%, #e0ece6 100%);
+  --specular-border: linear-gradient(135deg, #ffffff 0%, rgba(0, 137, 85, 0.58) 50%, #d0dfd8 100%);
+  --glass-shadow: 0 14px 36px rgba(17, 34, 26, 0.11);
+  color-scheme: light;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text-primary);
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  transition: background-color 0.35s ease, color 0.35s ease, border-color 0.35s ease;
+}
+
+.icynigma-backdrop {
+  background: var(--backdrop);
+}
+
+.obsidian-glass-panel {
+  position: relative;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  transition: background-color 220ms ease, border-color 220ms ease, box-shadow 220ms ease;
+}
+
+.obsidian-glass-panel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: var(--specular-border);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  opacity: 0.72;
+}

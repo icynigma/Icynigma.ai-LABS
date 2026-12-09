@@ -1,0 +1,201 @@
+package com.example.data.local
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface ImeAccountDao {
+    @Query("SELECT * FROM ime_accounts WHERE isSignedIn = 1 ORDER BY id DESC LIMIT 1")
+    fun observeActiveAccount(): Flow<ImeAccountEntity?>
+
+    @Query("SELECT * FROM ime_accounts ORDER BY createdAt DESC")
+    fun observeAllAccounts(): Flow<List<ImeAccountEntity>>
+
+    @Query("UPDATE ime_accounts SET isSignedIn = 0")
+    suspend fun signOutAll()
+
+    @Query("UPDATE ime_accounts SET isSignedIn = 1 WHERE id = :id")
+    suspend fun signInById(id: Long)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAccount(account: ImeAccountEntity): Long
+
+    @Query("UPDATE ime_accounts SET avatarId = :avatarId WHERE id = :id")
+    suspend fun updateAvatar(id: Long, avatarId: Int)
+}
+
+@Dao
+interface ChatDao {
+    @Query("SELECT * FROM chat_threads ORDER BY updatedAt DESC")
+    fun observeThreads(): Flow<List<ChatThreadEntity>>
+
+    @Query("SELECT * FROM chat_messages WHERE threadId = :threadId ORDER BY createdAt ASC, id ASC")
+    fun observeMessages(threadId: Long): Flow<List<ChatMessageEntity>>
+
+    @Query("SELECT * FROM chat_messages WHERE threadId = :threadId ORDER BY createdAt ASC, id ASC")
+    suspend fun getMessagesSnapshot(threadId: Long): List<ChatMessageEntity>
+
+    @Query("SELECT * FROM chat_threads ORDER BY updatedAt DESC LIMIT :limit")
+    suspend fun getRecentThreadsSnapshot(limit: Int = 10): List<ChatThreadEntity>
+
+    @Query("SELECT COUNT(*) FROM chat_threads")
+    suspend fun countThreads(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertThread(thread: ChatThreadEntity): Long
+
+    @Query("UPDATE chat_threads SET title = :title, updatedAt = :updatedAt WHERE id = :threadId")
+    suspend fun updateThread(threadId: Long, title: String, updatedAt: Long)
+
+    @Query("DELETE FROM chat_threads WHERE id = :threadId")
+    suspend fun deleteThread(threadId: Long)
+
+    @Query("DELETE FROM chat_messages WHERE threadId = :threadId")
+    suspend fun deleteMessagesForThread(threadId: Long)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertMessage(message: ChatMessageEntity): Long
+
+    @Query("UPDATE chat_messages SET content = :content, providerTag = :providerTag, toolTrace = :toolTrace WHERE id = :id")
+    suspend fun updateMessageContent(id: Long, content: String, providerTag: String?, toolTrace: String?)
+}
+
+@Dao
+interface MemoryDao {
+    @Query("SELECT * FROM memory_facts ORDER BY isPinned DESC, updatedAt DESC")
+    fun observeAllFacts(): Flow<List<MemoryFactEntity>>
+
+    @Query("SELECT * FROM memory_facts ORDER BY isPinned DESC, updatedAt DESC")
+    suspend fun getAllFactsSnapshot(): List<MemoryFactEntity>
+
+    @Query("SELECT * FROM memory_facts WHERE isPinned = 1 ORDER BY updatedAt DESC")
+    suspend fun getPinnedFactsSnapshot(): List<MemoryFactEntity>
+
+    @Query("SELECT * FROM memory_facts WHERE category = :category AND title = :title LIMIT 1")
+    suspend fun findFactByCategoryAndTitle(category: String, title: String): MemoryFactEntity?
+
+    @Query("SELECT COUNT(*) FROM memory_facts")
+    suspend fun countFacts(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertFact(fact: MemoryFactEntity): Long
+
+    @Update
+    suspend fun updateFact(fact: MemoryFactEntity)
+
+    @Query("DELETE FROM memory_facts WHERE id = :id")
+    suspend fun deleteFact(id: Long)
+}
+
+@Dao
+interface AiSessionMemoryDao {
+    @Query("SELECT * FROM ai_session_memories ORDER BY isPinned DESC, importanceScore DESC, updatedAt DESC")
+    fun observeAllSessionMemories(): Flow<List<AiSessionMemoryEntity>>
+
+    @Query("SELECT * FROM ai_session_memories WHERE threadId = :threadId ORDER BY isPinned DESC, updatedAt DESC")
+    fun observeMemoriesForThread(threadId: Long): Flow<List<AiSessionMemoryEntity>>
+
+    @Query("SELECT * FROM ai_session_memories WHERE isPinned = 1 ORDER BY importanceScore DESC, updatedAt DESC")
+    fun observePinnedSessionMemories(): Flow<List<AiSessionMemoryEntity>>
+
+    @Query("SELECT * FROM ai_session_memories ORDER BY isPinned DESC, importanceScore DESC, updatedAt DESC")
+    suspend fun getAllSessionMemoriesSnapshot(): List<AiSessionMemoryEntity>
+
+    @Query("SELECT * FROM ai_session_memories WHERE memoryKey = :memoryKey LIMIT 1")
+    suspend fun findSessionMemoryByKey(memoryKey: String): AiSessionMemoryEntity?
+
+    @Query(
+        """
+        SELECT * FROM ai_session_memories
+        WHERE threadId = :threadId OR isPinned = 1
+        ORDER BY isPinned DESC, importanceScore DESC, updatedAt DESC
+        LIMIT :limit
+        """
+    )
+    suspend fun getSessionMemoriesForPrompt(threadId: Long, limit: Int = 8): List<AiSessionMemoryEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertOrUpdateMemory(memory: AiSessionMemoryEntity): Long
+
+    @Update
+    suspend fun updateMemory(memory: AiSessionMemoryEntity)
+
+    @Query("UPDATE ai_session_memories SET isPinned = :isPinned, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun setPinned(id: Long, isPinned: Boolean, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("DELETE FROM ai_session_memories WHERE id = :id")
+    suspend fun deleteMemoryById(id: Long)
+
+    @Query("DELETE FROM ai_session_memories WHERE threadId = :threadId")
+    suspend fun deleteMemoriesForThread(threadId: Long)
+}
+
+@Dao
+interface UserPreferencesDao {
+    @Query("SELECT * FROM user_preferences WHERE id = 1")
+    fun observePreferences(): Flow<UserPreferencesEntity?>
+
+    @Query("SELECT * FROM user_preferences WHERE id = 1")
+    suspend fun getPreferencesSnapshot(): UserPreferencesEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertPreferences(preferences: UserPreferencesEntity)
+
+    @Query("UPDATE user_preferences SET ollamaBaseUrl = :url, updatedAt = :updatedAt WHERE id = 1")
+    suspend fun updateOllamaBaseUrl(url: String, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("UPDATE user_preferences SET selectedModelId = :modelId, updatedAt = :updatedAt WHERE id = 1")
+    suspend fun updateSelectedModel(modelId: String, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("UPDATE user_preferences SET preferredAvatarId = :avatarId, updatedAt = :updatedAt WHERE id = 1")
+    suspend fun updatePreferredAvatar(avatarId: Int, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("UPDATE user_preferences SET geminiFallbackEnabled = :enabled, updatedAt = :updatedAt WHERE id = 1")
+    suspend fun updateGeminiFallback(enabled: Boolean, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("UPDATE user_preferences SET webSearchEnabled = :enabled, updatedAt = :updatedAt WHERE id = 1")
+    suspend fun updateWebSearch(enabled: Boolean, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("UPDATE user_preferences SET voiceAutoSpeak = :enabled, updatedAt = :updatedAt WHERE id = 1")
+    suspend fun updateVoiceAutoSpeak(enabled: Boolean, updatedAt: Long = System.currentTimeMillis())
+}
+
+@Dao
+interface GgufDao {
+    @Query("SELECT * FROM gguf_models ORDER BY isConfiguredDefault DESC, addedAt DESC")
+    fun observeModels(): Flow<List<GgufModelEntity>>
+
+    @Query("SELECT COUNT(*) FROM gguf_models")
+    suspend fun countModels(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertModel(model: GgufModelEntity): Long
+
+    @Query("UPDATE gguf_models SET isConfiguredDefault = (id = :id)")
+    suspend fun setDefaultModel(id: Long)
+
+    @Query("DELETE FROM gguf_models WHERE id = :id")
+    suspend fun deleteModel(id: Long)
+}
+
+@Dao
+interface McpDao {
+    @Query("SELECT * FROM mcp_connectors ORDER BY id DESC")
+    fun observeConnectors(): Flow<List<McpConnectorEntity>>
+
+    @Query("SELECT * FROM mcp_connectors WHERE isEnabled = 1")
+    suspend fun getEnabledConnectorsSnapshot(): List<McpConnectorEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertConnector(connector: McpConnectorEntity): Long
+
+    @Update
+    suspend fun updateConnector(connector: McpConnectorEntity)
+
+    @Query("DELETE FROM mcp_connectors WHERE id = :id")
+    suspend fun deleteConnector(id: Long)
+}

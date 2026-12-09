@@ -1,0 +1,8 @@
+run = "cd web-app && npm run dev -- --host 0.0.0.0 --port 5173"
+entrypoint = "web-app/src/main.tsx"
+
+[nix]
+channel = "stable-24_05"
+
+[deployment]
+run = ["sh", "-c", "cd web-app && npm run build && npx vite preview --host 0.0.0.0 --port 5173"]

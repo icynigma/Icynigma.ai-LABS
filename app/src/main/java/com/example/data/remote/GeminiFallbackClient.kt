@@ -1,0 +1,163 @@
+package com.example.data.remote
+
+import android.graphics.Bitmap
+import android.util.Log
+import com.example.domain.IcynigmaDefaults
+import com.google.firebase.Firebase
+import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.GenerativeBackend
+import com.google.firebase.ai.type.content
+import com.google.firebase.ai.type.generationConfig
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.withTimeout
+import kotlin.math.roundToInt
+
+private const val TAG = "GeminiFallbackClient"
+
+class GeminiFallbackClient {
+    private fun createModel(modelName: String, systemInstructionText: String) =
+        Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
+            modelName = modelName,
+            generationConfig = generationConfig {
+                temperature = 0.7f
+                maxOutputTokens = 4096
+            },
+            systemInstruction = content {
+                text(systemInstructionText)
+            }
+        )
+
+    fun streamGenerate(
+        systemPrompt: String,
+        historyTurns: List<OllamaChatTurn>,
+        userPrompt: String,
+        bitmaps: List<Bitmap> = emptyList(),
+        preferredModelName: String = IcynigmaDefaults.DEFAULT_GEMINI_MODEL,
+        onModelSwitched: (String) -> Unit = {}
+    ): Flow<String> = flow {
+        val normalizedBitmaps = bitmaps.map { capBitmapForCloud(it) }
+        val contextTranscript = buildContextTranscript(historyTurns, userPrompt)
+        val inputContent = content {
+            normalizedBitmaps.forEach { bmp -> image(bmp) }
+            text(contextTranscript)
+        }
+
+        val primaryModelName = preferredModelName
+            .takeIf { it.startsWith("gemini-", ignoreCase = true) }
+            ?: IcynigmaDefaults.DEFAULT_GEMINI_MODEL
+
+        var emittedAny = false
+        var lastError: Exception? = null
+
+        // Tier A: Stream from primary free-tier Gemini model on IO dispatcher
+        try {
+            val model = createModel(primaryModelName, systemPrompt)
+            withTimeout(35_000L) {
+                model.generateContentStream(inputContent).collect { chunk ->
+                    val piece = chunk.text.orEmpty()
+                    if (piece.isNotEmpty()) {
+                        emittedAny = true
+                        emit(piece)
+                    }
+                }
+            }
+            if (emittedAny) return@flow
+        } catch (e: TimeoutCancellationException) {
+            Log.w(TAG, "Streaming on $primaryModelName timed out after 35s; falling back cleanly", e)
+            lastError = e
+            if (emittedAny) return@flow
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Streaming on $primaryModelName failed: ${e.message}", e)
+            lastError = e
+            if (emittedAny) return@flow
+        }
+
+        // Tier B: Ultra-fast unary fallback using gemini-3.5-flash-lite (avoids SSE stalls)
+        val fastModelName = IcynigmaDefaults.DEFAULT_FAST_GEMINI_MODEL
+        try {
+            onModelSwitched(fastModelName)
+            val fastModel = createModel(fastModelName, systemPrompt)
+            val response = withTimeout(30_000L) {
+                fastModel.generateContent(inputContent)
+            }
+            val text = response.text.orEmpty()
+            if (text.isNotBlank()) {
+                emit(text)
+                return@flow
+            }
+        } catch (e: TimeoutCancellationException) {
+            Log.e(TAG, "Unary fallback on $fastModelName timed out after 30s", e)
+            lastError = e
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Unary fallback on $fastModelName failed: ${e.message}", e)
+            lastError = e
+        }
+
+        // Tier C: If primary wasn't fastModelName, try unary on primaryModelName as final Gemini attempt
+        if (!primaryModelName.equals(fastModelName, ignoreCase = true)) {
+            try {
+                onModelSwitched(primaryModelName)
+                val primaryUnaryModel = createModel(primaryModelName, systemPrompt)
+                val response = withTimeout(25_000L) {
+                    primaryUnaryModel.generateContent(inputContent)
+                }
+                val text = response.text.orEmpty()
+                if (text.isNotBlank()) {
+                    emit(text)
+                    return@flow
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Final unary attempt on $primaryModelName failed: ${e.message}", e)
+                lastError = e
+            }
+        }
+
+        val reason = when (lastError) {
+            is TimeoutCancellationException ->
+                "Cloud Gemini requests timed out across both $primaryModelName and $fastModelName. Check network connectivity and retry."
+            else ->
+                lastError?.localizedMessage ?: "Cloud Gemini models did not return content."
+        }
+        throw IllegalStateException(reason, lastError)
+    }.flowOn(Dispatchers.IO)
+
+    private fun buildContextTranscript(
+        historyTurns: List<OllamaChatTurn>,
+        userPrompt: String
+    ): String = buildString {
+        val recent = historyTurns.filter { it.role != "system" }.takeLast(8)
+        if (recent.isNotEmpty()) {
+            appendLine("Recent conversation context:")
+            recent.forEach { turn ->
+                appendLine("${turn.role.uppercase()}: ${turn.content.take(1_500)}")
+            }
+            appendLine()
+        }
+        append("USER: ")
+        append(userPrompt)
+    }
+
+    private fun capBitmapForCloud(source: Bitmap, maxEdge: Int = 768): Bitmap {
+        val w = source.width.coerceAtLeast(1)
+        val h = source.height.coerceAtLeast(1)
+        val ratio = minOf(maxEdge.toFloat() / w, maxEdge.toFloat() / h, 1f)
+        if (ratio >= 1f) return source
+        return Bitmap.createScaledBitmap(
+            source,
+            (w * ratio).roundToInt().coerceAtLeast(1),
+            (h * ratio).roundToInt().coerceAtLeast(1),
+            true
+        )
+    }
+}
