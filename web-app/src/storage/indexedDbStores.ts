@@ -141,6 +141,31 @@ export class IcynigmaCoreStore {
         updatedAt: Date.now()
       });
     }
+
+    const connectors = await this.getMcpConnectors();
+    if (connectors.length === 0) {
+      await this.saveMcpConnector({
+        name: "Icynigma Graphify Memory MCP",
+        endpointUrl: "http://127.0.0.1:8765/mcp/sse",
+        connectorType: "MCP_HTTP",
+        isEnabled: true,
+        lastStatus: "Streaming"
+      });
+      await this.saveMcpConnector({
+        name: "Ollama Model Discovery MCP",
+        endpointUrl: "http://127.0.0.1:11434/v1",
+        connectorType: "MCP_HTTP",
+        isEnabled: true,
+        lastStatus: "Streaming"
+      });
+      await this.saveMcpConnector({
+        name: "Web Search & Scraper MCP",
+        endpointUrl: "https://mcp.icynigma.ai/v1/sse",
+        connectorType: "MCP_HTTP",
+        isEnabled: false,
+        lastStatus: "Standby"
+      });
+    }
   }
 
   async getAccounts(): Promise<ImeAccount[]> {

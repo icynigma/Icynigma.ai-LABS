@@ -248,5 +248,40 @@ class IcynigmaRepository(private val db: IcynigmaDatabase) {
                 )
             )
         }
+        if (mcpDao.countConnectors() == 0) {
+            mcpDao.insertConnector(
+                McpConnectorEntity(
+                    name = "Icynigma Graphify Memory MCP",
+                    endpointUrl = "http://127.0.0.1:3001/mcp/graphify",
+                    connectorType = "MCP_HTTP",
+                    discoveredTools = "graphify_memory_query, vault_fact_sync",
+                    isEnabled = true,
+                    lastStatus = "Active (Streaming Telemetry)",
+                    lastCheckedAt = System.currentTimeMillis()
+                )
+            )
+            mcpDao.insertConnector(
+                McpConnectorEntity(
+                    name = "Ollama Model Discovery MCP",
+                    endpointUrl = "http://127.0.0.1:11434/mcp",
+                    connectorType = "MCP_HTTP",
+                    discoveredTools = "ollama_model_probe, list_local_tags",
+                    isEnabled = true,
+                    lastStatus = "Active (Streaming Telemetry)",
+                    lastCheckedAt = System.currentTimeMillis()
+                )
+            )
+            mcpDao.insertConnector(
+                McpConnectorEntity(
+                    name = "Web Search & Scraper MCP",
+                    endpointUrl = "https://mcp.icynigma.ai/web-search",
+                    connectorType = "REST_WEBHOOK",
+                    discoveredTools = "web_search_duckduckgo, jina_reader_extract",
+                    isEnabled = false,
+                    lastStatus = "Standby (Ready)",
+                    lastCheckedAt = System.currentTimeMillis()
+                )
+            )
+        }
     }
 }

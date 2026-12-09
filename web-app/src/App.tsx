@@ -473,6 +473,18 @@ export const App: React.FC = () => {
               await coreStore.deleteMcpConnector(id);
               await refreshAllState();
             }}
+            onToggleConnector={async (conn) => {
+              await coreStore.saveMcpConnector({
+                ...conn,
+                isEnabled: !conn.isEnabled,
+                lastStatus: !conn.isEnabled ? "Streaming" : "Standby"
+              });
+              await refreshAllState();
+            }}
+            onUpdateConnector={async (conn) => {
+              await coreStore.saveMcpConnector(conn);
+              await refreshAllState();
+            }}
             onOpenSideModule={(r) => setRoute(r)}
           />
         )}

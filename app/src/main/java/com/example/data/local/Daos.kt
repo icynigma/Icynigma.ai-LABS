@@ -196,6 +196,9 @@ interface McpDao {
     @Update
     suspend fun updateConnector(connector: McpConnectorEntity)
 
+    @Query("SELECT COUNT(*) FROM mcp_connectors")
+    suspend fun countConnectors(): Int
+
     @Query("DELETE FROM mcp_connectors WHERE id = :id")
     suspend fun deleteConnector(id: Long)
 }
