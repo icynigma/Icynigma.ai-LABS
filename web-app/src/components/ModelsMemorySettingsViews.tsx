@@ -293,71 +293,6 @@ export const MemoryView: React.FC<{
           </div>
         ))}
       </div>
-
-      {/* Rogue Workspace */}
-      <div className="obsidian-glass-panel rounded-2xl p-4 space-y-3">
-        <div className="flex items-center gap-2">
-          <FileText className="w-4 h-4" style={{ color: "var(--primary)" }} />
-          <h3 className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>
-            Rogue Workspace ({rogueFiles.length} Sandbox Files)
-          </h3>
-        </div>
-        <div className="flex flex-col sm:flex-row gap-2">
-          <input
-            type="text"
-            value={fileName}
-            onChange={(e) => setFileName(e.target.value)}
-            placeholder="filename.md"
-            className="sm:w-48 rounded-xl px-3 py-2 text-sm border bg-transparent min-h-[44px]"
-            style={{ borderColor: "var(--border)", color: "var(--text-primary)" }}
-          />
-          <input
-            type="text"
-            value={fileBody}
-            onChange={(e) => setFileBody(e.target.value)}
-            placeholder="File content..."
-            className="flex-1 rounded-xl px-3 py-2 text-sm border bg-transparent min-h-[44px]"
-            style={{ borderColor: "var(--border)", color: "var(--text-primary)" }}
-          />
-          <button
-            type="button"
-            onClick={() => {
-              if (!fileName.trim()) return;
-              onSaveRogueFile(fileName.trim(), fileBody);
-              setFileBody("");
-            }}
-            className="px-4 py-2 rounded-xl text-sm font-semibold min-h-[44px]"
-            style={{ background: "var(--tertiary)", color: "#FFFFFF" }}
-          >
-            Save File
-          </button>
-        </div>
-        {rogueFiles.map((rf) => (
-          <div
-            key={rf.name}
-            className="p-2.5 rounded-xl border flex items-center justify-between gap-2"
-            style={{ background: "var(--surface-elevated)", borderColor: "var(--border)" }}
-          >
-            <div className="min-w-0">
-              <p className="text-xs font-mono font-bold" style={{ color: "var(--primary)" }}>
-                {rf.name}
-              </p>
-              <p className="text-xs truncate" style={{ color: "var(--text-secondary)" }}>
-                {rf.content}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onDeleteRogueFile(rf.name)}
-              aria-label={`Delete ${rf.name}`}
-              className="p-2 rounded-lg"
-              style={{ color: "var(--text-muted)" }}
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
-          </div>
-        ))}
-      </div>
     </div>
   );
 };
@@ -524,53 +459,6 @@ export const SettingsView: React.FC<{
               </button>
             );
           })}
-        </div>
-      </div>
-
-      {/* Non-Breaking Side Module Launchers */}
-      <div className="grid sm:grid-cols-2 gap-3">
-        <div className="obsidian-glass-panel rounded-2xl p-4 flex flex-col justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <Shield className="w-4 h-4" style={{ color: "var(--primary)" }} />
-              <h3 className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>
-                ControlRoom (Open-Jarvis)
-              </h3>
-            </div>
-            <p className="text-xs mt-1" style={{ color: "var(--text-secondary)" }}>
-              Interactive device simulator, autonomous task planner & IndexedDB Graphify sync.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => onOpenSideModule("controlroom")}
-            className="w-full py-2.5 rounded-xl text-sm font-semibold min-h-[44px]"
-            style={{ background: "var(--primary)", color: "var(--primary-fg)" }}
-          >
-            Open ControlRoom Module
-          </button>
-        </div>
-
-        <div className="obsidian-glass-panel rounded-2xl p-4 flex flex-col justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <Code2 className="w-4 h-4" style={{ color: "var(--tertiary)" }} />
-              <h3 className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>
-                CodeReddit Side IDE & Audit
-              </h3>
-            </div>
-            <p className="text-xs mt-1" style={{ color: "var(--text-secondary)" }}>
-              IDE-formatted developer subreddit reader, offline cache & live codebase audit tracker.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => onOpenSideModule("codereddit")}
-            className="w-full py-2.5 rounded-xl text-sm font-semibold min-h-[44px]"
-            style={{ background: "var(--tertiary)", color: "#FFFFFF" }}
-          >
-            Open CodeReddit Side IDE
-          </button>
         </div>
       </div>
 

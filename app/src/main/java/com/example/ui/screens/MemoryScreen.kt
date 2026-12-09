@@ -67,9 +67,9 @@ fun MemoryScreen(
     onAddSessionMemory: (memoryKey: String, summary: String, tags: String) -> Unit,
     onTogglePinSessionMemory: (AiSessionMemoryEntity) -> Unit,
     onDeleteSessionMemory: (Long) -> Unit,
-    onSaveRogueFile: (name: String, content: String) -> Unit,
-    onReadRogueFile: suspend (name: String) -> Result<String>,
-    onDeleteRogueFile: (name: String) -> Unit,
+    onSaveRogueFile: (name: String, content: String) -> Unit = { _, _ -> },
+    onReadRogueFile: (suspend (name: String) -> Result<String>)? = null,
+    onDeleteRogueFile: (name: String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val glassTokens = LocalIcynigmaGlassTokens.current
@@ -104,12 +104,12 @@ fun MemoryScreen(
         ) {
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                 Text(
-                    text = "PERSISTENT MEMORY & ROGUE FILES",
+                    text = "PERSONAL MEMORY & KNOWLEDGE",
                     style = MaterialTheme.typography.headlineMedium,
                     color = onSurfaceColor
                 )
                 Text(
-                    text = "November 2026 [R.I] Knowledge Base & Sandboxed File CRUD",
+                    text = "Personal notes, facts, and conversation memories that adapt to you",
                     style = MaterialTheme.typography.bodyMedium,
                     color = onSurfaceVariantColor
                 )
@@ -139,12 +139,6 @@ fun MemoryScreen(
                     onClick = { selectedTab = 1 },
                     text = { Text("Sessions (${state.sessionMemories.size})") },
                     modifier = Modifier.testTag("tab_session_memories")
-                )
-                Tab(
-                    selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
-                    text = { Text("Rogue (${state.rogueFiles.size})") },
-                    modifier = Modifier.testTag("tab_rogue_workspace")
                 )
             }
 
@@ -241,7 +235,7 @@ fun MemoryScreen(
                         }
                     }
                 }
-            } else if (selectedTab == 1) {
+            } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(16.dp),

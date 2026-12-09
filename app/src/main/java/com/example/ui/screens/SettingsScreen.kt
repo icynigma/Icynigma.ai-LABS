@@ -110,8 +110,8 @@ fun SettingsScreen(
     onRunConnector: (McpConnectorEntity, String) -> Unit,
     onDeleteConnector: (Long) -> Unit,
     onUpdateThemePreset: (String) -> Unit,
-    onOpenControlRoom: () -> Unit,
-    onOpenCodeReddit: () -> Unit,
+    onOpenControlRoom: () -> Unit = {},
+    onOpenCodeReddit: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val glassTokens = LocalIcynigmaGlassTokens.current
@@ -344,53 +344,6 @@ fun SettingsScreen(
                                     }
                                 }
                             }
-                        }
-                    }
-                }
-            }
-
-            // Side Modules: ControlRoom (Open-Jarvis Automation) & CodeReddit IDE
-            item {
-                ObsidianPanel {
-                    ObsidianSectionHeader(
-                        title = "Side Modules & Device Control",
-                        subtitle = "Launch ControlRoom automation or CodeReddit IDE without altering Icynigma's main interface (or run /control <task> in Chat)"
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = onOpenControlRoom,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("open_controlroom_button")
-                        ) {
-                            Icon(Icons.Default.Accessibility, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("ControlRoom", fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        }
-                        OutlinedButton(
-                            onClick = onOpenCodeReddit,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("open_codereddit_button")
-                        ) {
-                            Icon(
-                                Icons.Default.Code,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.tertiary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text("CodeReddit", color = MaterialTheme.colorScheme.tertiary, maxLines = 1)
                         }
                     }
                 }
