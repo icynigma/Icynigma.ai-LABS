@@ -38,7 +38,15 @@ export const ModelsView: React.FC<{
     "inomokgoko/icynigma.ai",
     "inomokgoko/icynigma-ri:2.1",
     "inomokgoko/icynigma-ri-coder:2.1",
+    "inomokgoko/icynigma-ri-vision",
+    "inomokgoko/icynigma-ri-pulse",
+    "llama3.2:latest",
+    "llama3:latest",
+    "mistral:latest",
     "qwen2.5:latest",
+    "phi3:latest",
+    "deepseek-r1:latest",
+    "llama3.1:latest",
     "pollinations/openai",
     "deepseek/deepseek-r1:free"
   ];
