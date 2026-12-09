@@ -8,40 +8,27 @@ This repository is tracked on branch `main` and excludes volatile local files vi
 
 ---
 
-## 2. Pushing to GitHub
+## 2. Pushing to GitHub & Configuring GitHub Pages
 
-Because cloud build sandboxes do not store your personal GitHub Personal Access Token (PAT) inside the runtime container, you can either use AI Studio's **Settings -> Push to GitHub** button directly or run the included helper script / `gh` CLI locally:
+Because cloud build sandboxes do not store your personal GitHub Personal Access Token (PAT) inside the runtime container, you can either use AI Studio's **Settings -> Push to GitHub** button directly or run the following **GitHub CLI (`gh`)** commands locally:
 
 ```bash
-# Option A: Create public repo 'Icynigma.ai-LABS' via GitHub CLI and push immediately
+# 1. Authenticate with GitHub CLI
+gh auth login
+
+# 2. Create the public repository 'Icynigma.ai-LABS' and push all commits & workflows
 gh repo create Icynigma.ai-LABS --public --source=. --remote=origin --push
 
-# Option B: Pass your created GitHub repository URL to the helper script
-bash scripts/push_to_github.sh https://github.com/inomokgoko/Icynigma.ai-LABS.git
-
-# Option C: Use SSH
-bash scripts/push_to_github.sh git@github.com:inomokgoko/Icynigma.ai-LABS.git
-
-# Option D: Push using an already-configured 'origin' remote
-bash scripts/push_to_github.sh
+# 3. Configure GitHub Pages to build and deploy automatically via GitHub Actions
+gh api repos/:owner/Icynigma.ai-LABS/pages -f source='{"branch":"main","path":"/"}'
+# Or via GitHub CLI extension / repo settings:
+# Enable GitHub Pages with GitHub Actions source in your repository Settings > Pages.
 ```
 
-Or run the standard Git commands manually:
-
+Alternatively, use the included helper script:
 ```bash
-git remote add origin https://github.com/<your-username>/<your-repo>.git
-git branch -M main
-git push -u origin main
+bash scripts/push_to_github.sh https://github.com/<your-username>/Icynigma.ai-LABS.git
 ```
-
-If using HTTPS with a GitHub Personal Access Token (PAT) in a headless environment:
-
-```bash
-git remote set-url origin https://<username>:<YOUR_GITHUB_PAT>@github.com/<your-username>/<your-repo>.git
-git push -u origin main
-```
-
-*(Never commit a PAT into files or shell history you intend to archive.)*
 
 ---
 
