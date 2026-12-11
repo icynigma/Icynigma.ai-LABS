@@ -1088,7 +1088,7 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "HTTP MCP & REST CONNECTORS",
+                        text = "CUSTOM API CONNECTIONS & ENDPOINTS",
                         style = MaterialTheme.typography.labelSmall,
                         color = onSurfaceVariantColor
                     )
@@ -1101,7 +1101,7 @@ fun SettingsScreen(
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Add Connector", fontWeight = FontWeight.SemiBold)
+                        Text("Add API Endpoint", fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -1123,7 +1123,7 @@ fun SettingsScreen(
                         ) {
                             Icon(Icons.Default.Hub, contentDescription = null, tint = onSurfaceVariantColor)
                             Text(
-                                text = "No MCP or REST connectors added yet. Tap Add Connector to bridge external tools.",
+                                text = "No API connections added yet. Tap Add API Endpoint to configure service endpoint URLs.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = onSurfaceVariantColor
                             )
@@ -1471,19 +1471,58 @@ fun SettingsScreen(
     }
 
     if (showAddConnectorDialog) {
-        var name by remember { mutableStateOf("") }
-        var url by remember { mutableStateOf("http://127.0.0.1:3001/mcp") }
-        var type by remember { mutableStateOf("MCP_HTTP") }
+        var name by remember { mutableStateOf("OpenAI API") }
+        var selectedService by remember { mutableStateOf("OpenAI") }
+        var url by remember { mutableStateOf("https://api.openai.com/v1") }
+
+        fun updateService(service: String) {
+            selectedService = service
+            url = when (service) {
+                "OpenAI" -> "https://api.openai.com/v1"
+                "Anthropic Claude" -> "https://api.anthropic.com/v1"
+                "Groq" -> "https://api.groq.com/openai/v1"
+                "OpenRouter" -> "https://openrouter.ai/api/v1"
+                "Mistral" -> "https://api.mistral.ai/v1"
+                "DeepSeek" -> "https://api.deepseek.com/v1"
+                "Hugging Face" -> "https://api-inference.huggingface.co/models"
+                "Ollama Local" -> "http://127.0.0.1:11434"
+                else -> "https://api.openai.com/v1"
+            }
+            name = "$service API"
+        }
+
         AlertDialog(
             onDismissRequest = { showAddConnectorDialog = false },
             containerColor = surfaceColor,
-            title = { Text("Add MCP / REST Connector", color = onSurfaceColor) },
+            title = { Text("Add Custom API Connection", color = onSurfaceColor) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Select Service (Auto-Resolves Endpoint URL):", style = MaterialTheme.typography.bodySmall, color = onSurfaceVariantColor)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf("OpenAI", "Anthropic Claude", "Groq", "OpenRouter", "Mistral", "DeepSeek", "Hugging Face", "Ollama Local").forEach { svc ->
+                            FilterChip(
+                                selected = selectedService == svc,
+                                onClick = { updateService(svc) },
+                                label = { Text(svc) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = surfaceVariantColor,
+                                    labelColor = onSurfaceVariantColor,
+                                    selectedContainerColor = primaryColor.copy(alpha = 0.18f),
+                                    selectedLabelColor = primaryColor
+                                )
+                            )
+                        }
+                    }
+
                     OutlinedTextField(
                         value = name,
                         onValueChange = { name = it },
-                        label = { Text("Connector Name") },
+                        label = { Text("Connection Name") },
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = onSurfaceColor,
@@ -1497,7 +1536,7 @@ fun SettingsScreen(
                     OutlinedTextField(
                         value = url,
                         onValueChange = { url = it },
-                        label = { Text("Endpoint URL") },
+                        label = { Text("Auto-Resolved Service Endpoint URL") },
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = onSurfaceColor,
@@ -1508,53 +1547,17 @@ fun SettingsScreen(
                             unfocusedLabelColor = onSurfaceVariantColor
                         )
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = type == "MCP_HTTP",
-                            onClick = { type = "MCP_HTTP" },
-                            label = { Text("MCP HTTP/SSE") },
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = surfaceVariantColor.copy(alpha = 0.72f),
-                                labelColor = onSurfaceVariantColor,
-                                selectedContainerColor = primaryColor.copy(alpha = 0.18f),
-                                selectedLabelColor = primaryColor
-                            ),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = type == "MCP_HTTP",
-                                borderColor = outlineColor,
-                                selectedBorderColor = primaryColor.copy(alpha = 0.75f)
-                            )
-                        )
-                        FilterChip(
-                            selected = type == "REST_WEBHOOK",
-                            onClick = { type = "REST_WEBHOOK" },
-                            label = { Text("REST Webhook") },
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = surfaceVariantColor.copy(alpha = 0.72f),
-                                labelColor = onSurfaceVariantColor,
-                                selectedContainerColor = primaryColor.copy(alpha = 0.18f),
-                                selectedLabelColor = primaryColor
-                            ),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = type == "REST_WEBHOOK",
-                                borderColor = outlineColor,
-                                selectedBorderColor = primaryColor.copy(alpha = 0.75f)
-                            )
-                        )
-                    }
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        onAddConnector(name, url, type)
+                        onAddConnector(name, url, "REST_API")
                         showAddConnectorDialog = false
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = primaryColor, contentColor = onPrimaryColor)
                 ) {
-                    Text("Save")
+                    Text("Save Connection")
                 }
             },
             dismissButton = {

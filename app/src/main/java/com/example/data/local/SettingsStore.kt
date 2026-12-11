@@ -16,9 +16,9 @@ import kotlinx.coroutines.flow.map
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "icynigma_prefs")
 
 data class AppPreferences(
-    val ollamaAutoConnect: Boolean = true,
+    val ollamaAutoConnect: Boolean = false,
     val ollamaBaseUrl: String = "",
-    val selectedModelId: String = IcynigmaDefaults.DEFAULT_PRIMARY_MODEL,
+    val selectedModelId: String = "",
     val fallbackOllamaModel: String = IcynigmaDefaults.DEFAULT_FALLBACK_OLLAMA_MODEL,
     val preferredCloudModel: String = IcynigmaDefaults.DEFAULT_GEMINI_MODEL,
     val geminiFallbackEnabled: Boolean = true,
@@ -35,7 +35,7 @@ data class AppPreferences(
     val elevenLabsVoiceId: String = IcynigmaDefaults.DEFAULT_ELEVENLABS_VOICE,
     val openRouterApiKey: String = "",
     val groqApiKey: String = "",
-    val activeUniversalProvider: String = "auto",
+    val activeUniversalProvider: String = "",
     val googleAiStudioApiKey: String = "",
     val openAiApiKey: String = "",
     val claudeApiKey: String = "",
@@ -94,9 +94,9 @@ class SettingsStore(private val context: Context) {
 
     val preferences: Flow<AppPreferences> = context.dataStore.data.map { prefs ->
         AppPreferences(
-            ollamaAutoConnect = prefs[Keys.OLLAMA_AUTO_CONNECT] ?: true,
+            ollamaAutoConnect = prefs[Keys.OLLAMA_AUTO_CONNECT] ?: false,
             ollamaBaseUrl = prefs[Keys.OLLAMA_BASE_URL] ?: "",
-            selectedModelId = prefs[Keys.SELECTED_MODEL_ID] ?: IcynigmaDefaults.DEFAULT_PRIMARY_MODEL,
+            selectedModelId = prefs[Keys.SELECTED_MODEL_ID] ?: "",
             fallbackOllamaModel = prefs[Keys.FALLBACK_OLLAMA_MODEL]
                 ?: IcynigmaDefaults.DEFAULT_FALLBACK_OLLAMA_MODEL,
             preferredCloudModel = prefs[Keys.PREFERRED_CLOUD_MODEL]
@@ -116,7 +116,7 @@ class SettingsStore(private val context: Context) {
                 ?: IcynigmaDefaults.DEFAULT_ELEVENLABS_VOICE,
             openRouterApiKey = prefs[Keys.OPENROUTER_API_KEY] ?: "",
             groqApiKey = prefs[Keys.GROQ_API_KEY] ?: "",
-            activeUniversalProvider = prefs[Keys.ACTIVE_UNIVERSAL_PROVIDER] ?: "auto",
+            activeUniversalProvider = prefs[Keys.ACTIVE_UNIVERSAL_PROVIDER] ?: "",
             googleAiStudioApiKey = prefs[Keys.GOOGLE_AI_STUDIO_API_KEY] ?: "",
             openAiApiKey = prefs[Keys.OPENAI_API_KEY] ?: "",
             claudeApiKey = prefs[Keys.CLAUDE_API_KEY] ?: "",

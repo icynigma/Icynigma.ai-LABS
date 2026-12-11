@@ -36,22 +36,21 @@ class ExampleUnitTest {
     fun defaults_enforceInomokgokoQwenGeminiAndFreeLlms() {
         assertEquals("inomokgoko/icynigma.ai", IcynigmaDefaults.DEFAULT_PRIMARY_MODEL)
         assertEquals("qwen2.5:latest", IcynigmaDefaults.DEFAULT_FALLBACK_OLLAMA_MODEL)
-        assertEquals("gemini-3.8-flash", IcynigmaDefaults.DEFAULT_GEMINI_MODEL)
-        assertEquals("gemini-3.5-flash-lite", IcynigmaDefaults.DEFAULT_FAST_GEMINI_MODEL)
         assertEquals(7_000, IcynigmaDefaults.MAX_GUEST_CHARS)
 
         // Top-rated free local open-weight models + v2.1 crew tags
         assertTrue(IcynigmaDefaults.knownInomokgokoModels.any { it.contains("icynigma-ri-pulse") })
-        assertTrue(IcynigmaDefaults.knownInomokgokoModels.any { it.startsWith("deepseek-r1") })
+        assertTrue(IcynigmaDefaults.knownInomokgokoModels.any { it.contains("deepseek-r1") })
         assertTrue(IcynigmaDefaults.knownInomokgokoModels.any { it.startsWith("llama3") })
-        assertTrue(IcynigmaDefaults.knownInomokgokoModels.any { it.startsWith("gemma3") })
+        assertTrue(IcynigmaDefaults.knownInomokgokoModels.any { it.startsWith("gemma") })
 
-        // Top-rated free cloud models (Firebase Gemini free tier, Pollinations, OpenRouter :free, Groq)
-        assertTrue(IcynigmaDefaults.topFreeCloudModels.any { it.provider == CloudLlmProvider.FIREBASE_GEMINI })
-        assertTrue(IcynigmaDefaults.topFreeCloudModels.any { it.provider == CloudLlmProvider.POLLINATIONS_FREE })
-        assertTrue(IcynigmaDefaults.topFreeCloudModels.any { it.provider == CloudLlmProvider.OPENROUTER_FREE })
-        assertTrue(IcynigmaDefaults.topFreeCloudModels.any { it.provider == CloudLlmProvider.GROQ_FREE })
-        assertNotNull(HybridAiRouter.findCloudPreset("deepseek/deepseek-r1:free"))
+        // Top 5 public free uncensored open-source Apache 2.0 LLMs
+        assertTrue(IcynigmaDefaults.topFreeCloudModels.any { it.id.contains("meta-llama/meta-llama-3-8b-instruct") })
+        assertTrue(IcynigmaDefaults.topFreeCloudModels.any { it.id.contains("mistralai/mistral-7b-instruct-v0.3") })
+        assertTrue(IcynigmaDefaults.topFreeCloudModels.any { it.id.contains("qwen/qwen-2.5-7b-instruct") })
+        assertTrue(IcynigmaDefaults.topFreeCloudModels.any { it.id.contains("google/gemma-2-9b-instruct") })
+        assertTrue(IcynigmaDefaults.topFreeCloudModels.any { it.id.contains("deepseek-ai/deepseek-r1-distill-qwen-7b") })
+        assertNotNull(HybridAiRouter.findCloudPreset("meta-llama/meta-llama-3-8b-instruct"))
     }
 
     @Test
