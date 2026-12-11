@@ -17,6 +17,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -24,6 +25,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -122,6 +126,9 @@ fun Living3DIcynigmaPortrait(
     customFacePath: String? = null,
     isCameraEnabled: Boolean = false
 ) {
+    var matrixBurstTrigger by remember { mutableStateOf(0L) }
+    val isMatrixBurstActive = (System.currentTimeMillis() - matrixBurstTrigger) < 2200L
+
     val customBitmap by produceState<ImageBitmap?>(initialValue = null, key1 = customFacePath) {
         value = if (customFacePath.isNullOrBlank()) {
             null
@@ -238,6 +245,7 @@ fun Living3DIcynigmaPortrait(
     Box(
         modifier = modifier
             .clip(CircleShape)
+            .clickable { matrixBurstTrigger = System.currentTimeMillis() }
             .background(
                 Brush.radialGradient(
                     colors = listOf(
@@ -560,6 +568,28 @@ fun Living3DIcynigmaPortrait(
                     end = Offset(sweepX + w * 0.15f, h),
                     strokeWidth = w * 0.16f
                 )
+            }
+        }
+
+        if (isMatrixBurstActive) {
+            Canvas(modifier = Modifier.fillMaxSize().clip(CircleShape)) {
+                val cx = size.width * 0.5f
+                val cy = size.height * 0.5f
+                val progress = ((System.currentTimeMillis() - matrixBurstTrigger) / 2200f).coerceIn(0f, 1f)
+                val radius = size.width * 0.48f * progress
+                drawCircle(
+                    color = Color(0xFF00FF88).copy(alpha = 0.5f * (1f - progress)),
+                    radius = radius,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = 6f)
+                )
+                for (i in 0..14) {
+                    val angle = (i * 25.7) * (PI / 180.0)
+                    val dist = radius * (0.6f + progress * 0.4f)
+                    val px = cx + (dist * cos(angle)).toFloat()
+                    val py = cy + (dist * sin(angle)).toFloat()
+                    drawCircle(color = Color(0xFF00E5FF), radius = 4.5f, center = Offset(px, py))
+                }
             }
         }
     }
