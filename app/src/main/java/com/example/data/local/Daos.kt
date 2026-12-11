@@ -69,11 +69,24 @@ interface MemoryDao {
     @Query("SELECT * FROM memory_facts ORDER BY isPinned DESC, updatedAt DESC")
     fun observeAllFacts(): Flow<List<MemoryFactEntity>>
 
+    @Query("SELECT * FROM memory_facts WHERE accountHandle = :accountHandle ORDER BY isPinned DESC, updatedAt DESC")
+    fun observeFactsForAccount(accountHandle: String): Flow<List<MemoryFactEntity>>
+
     @Query("SELECT * FROM memory_facts ORDER BY isPinned DESC, updatedAt DESC")
     suspend fun getAllFactsSnapshot(): List<MemoryFactEntity>
 
     @Query("SELECT * FROM memory_facts WHERE isPinned = 1 ORDER BY updatedAt DESC")
     suspend fun getPinnedFactsSnapshot(): List<MemoryFactEntity>
+
+    @Query("SELECT * FROM memory_facts WHERE accountHandle = :accountHandle AND isPinned = 1 ORDER BY updatedAt DESC")
+    suspend fun getPinnedFactsForAccountSnapshot(accountHandle: String): List<MemoryFactEntity>
+
+    @Query("SELECT * FROM memory_facts WHERE accountHandle = :accountHandle AND category = :category AND title = :title LIMIT 1")
+    suspend fun findFactForAccountByCategoryAndTitle(
+        accountHandle: String,
+        category: String,
+        title: String
+    ): MemoryFactEntity?
 
     @Query("SELECT * FROM memory_facts WHERE category = :category AND title = :title LIMIT 1")
     suspend fun findFactByCategoryAndTitle(category: String, title: String): MemoryFactEntity?
@@ -96,6 +109,9 @@ interface AiSessionMemoryDao {
     @Query("SELECT * FROM ai_session_memories ORDER BY isPinned DESC, importanceScore DESC, updatedAt DESC")
     fun observeAllSessionMemories(): Flow<List<AiSessionMemoryEntity>>
 
+    @Query("SELECT * FROM ai_session_memories WHERE accountHandle = :accountHandle ORDER BY isPinned DESC, importanceScore DESC, updatedAt DESC")
+    fun observeSessionMemoriesForAccount(accountHandle: String): Flow<List<AiSessionMemoryEntity>>
+
     @Query("SELECT * FROM ai_session_memories WHERE threadId = :threadId ORDER BY isPinned DESC, updatedAt DESC")
     fun observeMemoriesForThread(threadId: Long): Flow<List<AiSessionMemoryEntity>>
 
@@ -117,6 +133,20 @@ interface AiSessionMemoryDao {
         """
     )
     suspend fun getSessionMemoriesForPrompt(threadId: Long, limit: Int = 8): List<AiSessionMemoryEntity>
+
+    @Query(
+        """
+        SELECT * FROM ai_session_memories
+        WHERE accountHandle = :accountHandle AND (threadId = :threadId OR isPinned = 1)
+        ORDER BY isPinned DESC, importanceScore DESC, updatedAt DESC
+        LIMIT :limit
+        """
+    )
+    suspend fun getSessionMemoriesForPromptForAccount(
+        accountHandle: String,
+        threadId: Long,
+        limit: Int = 8
+    ): List<AiSessionMemoryEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertOrUpdateMemory(memory: AiSessionMemoryEntity): Long

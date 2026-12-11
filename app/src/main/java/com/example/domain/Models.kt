@@ -13,8 +13,7 @@ object NavRoutes {
     const val MODELS = "models"
     const val MEMORY = "memory"
     const val SETTINGS = "settings"
-    const val CONTROLROOM = "controlroom"
-    const val CODEREDDIT = "codereddit"
+    const val TERMINAL = "terminal"
 }
 
 enum class NigmaLiveState {
@@ -50,11 +49,12 @@ data class DuplexTelemetry(
 )
 
 enum class RouteOrigin(val label: String) {
-    OLLAMA_PRIMARY("Ollama • Primary"),
-    OLLAMA_QWEN_FALLBACK("Ollama • Fallback"),
-    FREE_CLOUD_OPEN("Cloud • Free Open LLM"),
-    GEMINI_CLOUD_FALLBACK("Cloud • Gemini Free Tier"),
-    LOCAL_OFFLINE_AGENT("Loci • Offline Agent"),
+    OLLAMA_PRIMARY("Local Ollama"),
+    OLLAMA_QWEN_FALLBACK("Local Fallback"),
+    UNIVERSAL_API("Universal API"),
+    FREE_CLOUD_OPEN("Cloud Open LLM"),
+    GEMINI_CLOUD_FALLBACK("Cloud AI"),
+    LOCAL_OFFLINE_AGENT("Companion Tools"),
     TOOL_BRIDGE("Tool & MCP Bridge")
 }
 
@@ -166,13 +166,6 @@ object CyberAvatars {
 
     fun byId(id: Int): AvatarSpec = all.firstOrNull { it.id == id } ?: all.first()
 }
-
-data class RogueWorkspaceFile(
-    val name: String,
-    val sizeBytes: Long,
-    val updatedAt: Long,
-    val preview: String
-)
 
 object IcynigmaDefaults {
     const val MAX_GUEST_CHARS = 7_000

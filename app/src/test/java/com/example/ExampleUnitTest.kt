@@ -3,7 +3,6 @@ package com.example
 import com.example.camera.CameraXVisionManager
 import com.example.data.remote.FreeCloudLlmClient
 import com.example.data.remote.OllamaClient
-import com.example.data.remote.RogueWorkspaceManager
 import com.example.domain.CloudLlmProvider
 import com.example.domain.CrewMember
 import com.example.domain.CyberAvatars
@@ -131,35 +130,6 @@ class ExampleUnitTest {
         assertTrue(HybridAiRouter.isVisionCapableModel("Qwen2.5-Omni"))
         assertTrue(HybridAiRouter.isVisionCapableModel("llava:latest"))
         assertFalse(HybridAiRouter.isVisionCapableModel("qwen2.5:latest"))
-    }
-
-    @Test
-    fun rogueWorkspace_crudJournalExportAndTraversalGuard() = runTest {
-        val tempDir = Files.createTempDirectory("rogue_test_ws").toFile()
-        try {
-            val manager = RogueWorkspaceManager(tempDir)
-            assertTrue(manager.listFiles().any { it.name == "ROGUE_CORE_NOTES.md" })
-
-            val saveRes = manager.createOrUpdateFile("mission.md", "R.I Active Dec 2026")
-            assertTrue(saveRes.isSuccess)
-
-            val journalRes = manager.appendJournalTurn("Beat Session", "THE PULSE", "BPM?", "Try 113 BPM.")
-            assertTrue(journalRes.isSuccess)
-            val exportRes = manager.exportAnswerToJournal("my-hook", "[Hook]\nMidnight frost.")
-            assertTrue(exportRes.isSuccess)
-            assertTrue(manager.listFiles().any { it.name == "journal/my-hook.md" })
-
-            val readRes = manager.readFile("mission.md")
-            assertEquals("R.I Active Dec 2026", readRes.getOrNull())
-
-            val traversalRes = manager.createOrUpdateFile("../escape.txt", "blocked")
-            assertTrue(traversalRes.isFailure)
-
-            val delRes = manager.deleteFile("mission.md")
-            assertTrue(delRes.isSuccess)
-        } finally {
-            tempDir.deleteRecursively()
-        }
     }
 
     @Test

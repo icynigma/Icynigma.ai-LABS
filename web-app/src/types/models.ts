@@ -4,8 +4,7 @@ export type NavRoute =
   | "models"
   | "memory"
   | "settings"
-  | "controlroom"
-  | "codereddit";
+  | "terminal";
 
 export type ThemePresetId =
   | "void_obsidian"
@@ -67,12 +66,12 @@ export interface CrewMemberSpec {
   slash: string;
 }
 
-export const FROSTBITE_CREW: CrewMemberSpec[] = [
-  { id: "oracle", codename: "THE ORACLE", model: "inomokgoko/icynigma.ai", role: "Lead Strategist", slash: "/oracle" },
-  { id: "rogue", codename: "THE ROGUE", model: "inomokgoko/icynigma-ri", role: "Fast Execution", slash: "/rogue" },
-  { id: "forge", codename: "THE FORGE", model: "inomokgoko/icynigma-ri-coder", role: "Code & Build", slash: "/forge" },
-  { id: "eye", codename: "THE EYE", model: "inomokgoko/icynigma-ri-vision", role: "Vision & Cam", slash: "/eye" },
-  { id: "pulse", codename: "THE PULSE", model: "inomokgoko/icynigma-ri-pulse", role: "Duplex Voice", slash: "/pulse" }
+export const COMPANION_MIND_MODES: CrewMemberSpec[] = [
+  { id: "oracle", codename: "Strategist", model: "qwen2.5:latest", role: "Deep Planning & Analysis", slash: "/oracle" },
+  { id: "rogue", codename: "Everyday", model: "llama3.2:latest", role: "Warm Daily Companion", slash: "/rogue" },
+  { id: "forge", codename: "Builder", model: "qwen2.5-coder:latest", role: "Code & Terminal", slash: "/forge" },
+  { id: "eye", codename: "Vision", model: "llama3.2-vision:latest", role: "Camera & Visuals", slash: "/eye" },
+  { id: "pulse", codename: "Voice", model: "llama3.2:latest", role: "Fast Spoken Conversation", slash: "/pulse" }
 ];
 
 export interface ImeAccount {
@@ -86,6 +85,7 @@ export interface ImeAccount {
 
 export interface ChatThread {
   id: number;
+  accountHandle?: string;
   title: string;
   updatedAt: number;
 }
@@ -103,6 +103,7 @@ export interface ChatMessage {
 
 export interface MemoryFact {
   id: number;
+  accountHandle?: string;
   category: string;
   title: string;
   content: string;
@@ -112,6 +113,7 @@ export interface MemoryFact {
 
 export interface AiSessionMemory {
   id: number;
+  accountHandle?: string;
   threadId: number;
   sessionTitle: string;
   memoryKey: string;
@@ -120,12 +122,6 @@ export interface AiSessionMemory {
   importanceScore: number;
   isPinned: boolean;
   createdAt: number;
-  updatedAt: number;
-}
-
-export interface RogueWorkspaceFile {
-  name: string;
-  content: string;
   updatedAt: number;
 }
 
@@ -138,8 +134,90 @@ export interface McpConnector {
   lastStatus: string;
 }
 
+export type UniversalProviderId =
+  | "auto"
+  | "google_ai_studio"
+  | "openai"
+  | "claude"
+  | "claude_code"
+  | "opencode"
+  | "mistral"
+  | "deepseek"
+  | "huggingface"
+  | "openrouter"
+  | "groq"
+  | "custom";
+
+export interface UniversalProviderMeta {
+  id: Exclude<UniversalProviderId, "auto">;
+  label: string;
+  defaultModel: string;
+  docsHint: string;
+}
+
+export const UNIVERSAL_API_PROVIDERS: UniversalProviderMeta[] = [
+  { id: "google_ai_studio", label: "Google AI Studio / Gemini", defaultModel: "gemini-2.5-flash", docsHint: "aistudio.google.com API key" },
+  { id: "openai", label: "ChatGPT / OpenAI", defaultModel: "gpt-4o-mini", docsHint: "platform.openai.com API key" },
+  { id: "claude", label: "Claude (Anthropic)", defaultModel: "claude-3-7-sonnet-latest", docsHint: "console.anthropic.com API key" },
+  { id: "claude_code", label: "Claude Code API", defaultModel: "claude-3-7-sonnet-latest", docsHint: "Anthropic coding & workspace mode" },
+  { id: "opencode", label: "Open Code API", defaultModel: "opencode/claude-3-7-sonnet", docsHint: "OpenCode compatible key / base" },
+  { id: "mistral", label: "Mistral API", defaultModel: "mistral-small-latest", docsHint: "console.mistral.ai API key" },
+  { id: "deepseek", label: "DeepSeek API", defaultModel: "deepseek-chat", docsHint: "platform.deepseek.com API key" },
+  { id: "huggingface", label: "Hugging Face API", defaultModel: "meta-llama/Llama-3.3-70B-Instruct", docsHint: "hf.co inference token" },
+  { id: "openrouter", label: "OpenRouter API", defaultModel: "deepseek/deepseek-r1:free", docsHint: "openrouter.ai key (workers & :free models)" },
+  { id: "groq", label: "Groq Cloud", defaultModel: "llama-3.3-70b-versatile", docsHint: "console.groq.com key" },
+  { id: "custom", label: "Custom / llama-server / Endpoint", defaultModel: "local-model", docsHint: "Any OpenAI-compatible URL (llama-server, Cloudflare Worker, vLLM)" }
+];
+
+export interface RecommendedConnectorSpec {
+  name: string;
+  category: "MCP" | "API" | "Skill" | "Tool";
+  endpointUrl: string;
+  description: string;
+}
+
+export const RECOMMENDED_CONNECTORS: RecommendedConnectorSpec[] = [
+  {
+    name: "Local Ollama Server",
+    category: "API",
+    endpointUrl: "http://127.0.0.1:11434/v1",
+    description: "Run private models directly on your machine with full tool support."
+  },
+  {
+    name: "llama-server (llama.cpp)",
+    category: "API",
+    endpointUrl: "http://127.0.0.1:8080/v1",
+    description: "High-speed GGUF OpenAI-compatible server controllable from Linux Terminal."
+  },
+  {
+    name: "Context7 Docs MCP",
+    category: "MCP",
+    endpointUrl: "https://mcp.context7.com/mcp",
+    description: "Up-to-date library & SDK documentation lookup for coding tasks."
+  },
+  {
+    name: "Sequential Thinking MCP",
+    category: "Skill",
+    endpointUrl: "http://127.0.0.1:8766/mcp",
+    description: "Structured step-by-step reasoning and problem breakdown."
+  },
+  {
+    name: "Brave Web Search MCP",
+    category: "Tool",
+    endpointUrl: "https://api.search.brave.com/res/v1/web/search",
+    description: "Privacy-first live web search grounding for real-time answers."
+  },
+  {
+    name: "GitHub Repository MCP",
+    category: "MCP",
+    endpointUrl: "https://api.githubcopilot.com/mcp/",
+    description: "Inspect pull requests, issues, and repository files directly."
+  }
+];
+
 export interface AppPreferences {
   themePresetId: ThemePresetId;
+  activeAccountHandle: string;
   ollamaAutoConnect: boolean;
   ollamaBaseUrl: string;
   selectedModelId: string;
@@ -149,78 +227,59 @@ export interface AppPreferences {
   webSearchEnabled: boolean;
   voiceAutoSpeak: boolean;
   chatAutoSpeak: boolean;
+  soundEffectsEnabled: boolean;
+  liveSubtitlesEnabled: boolean;
+  torRoutingEnabled: boolean;
+  torSocksPort: number;
+  companionShellUrl: string;
   openRouterApiKey: string;
   groqApiKey: string;
+  activeUniversalProvider: UniversalProviderId;
+  googleAiStudioApiKey: string;
+  openAiApiKey: string;
+  claudeApiKey: string;
+  openCodeApiKey: string;
+  mistralApiKey: string;
+  deepSeekApiKey: string;
+  huggingFaceApiKey: string;
+  customApiBaseUrl: string;
+  customApiKey: string;
+  customApiModel: string;
   forceOfflineMode: boolean;
 }
 
 export const DEFAULT_PREFERENCES: AppPreferences = {
   themePresetId: "void_obsidian",
+  activeAccountHandle: "guest",
   ollamaAutoConnect: true,
   ollamaBaseUrl: "http://127.0.0.1:11434",
-  selectedModelId: "inomokgoko/icynigma.ai",
-  fallbackOllamaModel: "qwen2.5:latest",
+  selectedModelId: "qwen2.5:latest",
+  fallbackOllamaModel: "llama3.2:latest",
   preferredCloudModel: "pollinations/openai",
   geminiFallbackEnabled: true,
   webSearchEnabled: true,
   voiceAutoSpeak: true,
   chatAutoSpeak: false,
+  soundEffectsEnabled: true,
+  liveSubtitlesEnabled: false,
+  torRoutingEnabled: false,
+  torSocksPort: 9050,
+  companionShellUrl: "http://127.0.0.1:7681/exec",
   openRouterApiKey: "",
   groqApiKey: "",
+  activeUniversalProvider: "auto",
+  googleAiStudioApiKey: "",
+  openAiApiKey: "",
+  claudeApiKey: "",
+  openCodeApiKey: "",
+  mistralApiKey: "",
+  deepSeekApiKey: "",
+  huggingFaceApiKey: "",
+  customApiBaseUrl: "",
+  customApiKey: "",
+  customApiModel: "",
   forceOfflineMode: false
 };
-
-// ControlRoom & Graphify Types
-export interface GraphNode {
-  id: number;
-  label: string;
-  category: string;
-  propertiesJson: string;
-  checkpointTag: string;
-  updatedAt: number;
-}
-
-export interface GraphEdge {
-  id: number;
-  fromNodeId: number;
-  toNodeId: number;
-  relation: string;
-  weight: number;
-  createdAt: number;
-}
-
-export interface AutomationTask {
-  id: number;
-  prompt: string;
-  sourceApp: string;
-  routingEngine: string;
-  executionMode: "SIMULATOR" | "WEB_AGENT";
-  status: "RUNNING" | "SIMULATED" | "SUCCEEDED" | "FAILED";
-  stepsJson: string;
-  summary: string;
-  createdAt: number;
-  completedAt?: number;
-}
-
-export interface ScreenSnapshot {
-  id: number;
-  screenTitle: string;
-  packageName: string;
-  nodeCount: number;
-  nodesJson: string;
-  captureSource: string;
-  capturedAt: number;
-}
-
-export interface GraphifySyncSummary {
-  reason: string;
-  coreToGraphUpserts: number;
-  graphToCoreUpserts: number;
-  edgesLinked: number;
-  totalGraphNodes: number;
-  totalCoreFacts: number;
-  syncedAtMs: number;
-}
 
 export interface CyberAvatar {
   id: number;
@@ -228,15 +287,17 @@ export interface CyberAvatar {
   archetype: string;
   primary: string;
   accent: string;
+  hairHex: string;
+  irisHex: string;
 }
 
 export const CYBER_AVATARS: CyberAvatar[] = [
-  { id: 1, name: "Astral Susanoo", archetype: "Storm Blade", primary: "#00F0FF", accent: "#7000FF" },
-  { id: 2, name: "Xenon Sovereign", archetype: "High Orbit", primary: "#00E699", accent: "#00F0FF" },
-  { id: 3, name: "Chronos Arcanist", archetype: "Time Sigil", primary: "#7000FF", accent: "#FF2A6D" },
-  { id: 4, name: "Valkyrie-09", archetype: "Tactical Visor", primary: "#FFB800", accent: "#FF2A6D" },
-  { id: 5, name: "Amaterasu Nova", archetype: "Solar Flare", primary: "#FF2A6D", accent: "#FFB800" },
-  { id: 6, name: "Nebula Empress", archetype: "Void Crown", primary: "#00F0FF", accent: "#FF2A6D" },
-  { id: 7, name: "Seraphim Susanoo", archetype: "Astral Wing", primary: "#7000FF", accent: "#00F0FF" },
-  { id: 8, name: "Aether Oracle", archetype: "Cyber Halo", primary: "#00E699", accent: "#7000FF" }
+  { id: 1, name: "Miai Lumin", archetype: "Warm Companion", primary: "#00F0FF", accent: "#7000FF", hairHex: "#1E293B", irisHex: "#00D8F6" },
+  { id: 2, name: "Sora Prism", archetype: "Calm Focus", primary: "#00E699", accent: "#00F0FF", hairHex: "#0F172A", irisHex: "#10B981" },
+  { id: 3, name: "Rei Velvet", archetype: "Evening Listener", primary: "#A855F7", accent: "#EC4899", hairHex: "#2E1065", irisHex: "#C084FC" },
+  { id: 4, name: "Hana Amber", archetype: "Bright Energy", primary: "#FFB800", accent: "#FF2A6D", hairHex: "#451A03", irisHex: "#F59E0B" },
+  { id: 5, name: "Kira Nova", archetype: "Creative Spark", primary: "#FF2A6D", accent: "#FFB800", hairHex: "#3B0764", irisHex: "#FB7185" },
+  { id: 6, name: "Yuki Frost", archetype: "Clear & Serene", primary: "#38BDF8", accent: "#F472B6", hairHex: "#E2E8F0", irisHex: "#0EA5E9" },
+  { id: 7, name: "Nyx Horizon", archetype: "Deep Strategist", primary: "#7000FF", accent: "#00F0FF", hairHex: "#111827", irisHex: "#818CF8" },
+  { id: 8, name: "Aoi Jade", archetype: "Mindful Guide", primary: "#10B981", accent: "#7000FF", hairHex: "#064E3B", irisHex: "#34D399" }
 ];

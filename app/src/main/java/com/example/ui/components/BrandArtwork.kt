@@ -106,9 +106,10 @@ fun IcynigmaLogoMark(
 }
 
 /**
- * Living 3D Humanized Icynigma.ai Portrait (defaulting to the humanized 3D character image,
- * or rendering a user-evolved AI face PNG from disk) with organic breathing motion, subtle 3D
- * head tilt/nod per [DuplexExpression], natural blink veil, specular sheen, and voice RMS pulse.
+ * Expressive 3D Anime-Inspired Living Companion Portrait (Nuance AI Labs MIAI style):
+ * renders a dimensional anime character face with active camera eye contact,
+ * dual specular iris catchlights, natural eyelid blinking, cheek blush, head tilt/nod,
+ * RMS voice lip-sync, or a user-evolved custom 3D portrait from disk.
  */
 @Composable
 fun Living3DIcynigmaPortrait(
@@ -118,7 +119,8 @@ fun Living3DIcynigmaPortrait(
     crestAccent: Color,
     modifier: Modifier = Modifier,
     expression: DuplexExpression = DuplexExpression.NEUTRAL,
-    customFacePath: String? = null
+    customFacePath: String? = null,
+    isCameraEnabled: Boolean = false
 ) {
     val customBitmap by produceState<ImageBitmap?>(initialValue = null, key1 = customFacePath) {
         value = if (customFacePath.isNullOrBlank()) {
@@ -138,28 +140,30 @@ fun Living3DIcynigmaPortrait(
     }
 
     val stateTransition = updateTransition(
-        targetState = liveState to expression,
+        targetState = Triple(liveState, expression, isCameraEnabled),
         label = "living_3d_face_transition"
     )
     val tiltDeg by stateTransition.animateFloat(
         transitionSpec = { spring(dampingRatio = 0.68f, stiffness = 240f) },
         label = "face_3d_tilt"
-    ) { (_, expr) ->
-        when (expr) {
-            DuplexExpression.CURIOUS_BROW -> -3.5f
-            DuplexExpression.THINKING_GLANCE -> 3.0f
-            DuplexExpression.SPEAKING_CADENCE -> -1.0f
+    ) { (_, expr, cam) ->
+        when {
+            expr == DuplexExpression.CURIOUS_BROW -> -3.5f
+            cam && expr == DuplexExpression.ATTENTIVE_NOD -> -1.5f
+            expr == DuplexExpression.THINKING_GLANCE -> 3.0f
+            expr == DuplexExpression.SPEAKING_CADENCE -> -1.0f
             else -> 0f
         }
     }
     val lookX by stateTransition.animateFloat(
         transitionSpec = { spring(dampingRatio = 0.72f, stiffness = 220f) },
         label = "face_3d_pan_x"
-    ) { (state, expr) ->
+    ) { (state, expr, cam) ->
         when {
-            expr == DuplexExpression.THINKING_GLANCE -> 6f
-            state == NigmaLiveState.THINKING -> 4f
-            expr == DuplexExpression.CURIOUS_BROW -> -4f
+            cam && (state == NigmaLiveState.LISTENING || state == NigmaLiveState.SPEAKING) -> 0f
+            expr == DuplexExpression.THINKING_GLANCE -> 5f
+            state == NigmaLiveState.THINKING -> 3.5f
+            expr == DuplexExpression.CURIOUS_BROW -> -3.5f
             else -> 0f
         }
     }
@@ -183,8 +187,8 @@ fun Living3DIcynigmaPortrait(
         label = "face_breath_scale"
     )
     val subtleNodY by infinite.animateFloat(
-        initialValue = -2.5f,
-        targetValue = 2.5f,
+        initialValue = -2.2f,
+        targetValue = 2.2f,
         animationSpec = infiniteRepeatable(
             animation = tween(
                 durationMillis = if (expression == DuplexExpression.ATTENTIVE_NOD ||
@@ -203,8 +207,8 @@ fun Living3DIcynigmaPortrait(
             animation = keyframes {
                 durationMillis = 3_600
                 0f at 0
-                0f at 3_250
-                0.78f at 3_360
+                0f at 3_240
+                0.92f at 3_350
                 0f at 3_500
             }
         ),
@@ -221,16 +225,16 @@ fun Living3DIcynigmaPortrait(
 
     val smoothRms by animateFloatAsState(
         targetValue = rmsLevel.coerceIn(0f, 1f),
-        animationSpec = spring(stiffness = 400f),
+        animationSpec = spring(stiffness = 420f),
         label = "face_rms_smooth"
     )
 
     val density = LocalDensity.current
     val cameraDistancePx = with(density) { 12.dp.toPx() }
     val voicePulseScale = if (liveState == NigmaLiveState.SPEAKING) 1f + smoothRms * 0.045f else 1f
-    val rotYDeg = lookX * 0.9f
-
+    val rotYDeg = lookX * 0.85f
     val themePrimary = MaterialTheme.colorScheme.primary
+
     Box(
         modifier = modifier
             .clip(CircleShape)
@@ -238,13 +242,13 @@ fun Living3DIcynigmaPortrait(
                 Brush.radialGradient(
                     colors = listOf(
                         stateAccent.copy(alpha = 0.28f + smoothRms * 0.24f),
-                        crestAccent.copy(alpha = 0.14f),
+                        crestAccent.copy(alpha = 0.16f),
                         AbyssalObsidian
                     )
                 )
             )
             .border(
-                width = if (liveState == NigmaLiveState.SPEAKING || liveState == NigmaLiveState.LISTENING) 2.5.dp else 1.6.dp,
+                width = if (liveState == NigmaLiveState.SPEAKING || isCameraEnabled) 2.6.dp else 1.6.dp,
                 brush = Brush.sweepGradient(
                     colors = listOf(stateAccent, crestAccent, themePrimary, stateAccent)
                 ),
@@ -252,38 +256,275 @@ fun Living3DIcynigmaPortrait(
             ),
         contentAlignment = Alignment.Center
     ) {
-        val imageModifier = Modifier
-            .fillMaxSize()
-            .padding(3.dp)
-            .clip(CircleShape)
-            .graphicsLayer {
-                scaleX = breathScale * voicePulseScale * 1.03f
-                scaleY = breathScale * voicePulseScale * 1.03f
-                rotationZ = tiltDeg
-                rotationY = rotYDeg
-                translationX = lookX
-                translationY = subtleNodY
-                cameraDistance = cameraDistancePx
-            }
-
         val activeCustom = customBitmap
         if (activeCustom != null) {
             Image(
                 bitmap = activeCustom,
-                contentDescription = "AI self-evolved Icynigma 3D face",
+                contentDescription = "Evolved 3D companion face",
                 contentScale = ContentScale.Crop,
-                modifier = imageModifier
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(3.dp)
+                    .clip(CircleShape)
+                    .graphicsLayer {
+                        scaleX = breathScale * voicePulseScale * 1.03f
+                        scaleY = breathScale * voicePulseScale * 1.03f
+                        rotationZ = tiltDeg
+                        rotationY = rotYDeg
+                        translationX = lookX
+                        translationY = subtleNodY
+                        cameraDistance = cameraDistancePx
+                    }
             )
         } else {
-            Image(
-                painter = painterResource(id = R.drawable.img_icynigma_face_default_1796413810352),
-                contentDescription = "Icynigma.ai humanized 3D living default face",
-                contentScale = ContentScale.Crop,
-                modifier = imageModifier
-            )
+            // Expressive 3D Anime-Inspired Companion Avatar with Active Eye Contact & Lip-Sync
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(4.dp)
+                    .clip(CircleShape)
+                    .graphicsLayer {
+                        scaleX = breathScale * voicePulseScale
+                        scaleY = breathScale * voicePulseScale
+                        rotationZ = tiltDeg
+                        rotationY = rotYDeg
+                        translationX = lookX
+                        translationY = subtleNodY
+                        cameraDistance = cameraDistancePx
+                    }
+                    .semantics {
+                        contentDescription = if (isCameraEnabled) {
+                            "Icynigma 3D anime avatar looking back at you"
+                        } else {
+                            "Icynigma 3D anime avatar"
+                        }
+                    }
+            ) {
+                val w = size.width
+                val h = size.height
+                val cx = w * 0.5f
+                val cy = h * 0.52f
+
+                // Atmospheric studio halo behind anime hair & shoulders
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            stateAccent.copy(alpha = 0.42f),
+                            crestAccent.copy(alpha = 0.24f),
+                            Color(0xFF0A1022)
+                        ),
+                        center = Offset(cx, cy * 0.85f),
+                        radius = w * 0.58f
+                    )
+                )
+
+                // Back anime hair silhouette (glossy obsidian-indigo gradient)
+                val backHair = Path().apply {
+                    moveTo(cx - w * 0.38f, h * 0.92f)
+                    cubicTo(cx - w * 0.44f, h * 0.52f, cx - w * 0.40f, h * 0.14f, cx, h * 0.10f)
+                    cubicTo(cx + w * 0.40f, h * 0.14f, cx + w * 0.44f, h * 0.52f, cx + w * 0.38f, h * 0.92f)
+                    close()
+                }
+                drawPath(
+                    backHair,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(Color(0xFF1F2B4D), Color(0xFF12182E), Color(0xFF0B0E1D))
+                    )
+                )
+
+                // Shoulders & sleek 3D collar jacket
+                val shoulders = Path().apply {
+                    moveTo(cx - w * 0.36f, h)
+                    cubicTo(cx - w * 0.28f, h * 0.78f, cx - w * 0.14f, h * 0.74f, cx, h * 0.78f)
+                    cubicTo(cx + w * 0.14f, h * 0.74f, cx + w * 0.28f, h * 0.78f, cx + w * 0.36f, h)
+                    close()
+                }
+                drawPath(
+                    shoulders,
+                    brush = Brush.verticalGradient(listOf(stateAccent.copy(alpha = 0.48f), Color(0xFF131B32)))
+                )
+                drawPath(shoulders, color = stateAccent.copy(alpha = 0.65f), style = Stroke(width = 2.4f))
+
+                // Soft neck shadow
+                drawRoundRect(
+                    brush = Brush.verticalGradient(listOf(Color(0xFFD9A693), Color(0xFFF3C6B6))),
+                    topLeft = Offset(cx - w * 0.08f, cy + h * 0.15f),
+                    size = Size(w * 0.16f, h * 0.14f),
+                    cornerRadius = CornerRadius(14f, 14f)
+                )
+
+                // 3D Anime Head / Face contour (cel-shaded soft peach glow)
+                val facePath = Path().apply {
+                    moveTo(cx, cy - h * 0.28f)
+                    cubicTo(cx + w * 0.26f, cy - h * 0.28f, cx + w * 0.25f, cy + h * 0.04f, cx + w * 0.17f, cy + h * 0.16f)
+                    cubicTo(cx + w * 0.10f, cy + h * 0.23f, cx + w * 0.04f, cy + h * 0.24f, cx, cy + h * 0.24f)
+                    cubicTo(cx - w * 0.04f, cy + h * 0.24f, cx - w * 0.10f, cy + h * 0.23f, cx - w * 0.17f, cy + h * 0.16f)
+                    cubicTo(cx - w * 0.25f, cy + h * 0.04f, cx - w * 0.26f, cy - h * 0.28f, cx, cy - h * 0.28f)
+                    close()
+                }
+                drawPath(
+                    facePath,
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color(0xFFFFEFE6), Color(0xFFFCD8C8), Color(0xFFEBB6A4)),
+                        center = Offset(cx, cy - h * 0.04f),
+                        radius = w * 0.34f
+                    )
+                )
+
+                // Soft warm cheek blush (brighter during listening / speaking / eye contact)
+                val blushAlpha = if (isCameraEnabled || liveState == NigmaLiveState.SPEAKING) 0.42f else 0.24f
+                drawOval(
+                    color = Color(0xFFFF7A96).copy(alpha = blushAlpha),
+                    topLeft = Offset(cx - w * 0.19f, cy + h * 0.045f),
+                    size = Size(w * 0.11f, h * 0.055f)
+                )
+                drawOval(
+                    color = Color(0xFFFF7A96).copy(alpha = blushAlpha),
+                    topLeft = Offset(cx + w * 0.08f, cy + h * 0.045f),
+                    size = Size(w * 0.11f, h * 0.055f)
+                )
+
+                // Expressive Anime Eyes (with direct camera eye contact & gaze offset)
+                val irisOffsetX = when {
+                    isCameraEnabled -> 0f // locked straight onto user camera lens!
+                    expression == DuplexExpression.THINKING_GLANCE -> w * 0.018f
+                    expression == DuplexExpression.CURIOUS_BROW -> -w * 0.012f
+                    else -> 0f
+                }
+                val irisOffsetY = when {
+                    isCameraEnabled -> 0f
+                    expression == DuplexExpression.THINKING_GLANCE -> -h * 0.012f
+                    else -> 0f
+                }
+                val eyeScaleY = (1f - blinkVeil * 0.92f).coerceIn(0.08f, 1f)
+                val eyeY = cy - h * 0.025f
+                val eyeW = w * 0.115f
+                val eyeH = h * 0.115f * eyeScaleY
+
+                listOf(-1f, 1f).forEach { side ->
+                    val ex = cx + side * w * 0.115f
+                    // Upper lash arc
+                    val lashStartX = ex - eyeW * 0.56f
+                    val lashEndX = ex + eyeW * 0.56f
+                    drawOval(
+                        color = Color(0xFFFCFDFE),
+                        topLeft = Offset(ex - eyeW * 0.5f, eyeY - eyeH * 0.5f),
+                        size = Size(eyeW, eyeH)
+                    )
+                    // Glossy anime iris
+                    val irisR = minOf(eyeW, eyeH) * 0.42f
+                    val irisCenter = Offset(ex + irisOffsetX, eyeY + irisOffsetY)
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(crestAccent, stateAccent, Color(0xFF14213D)),
+                            center = irisCenter,
+                            radius = irisR
+                        ),
+                        radius = irisR,
+                        center = irisCenter
+                    )
+                    // Deep pupil
+                    drawCircle(
+                        color = Color(0xFF0A0F1F),
+                        radius = irisR * 0.46f,
+                        center = irisCenter
+                    )
+                    // Dual specular catchlights for unmistakable human eye contact
+                    if (eyeScaleY > 0.35f) {
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.95f),
+                            radius = irisR * 0.28f,
+                            center = Offset(irisCenter.x - irisR * 0.28f, irisCenter.y - irisR * 0.28f)
+                        )
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.78f),
+                            radius = irisR * 0.13f,
+                            center = Offset(irisCenter.x + irisR * 0.30f, irisCenter.y + irisR * 0.28f)
+                        )
+                    }
+                    // Upper eyeliner stroke
+                    drawLine(
+                        color = Color(0xFF1B1F3A),
+                        start = Offset(lashStartX, eyeY - eyeH * 0.38f),
+                        end = Offset(lashEndX, eyeY - eyeH * 0.38f),
+                        strokeWidth = w * 0.018f,
+                        cap = StrokeCap.Round
+                    )
+                    // Expressive eyebrow
+                    val browLift = if (expression == DuplexExpression.CURIOUS_BROW && side > 0f) -h * 0.02f else 0f
+                    drawLine(
+                        color = Color(0xFF28325B),
+                        start = Offset(ex - eyeW * 0.42f, eyeY - h * 0.085f + browLift),
+                        end = Offset(ex + eyeW * 0.42f, eyeY - h * 0.092f + browLift),
+                        strokeWidth = w * 0.012f,
+                        cap = StrokeCap.Round
+                    )
+                }
+
+                // Delicate anime nose dot shadow
+                drawCircle(
+                    color = Color(0xFFD99582).copy(alpha = 0.65f),
+                    radius = w * 0.008f,
+                    center = Offset(cx, cy + h * 0.055f)
+                )
+
+                // Voice RMS Lip-Synced Mouth
+                val mouthY = cy + h * 0.125f
+                if (liveState == NigmaLiveState.SPEAKING || smoothRms > 0.12f) {
+                    val mouthOpenH = (h * 0.024f + smoothRms * h * 0.068f).coerceAtMost(h * 0.095f)
+                    val mouthW = w * (0.095f + smoothRms * 0.035f)
+                    drawOval(
+                        color = Color(0xFF8B2E45),
+                        topLeft = Offset(cx - mouthW / 2f, mouthY - mouthOpenH / 2f),
+                        size = Size(mouthW, mouthOpenH)
+                    )
+                    drawOval(
+                        color = Color(0xFFFF8BA0).copy(alpha = 0.72f),
+                        topLeft = Offset(cx - mouthW * 0.32f, mouthY),
+                        size = Size(mouthW * 0.64f, mouthOpenH * 0.42f)
+                    )
+                } else {
+                    val smilePath = Path().apply {
+                        moveTo(cx - w * 0.052f, mouthY)
+                        quadraticTo(cx, mouthY + h * 0.026f, cx + w * 0.052f, mouthY)
+                    }
+                    drawPath(
+                        smilePath,
+                        color = Color(0xFFB54E63),
+                        style = Stroke(width = w * 0.013f, cap = StrokeCap.Round)
+                    )
+                }
+
+                // Stylized Front Anime Fringe / Bangs with luminous cryo highlight
+                val bangsPath = Path().apply {
+                    moveTo(cx - w * 0.27f, cy - h * 0.10f)
+                    quadraticTo(cx - w * 0.20f, cy - h * 0.27f, cx - w * 0.09f, cy - h * 0.14f)
+                    lineTo(cx - w * 0.04f, cy - h * 0.23f)
+                    lineTo(cx + w * 0.01f, cy - h * 0.11f)
+                    lineTo(cx + w * 0.08f, cy - h * 0.23f)
+                    quadraticTo(cx + w * 0.18f, cy - h * 0.27f, cx + w * 0.27f, cy - h * 0.10f)
+                    cubicTo(cx + w * 0.24f, cy - h * 0.38f, cx - w * 0.24f, cy - h * 0.38f, cx - w * 0.27f, cy - h * 0.10f)
+                    close()
+                }
+                drawPath(
+                    bangsPath,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(Color(0xFF283868), Color(0xFF1A2447))
+                    )
+                )
+                drawArc(
+                    color = stateAccent.copy(alpha = 0.45f),
+                    startAngle = 215f,
+                    sweepAngle = 110f,
+                    useCenter = false,
+                    topLeft = Offset(cx - w * 0.22f, cy - h * 0.27f),
+                    size = Size(w * 0.44f, h * 0.16f),
+                    style = Stroke(width = w * 0.016f, cap = StrokeCap.Round)
+                )
+            }
         }
 
-        // Subtle 3D rim light, holographic specular sweep, natural blink shimmer & vocal aura
+        // Ambient vocal aura + holographic specular sweep
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
@@ -317,15 +558,7 @@ fun Living3DIcynigmaPortrait(
                     ),
                     start = Offset(sweepX - w * 0.15f, 0f),
                     end = Offset(sweepX + w * 0.15f, h),
-                    strokeWidth = w * 0.18f
-                )
-            }
-
-            if (blinkVeil > 0.04f) {
-                drawOval(
-                    color = AbyssalObsidian.copy(alpha = blinkVeil * 0.52f),
-                    topLeft = Offset(w * 0.26f, h * 0.34f),
-                    size = Size(w * 0.48f, h * 0.11f * blinkVeil)
+                    strokeWidth = w * 0.16f
                 )
             }
         }

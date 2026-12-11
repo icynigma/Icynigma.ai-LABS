@@ -50,6 +50,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.StopCircle
+import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -127,6 +128,7 @@ fun ChatScreen(
     onDeleteThread: (Long) -> Unit,
     onOpenImeAuth: (String?) -> Unit,
     onNavigateToLive: () -> Unit,
+    onOpenTerminal: () -> Unit = {},
     onDismissBanner: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -188,6 +190,7 @@ fun ChatScreen(
             ChatHeaderBar(
                 state = state,
                 onOpenThreads = { showThreadsSheet = true },
+                onOpenTerminal = onOpenTerminal,
                 onOpenImeAuth = { onOpenImeAuth(null) }
             )
 
@@ -330,7 +333,7 @@ fun ChatScreen(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // v2.1 FROSTBITE 5-Crew Switchboard Selector
+                    // Persona Focus Selector
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -600,9 +603,9 @@ fun ChatScreen(
                             placeholder = {
                                 Text(
                                     text = if (state.isImeSignedIn) {
-                                        "Command Icynigma.ai [R.I] or type @web..."
+                                        "Message Icynigma, run !cmd or @web..."
                                     } else {
-                                        "Ask Icynigma.ai (Guest max 7,000 chars)..."
+                                        "Ask Icynigma (Guest max 7,000 chars)..."
                                     },
                                     color = glassTokens.textMutedColor
                                 )
@@ -669,7 +672,7 @@ fun ChatScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("R.I Command Sessions", style = MaterialTheme.typography.titleLarge)
+                    Text("Conversations", style = MaterialTheme.typography.titleLarge)
                     TextButton(
                         onClick = {
                             onNewThread()
@@ -681,7 +684,7 @@ fun ChatScreen(
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, tint = primaryColor)
                         Spacer(Modifier.width(4.dp))
-                        Text("New Session", color = primaryColor)
+                        Text("New Chat", color = primaryColor)
                     }
                 }
                 state.threads.forEach { thread ->
@@ -817,6 +820,7 @@ fun ChatScreen(
 private fun ChatHeaderBar(
     state: AppUiState,
     onOpenThreads: () -> Unit,
+    onOpenTerminal: () -> Unit,
     onOpenImeAuth: () -> Unit
 ) {
     val glassTokens = LocalIcynigmaGlassTokens.current
@@ -853,18 +857,19 @@ private fun ChatHeaderBar(
                     val routeColor = when (state.activeRouteOrigin) {
                         RouteOrigin.OLLAMA_PRIMARY -> glassTokens.statusPositiveColor
                         RouteOrigin.OLLAMA_QWEN_FALLBACK -> glassTokens.statusWarningColor
+                        RouteOrigin.UNIVERSAL_API -> primaryColor
                         RouteOrigin.FREE_CLOUD_OPEN -> glassTokens.statusPositiveColor
                         RouteOrigin.GEMINI_CLOUD_FALLBACK -> primaryColor
                         RouteOrigin.LOCAL_OFFLINE_AGENT -> primaryColor
                         RouteOrigin.TOOL_BRIDGE -> tertiaryColor
                     }
-                    val crewTag = if (state.lockedCrew != null) {
-                        "${state.lockedCrew.codename} (Locked)"
+                    val focusLabel = if (state.lockedCrew != null) {
+                        state.lockedCrew.codename
                     } else {
-                        "${state.activeCrew.codename} (Auto)"
+                        "Personal Companion"
                     }
                     Text(
-                        text = "$crewTag • ${state.activeRouteModel}",
+                        text = focusLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = routeColor,
                         maxLines = 1,
@@ -875,15 +880,23 @@ private fun ChatHeaderBar(
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                IconButton(
+                    onClick = onOpenTerminal,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("chat_open_terminal_button")
+                ) {
+                    Icon(Icons.Default.Terminal, contentDescription = "Open Linux Terminal", tint = primaryColor)
+                }
                 IconButton(
                     onClick = onOpenThreads,
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .testTag("threads_menu_button")
                 ) {
-                    Icon(Icons.Default.Forum, contentDescription = "Switch sessions", tint = onSurfaceVariantColor)
+                    Icon(Icons.Default.Forum, contentDescription = "Switch conversations", tint = onSurfaceVariantColor)
                 }
 
                 Surface(
@@ -943,9 +956,9 @@ private fun EmptyChatState(
     val onSurfaceVariantColor = MaterialTheme.colorScheme.onSurfaceVariant
 
     val starterPrompts = listOf(
+        "Help me organize my goals for today",
         "/pulse Give me an amapiano beat idea in F minor",
-        "/council Is time real, or just something our brains make up?",
-        "/bpm 113",
+        "/terminal",
         "/help"
     )
     Column(
@@ -972,16 +985,16 @@ private fun EmptyChatState(
         }
         Spacer(Modifier.height(16.dp))
         Text(
-            text = "ICYNIGMA.AI // v2.1 FROSTBITE",
+            text = "ICYNIGMA.AI",
             style = MaterialTheme.typography.headlineMedium,
             color = onSurfaceColor
         )
         Spacer(Modifier.height(6.dp))
         Text(
             text = if (isImeSignedIn) {
-                "5-Mind [R.I] Crew (Oracle, Rogue, Forge, Eye, Pulse) • Top-5 Vault Memory, Studio Tools, Council, Journal & Free Cloud LLM ready."
+                "Your personal AI companion — learns how you work from a clean slate with voice, vision, universal APIs, and a live Linux terminal."
             } else {
-                "Guest Mode active (7,000 char limit). Switchboard, Studio tools & Free LLMs ready — sign in with IME for Vault Memory, Vision & Live Voice."
+                "Ask anything right away, or sign in to build your private personal memory, live 3D voice companion, and tools."
             },
             style = MaterialTheme.typography.bodyMedium,
             color = onSurfaceVariantColor
@@ -1082,7 +1095,7 @@ private fun ChatMessageCard(
                         modifier = Modifier.weight(1f)
                     ) {
                         Text(
-                            text = if (isUser) "OPERATIVE" else "ICYNIGMA [R.I]",
+                            text = if (isUser) "YOU" else "ICYNIGMA",
                             style = MaterialTheme.typography.labelSmall,
                             color = if (isUser) primaryColor else secondaryColor,
                             fontWeight = FontWeight.SemiBold
@@ -1149,7 +1162,7 @@ private fun ChatMessageCard(
                 }
 
                 Text(
-                    text = message.content.ifBlank { "Synthesizing response..." },
+                    text = message.content.ifBlank { "Thinking..." },
                     style = MaterialTheme.typography.bodyLarge,
                     color = bubbleTextColor
                 )

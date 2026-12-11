@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.domain.IcynigmaDefaults
@@ -24,12 +25,27 @@ data class AppPreferences(
     val webSearchEnabled: Boolean = true,
     val voiceAutoSpeak: Boolean = true,
     val chatAutoSpeak: Boolean = false,
+    val soundEffectsEnabled: Boolean = true,
+    val liveSubtitlesEnabled: Boolean = false,
+    val torRoutingEnabled: Boolean = false,
+    val torSocksPort: Int = 9050,
     val ttsSpeechRate: Float = 1.0f,
     val ttsPitch: Float = 1.0f,
     val elevenLabsApiKey: String = "",
     val elevenLabsVoiceId: String = IcynigmaDefaults.DEFAULT_ELEVENLABS_VOICE,
     val openRouterApiKey: String = "",
     val groqApiKey: String = "",
+    val activeUniversalProvider: String = "auto",
+    val googleAiStudioApiKey: String = "",
+    val openAiApiKey: String = "",
+    val claudeApiKey: String = "",
+    val openCodeApiKey: String = "",
+    val mistralApiKey: String = "",
+    val deepSeekApiKey: String = "",
+    val huggingFaceApiKey: String = "",
+    val customApiBaseUrl: String = "",
+    val customApiKey: String = "",
+    val customApiModel: String = "",
     val customFacePath: String = "",
     val customFaceTitle: String = "Icynigma.ai Default 3D",
     val customFaceSelfPrompt: String = "",
@@ -48,12 +64,27 @@ class SettingsStore(private val context: Context) {
         val WEB_SEARCH_ENABLED = booleanPreferencesKey("web_search_enabled")
         val VOICE_AUTO_SPEAK = booleanPreferencesKey("voice_auto_speak")
         val CHAT_AUTO_SPEAK = booleanPreferencesKey("chat_auto_speak")
+        val SOUND_EFFECTS_ENABLED = booleanPreferencesKey("sound_effects_enabled")
+        val LIVE_SUBTITLES_ENABLED = booleanPreferencesKey("live_subtitles_enabled")
+        val TOR_ROUTING_ENABLED = booleanPreferencesKey("tor_routing_enabled")
+        val TOR_SOCKS_PORT = intPreferencesKey("tor_socks_port")
         val TTS_SPEECH_RATE = floatPreferencesKey("tts_speech_rate")
         val TTS_PITCH = floatPreferencesKey("tts_pitch")
         val ELEVENLABS_API_KEY = stringPreferencesKey("elevenlabs_api_key")
         val ELEVENLABS_VOICE_ID = stringPreferencesKey("elevenlabs_voice_id")
         val OPENROUTER_API_KEY = stringPreferencesKey("openrouter_api_key")
         val GROQ_API_KEY = stringPreferencesKey("groq_api_key")
+        val ACTIVE_UNIVERSAL_PROVIDER = stringPreferencesKey("active_universal_provider")
+        val GOOGLE_AI_STUDIO_API_KEY = stringPreferencesKey("google_ai_studio_api_key")
+        val OPENAI_API_KEY = stringPreferencesKey("openai_api_key")
+        val CLAUDE_API_KEY = stringPreferencesKey("claude_api_key")
+        val OPENCODE_API_KEY = stringPreferencesKey("opencode_api_key")
+        val MISTRAL_API_KEY = stringPreferencesKey("mistral_api_key")
+        val DEEPSEEK_API_KEY = stringPreferencesKey("deepseek_api_key")
+        val HUGGINGFACE_API_KEY = stringPreferencesKey("huggingface_api_key")
+        val CUSTOM_API_BASE_URL = stringPreferencesKey("custom_api_base_url")
+        val CUSTOM_API_KEY = stringPreferencesKey("custom_api_key")
+        val CUSTOM_API_MODEL = stringPreferencesKey("custom_api_model")
         val CUSTOM_FACE_PATH = stringPreferencesKey("custom_face_path")
         val CUSTOM_FACE_TITLE = stringPreferencesKey("custom_face_title")
         val CUSTOM_FACE_SELF_PROMPT = stringPreferencesKey("custom_face_self_prompt")
@@ -74,6 +105,10 @@ class SettingsStore(private val context: Context) {
             webSearchEnabled = prefs[Keys.WEB_SEARCH_ENABLED] ?: true,
             voiceAutoSpeak = prefs[Keys.VOICE_AUTO_SPEAK] ?: true,
             chatAutoSpeak = prefs[Keys.CHAT_AUTO_SPEAK] ?: false,
+            soundEffectsEnabled = prefs[Keys.SOUND_EFFECTS_ENABLED] ?: true,
+            liveSubtitlesEnabled = prefs[Keys.LIVE_SUBTITLES_ENABLED] ?: false,
+            torRoutingEnabled = prefs[Keys.TOR_ROUTING_ENABLED] ?: false,
+            torSocksPort = prefs[Keys.TOR_SOCKS_PORT] ?: 9050,
             ttsSpeechRate = prefs[Keys.TTS_SPEECH_RATE] ?: 1.0f,
             ttsPitch = prefs[Keys.TTS_PITCH] ?: 1.0f,
             elevenLabsApiKey = prefs[Keys.ELEVENLABS_API_KEY] ?: "",
@@ -81,6 +116,17 @@ class SettingsStore(private val context: Context) {
                 ?: IcynigmaDefaults.DEFAULT_ELEVENLABS_VOICE,
             openRouterApiKey = prefs[Keys.OPENROUTER_API_KEY] ?: "",
             groqApiKey = prefs[Keys.GROQ_API_KEY] ?: "",
+            activeUniversalProvider = prefs[Keys.ACTIVE_UNIVERSAL_PROVIDER] ?: "auto",
+            googleAiStudioApiKey = prefs[Keys.GOOGLE_AI_STUDIO_API_KEY] ?: "",
+            openAiApiKey = prefs[Keys.OPENAI_API_KEY] ?: "",
+            claudeApiKey = prefs[Keys.CLAUDE_API_KEY] ?: "",
+            openCodeApiKey = prefs[Keys.OPENCODE_API_KEY] ?: "",
+            mistralApiKey = prefs[Keys.MISTRAL_API_KEY] ?: "",
+            deepSeekApiKey = prefs[Keys.DEEPSEEK_API_KEY] ?: "",
+            huggingFaceApiKey = prefs[Keys.HUGGINGFACE_API_KEY] ?: "",
+            customApiBaseUrl = prefs[Keys.CUSTOM_API_BASE_URL] ?: "",
+            customApiKey = prefs[Keys.CUSTOM_API_KEY] ?: "",
+            customApiModel = prefs[Keys.CUSTOM_API_MODEL] ?: "",
             customFacePath = prefs[Keys.CUSTOM_FACE_PATH] ?: "",
             customFaceTitle = prefs[Keys.CUSTOM_FACE_TITLE] ?: "Icynigma.ai Default 3D",
             customFaceSelfPrompt = prefs[Keys.CUSTOM_FACE_SELF_PROMPT] ?: "",
@@ -126,6 +172,21 @@ class SettingsStore(private val context: Context) {
         context.dataStore.edit { it[Keys.CHAT_AUTO_SPEAK] = enabled }
     }
 
+    suspend fun setSoundEffectsEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.SOUND_EFFECTS_ENABLED] = enabled }
+    }
+
+    suspend fun setLiveSubtitlesEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.LIVE_SUBTITLES_ENABLED] = enabled }
+    }
+
+    suspend fun setTorRouting(enabled: Boolean, port: Int = 9050) {
+        context.dataStore.edit {
+            it[Keys.TOR_ROUTING_ENABLED] = enabled
+            it[Keys.TOR_SOCKS_PORT] = port.coerceIn(1024, 65535)
+        }
+    }
+
     suspend fun updateTtsSettings(speechRate: Float, pitch: Float) {
         context.dataStore.edit {
             it[Keys.TTS_SPEECH_RATE] = speechRate.coerceIn(0.6f, 2.0f)
@@ -145,6 +206,36 @@ class SettingsStore(private val context: Context) {
         context.dataStore.edit {
             it[Keys.OPENROUTER_API_KEY] = openRouterKey.trim()
             it[Keys.GROQ_API_KEY] = groqKey.trim()
+        }
+    }
+
+    suspend fun updateUniversalProviderConfig(
+        activeProvider: String,
+        googleAiStudioApiKey: String,
+        openAiApiKey: String,
+        claudeApiKey: String,
+        openCodeApiKey: String,
+        mistralApiKey: String,
+        deepSeekApiKey: String,
+        huggingFaceApiKey: String,
+        openRouterApiKey: String,
+        customApiBaseUrl: String,
+        customApiKey: String,
+        customApiModel: String
+    ) {
+        context.dataStore.edit {
+            it[Keys.ACTIVE_UNIVERSAL_PROVIDER] = activeProvider.trim().ifBlank { "auto" }
+            it[Keys.GOOGLE_AI_STUDIO_API_KEY] = googleAiStudioApiKey.trim()
+            it[Keys.OPENAI_API_KEY] = openAiApiKey.trim()
+            it[Keys.CLAUDE_API_KEY] = claudeApiKey.trim()
+            it[Keys.OPENCODE_API_KEY] = openCodeApiKey.trim()
+            it[Keys.MISTRAL_API_KEY] = mistralApiKey.trim()
+            it[Keys.DEEPSEEK_API_KEY] = deepSeekApiKey.trim()
+            it[Keys.HUGGINGFACE_API_KEY] = huggingFaceApiKey.trim()
+            it[Keys.OPENROUTER_API_KEY] = openRouterApiKey.trim()
+            it[Keys.CUSTOM_API_BASE_URL] = customApiBaseUrl.trim().trimEnd('/')
+            it[Keys.CUSTOM_API_KEY] = customApiKey.trim()
+            it[Keys.CUSTOM_API_MODEL] = customApiModel.trim()
         }
     }
 

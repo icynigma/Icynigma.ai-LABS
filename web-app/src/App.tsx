@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Cpu,
   Database,
@@ -10,34 +10,30 @@ import {
   DEFAULT_PREFERENCES,
   type AiSessionMemory,
   type AppPreferences,
-  type AutomationTask,
   type ChatMessage,
   type ChatThread,
   type CrewMemberSpec,
-  type GraphEdge,
-  type GraphNode,
   type McpConnector,
   type MemoryFact,
   type NavRoute,
-  type RogueWorkspaceFile,
   type ThemePresetId
 } from "./types/models";
-import { ControlRoomGraphStore, IcynigmaCoreStore } from "./storage/indexedDbStores";
-import { WebDataSyncWorker, formatSyncSummary } from "./sync/graphifyDataSynchronizer";
+import { IcynigmaCoreStore } from "./storage/indexedDbStores";
 import {
   computeStudioBpmReport,
   computeStudioKeyReport,
+  extractOrganicPreferences,
   probeOllamaModels,
   routeWebChatPrompt,
   type OllamaModelTag
 } from "./services/aiRouter";
-import { WebControlRoomSimulator, executeControlRoomTask } from "./services/controlRoomEngine";
 import { speakBrowserText } from "./services/webSpeechAndCam";
+import { playWebRouteSwitch } from "./services/webSoundEffects";
 import { ChatView, LiveView } from "./components/ChatAndLiveViews";
 import { MemoryView, ModelsView, SettingsView } from "./components/ModelsMemorySettingsViews";
-import { CodeRedditView, ControlRoomView } from "./components/SideModules";
+import { TerminalView } from "./components/TerminalView";
 
-const PREFS_KEY = "icynigma_web_preferences_v1";
+const PREFS_KEY = "icynigma_web_preferences_v2";
 
 function loadPreferences(): AppPreferences {
   try {
@@ -51,8 +47,6 @@ function loadPreferences(): AppPreferences {
 
 export const App: React.FC = () => {
   const coreStore = useMemo(() => new IcynigmaCoreStore(), []);
-  const graphStore = useMemo(() => new ControlRoomGraphStore(), []);
-  const simulator = useMemo(() => new WebControlRoomSimulator(), []);
 
   const [route, setRoute] = useState<NavRoute>("chat");
   const [prefs, setPrefs] = useState<AppPreferences>(() => loadPreferences());
@@ -61,7 +55,6 @@ export const App: React.FC = () => {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [facts, setFacts] = useState<MemoryFact[]>([]);
   const [sessions, setSessions] = useState<AiSessionMemory[]>([]);
-  const [rogueFiles, setRogueFiles] = useState<RogueWorkspaceFile[]>([]);
   const [connectors, setConnectors] = useState<McpConnector[]>([]);
   const [lockedCrewId, setLockedCrewId] = useState<CrewMemberSpec["id"] | undefined>(undefined);
   const [isGenerating, setIsGenerating] = useState(false);
@@ -69,40 +62,25 @@ export const App: React.FC = () => {
   const [discoveredModels, setDiscoveredModels] = useState<OllamaModelTag[]>([]);
   const [isScanningOllama, setIsScanningOllama] = useState(false);
 
-  const [simState, setSimState] = useState(() => simulator.getState());
-  const [graphNodes, setGraphNodes] = useState<GraphNode[]>([]);
-  const [graphEdges, setGraphEdges] = useState<GraphEdge[]>([]);
-  const [tasks, setTasks] = useState<AutomationTask[]>([]);
-  const [syncStatus, setSyncStatus] = useState("Periodic IndexedDB sync active (15m)");
-  const [controlLogs, setControlLogs] = useState<string[]>([
-    "ControlRoom (open-jarvis) initialized with IndexedDB Graphify Store.",
-    "Browser Simulator active — ready for /control & autonomous tasks."
-  ]);
+  const activeHandle = prefs.activeAccountHandle || "guest";
 
-  const syncWorkerRef = useRef<WebDataSyncWorker | null>(null);
-
-  const refreshAllState = async (threadIdOverride?: number) => {
-    const [t, f, s, rf, mc, gn, ge, tk] = await Promise.all([
-      coreStore.getThreads(),
-      coreStore.getAllFacts(),
-      coreStore.getAllSessionMemories(),
-      coreStore.getRogueFiles(),
-      coreStore.getMcpConnectors(),
-      graphStore.getAllNodes(),
-      graphStore.getAllEdges(),
-      graphStore.getRecentTasks(25)
+  const refreshAllState = async (threadIdOverride?: number, handleOverride?: string) => {
+    const owner = handleOverride ?? activeHandle;
+    await coreStore.ensureSeedData(owner);
+    const [t, f, s, mc] = await Promise.all([
+      coreStore.getThreads(owner),
+      coreStore.getAllFacts(owner),
+      coreStore.getAllSessionMemories(owner),
+      coreStore.getMcpConnectors()
     ]);
     setThreads(t);
-    const chosenThreadId = threadIdOverride ?? (t.some((x) => x.id === activeThreadId) ? activeThreadId : t[0]?.id ?? 1);
+    const chosenThreadId =
+      threadIdOverride ?? (t.some((x) => x.id === activeThreadId) ? activeThreadId : t[0]?.id ?? 1);
     setActiveThreadId(chosenThreadId);
     setMessages(await coreStore.getMessages(chosenThreadId));
     setFacts(f);
     setSessions(s);
-    setRogueFiles(rf);
     setConnectors(mc);
-    setGraphNodes(gn);
-    setGraphEdges(ge);
-    setTasks(tk);
   };
 
   useEffect(() => {
@@ -116,58 +94,46 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     let cancelled = false;
-    const worker = new WebDataSyncWorker(coreStore, graphStore, (summary) => {
-      if (cancelled) return;
-      const line = formatSyncSummary(summary);
-      setSyncStatus(line);
-      setControlLogs((prev) => [...prev.slice(-30), line]);
-      void refreshAllState();
-    });
-    syncWorkerRef.current = worker;
-
     (async () => {
-      await coreStore.ensureSeedData();
-      await graphStore.ensureSeedData();
       if (!cancelled) {
-        await refreshAllState();
-        worker.startPeriodic();
+        await refreshAllState(undefined, activeHandle);
       }
     })();
-
     return () => {
       cancelled = true;
-      worker.stopPeriodic();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [activeHandle]);
 
   const updatePrefs = (patch: Partial<AppPreferences>) => {
     setPrefs((prev) => ({ ...prev, ...patch }));
   };
 
-  const runControlTaskAndSync = async (cmd: string, sourceApp: string) => {
-    setControlLogs((prev) => [...prev.slice(-30), `>>> [${sourceApp}] Command: "${cmd}"`]);
-    const report = await executeControlRoomTask({
-      prompt: cmd,
-      sourceApp,
-      simulator,
-      graphStore
-    });
-    setSimState(simulator.getState());
-    setControlLogs((prev) => [
-      ...prev.slice(-28),
-      ...report.stepLogs,
-      `<<< [${report.status}] ${report.summary}`
-    ]);
-    await syncWorkerRef.current?.runOnce("task_complete");
-    await refreshAllState();
-    return report;
+  const navigateTo = (target: NavRoute) => {
+    if (target !== route) {
+      playWebRouteSwitch(prefs.soundEffectsEnabled);
+    }
+    setRoute(target);
   };
 
   const handleSendChat = async (rawPrompt: string, imageDataUrl?: string) => {
     const trimmed = rawPrompt.trim();
     if (!trimmed) return;
     const tid = activeThreadId;
+
+    // Organically adapt personal memory from user messages
+    const learned = extractOrganicPreferences(trimmed);
+    for (const item of learned) {
+      await coreStore.upsertFact({
+        accountHandle: activeHandle,
+        category: item.category,
+        title: item.title,
+        content: item.content,
+        isPinned: true,
+        updatedAt: Date.now()
+      });
+    }
+
     await coreStore.addMessage({
       threadId: tid,
       role: "user",
@@ -177,12 +143,16 @@ export const App: React.FC = () => {
     });
     await refreshAllState(tid);
 
-    // Handle slash commands preserving full Android parity
+    if (trimmed.startsWith("!")) {
+      navigateTo("terminal");
+      return;
+    }
+
     const spaceIdx = trimmed.indexOf(" ");
     const cmd = (spaceIdx === -1 ? trimmed : trimmed.slice(0, spaceIdx)).toLowerCase();
     const arg = spaceIdx === -1 ? "" : trimmed.slice(spaceIdx + 1).trim();
 
-    const postLocalTool = async (tag: string, body: string) => {
+    const postLocalReply = async (tag: string, body: string) => {
       await coreStore.addMessage({
         threadId: tid,
         role: "assistant",
@@ -197,72 +167,55 @@ export const App: React.FC = () => {
       const target = cmd.slice(1) as CrewMemberSpec["id"];
       setLockedCrewId(target);
       if (!arg) {
-        await postLocalTool("Switchboard", `Crew locked to **${target.toUpperCase()}**.`);
+        await postLocalReply("Icynigma", `Switched companion style to **${target}**.`);
         return;
       }
     }
     if (cmd === "/auto") {
       setLockedCrewId(undefined);
-      await postLocalTool("Switchboard", "Restored Switchboard **Auto-Routing** across all 5 [R.I] minds.");
+      await postLocalReply("Icynigma", "Adaptive routing is set to **Auto**.");
       return;
     }
-    if (cmd === "/controlroom") {
-      setRoute("controlroom");
-      return;
-    }
-    if (cmd === "/codereddit") {
-      setRoute("codereddit");
-      return;
-    }
-    if (cmd === "/control") {
-      if (!arg) {
-        setRoute("controlroom");
-        return;
-      }
-      const report = await runControlTaskAndSync(arg, "Icynigma.ai");
-      await postLocalTool(
-        "ControlRoom /control",
-        `## CONTROLROOM DEVICE ACTION (\`${report.status}\`)\n**Task:** ${report.prompt}\n${report.stepLogs.map((l) => `- ${l}`).join("\n")}\n\n${report.summary}`
-      );
+    if (cmd === "/terminal" || cmd === "/sh") {
+      navigateTo("terminal");
       return;
     }
     if (cmd === "/bpm") {
       const n = Number(arg) || 120;
-      await postLocalTool("FROSTBITE Studio", computeStudioBpmReport(n));
+      await postLocalReply("Studio", computeStudioBpmReport(n));
       return;
     }
     if (cmd === "/key") {
-      await postLocalTool("FROSTBITE Studio", computeStudioKeyReport(arg));
+      await postLocalReply("Studio", computeStudioKeyReport(arg));
       return;
     }
     if (cmd === "/remember" && arg) {
       await coreStore.upsertFact({
-        category: "Vault",
+        accountHandle: activeHandle,
+        category: "Personal",
         title: arg.slice(0, 48),
         content: arg,
         isPinned: true,
         updatedAt: Date.now()
       });
-      await syncWorkerRef.current?.runOnce("core_memory_updated");
       await refreshAllState(tid);
-      await postLocalTool("Vault", `Pinned fact into Vault & synced to Graphify: *"${arg}"*`);
+      await postLocalReply("Memory", `Remembered: *"${arg}"*`);
       return;
     }
     if (cmd === "/memories") {
-      const list = (await coreStore.getAllFacts()).map((f) => `- **#${f.id} [${f.category}]** ${f.title}: ${f.content}`);
-      await postLocalTool("Vault", list.join("\n") || "Vault is empty.");
+      const list = (await coreStore.getAllFacts(activeHandle)).map((f) => `- **${f.title}**: ${f.content}`);
+      await postLocalReply("Memory", list.join("\n") || "Your personal memory is a clean slate.");
       return;
     }
     if (cmd === "/help") {
-      await postLocalTool(
-        "FROSTBITE /help",
+      await postLocalReply(
+        "Icynigma",
         [
-          "## ICYNIGMA.AI [R.I] v2.1 WEB COMMANDS",
-          "- `/oracle`, `/rogue`, `/forge`, `/eye`, `/pulse`, `/auto` — Lock or reset Crew routing",
-          "- `/control <task>` · `/controlroom` — ControlRoom Simulator & IndexedDB Graphify",
-          "- `/codereddit` — Open CodeReddit IDE & Code Health Tracker",
-          "- `/bpm 113` · `/key F minor` — Offline Studio music maths",
-          "- `/remember <fact>` · `/memories` — Vault persistence & Graphify sync"
+          "## Commands",
+          "- `/terminal` or `/sh` — Open the Linux Terminal & local server bridge",
+          "- `/remember <note>` · `/memories` — Save or view your personal memory",
+          "- `/bpm 113` · `/key F minor` — Tempo and harmonic timing helpers",
+          "- `/auto` — Reset conversation style mode"
         ].join("\n")
       );
       return;
@@ -309,7 +262,7 @@ export const App: React.FC = () => {
 
   return (
     <div className="icynigma-backdrop h-screen w-screen flex flex-col md:flex-row overflow-hidden">
-      {/* Desktop Navigation Rail (5 Primary Tabs Preserved) */}
+      {/* Desktop Navigation Rail */}
       <aside
         className="hidden md:flex flex-col items-center py-5 px-2.5 gap-3 border-r z-20"
         style={{ background: "var(--surface)", borderColor: "var(--border)" }}
@@ -318,7 +271,7 @@ export const App: React.FC = () => {
           className="w-10 h-10 rounded-xl flex items-center justify-center font-bold text-xs tracking-wider mb-2"
           style={{ background: "var(--primary)", color: "var(--primary-fg)" }}
         >
-          R.I
+          IA
         </div>
         {navItems.map((item) => {
           const active = route === item.route;
@@ -326,7 +279,7 @@ export const App: React.FC = () => {
             <button
               key={item.route}
               type="button"
-              onClick={() => setRoute(item.route)}
+              onClick={() => navigateTo(item.route)}
               className="w-16 py-2.5 rounded-2xl flex flex-col items-center gap-1 transition-all min-h-[56px]"
               style={{
                 background: active ? "var(--surface-elevated)" : "transparent",
@@ -353,8 +306,7 @@ export const App: React.FC = () => {
             isOffline={prefs.forceOfflineMode}
             onSelectThread={(id) => void refreshAllState(id)}
             onNewThread={async () => {
-              const id = await coreStore.createThread(`Session #${threads.length + 1}`);
-              await syncWorkerRef.current?.runOnce("core_memory_updated");
+              const id = await coreStore.createThread(`Session #${threads.length + 1}`, activeHandle);
               await refreshAllState(id);
             }}
             onDeleteThread={async (id) => {
@@ -364,12 +316,14 @@ export const App: React.FC = () => {
             onSelectCrew={setLockedCrewId}
             onSendPrompt={(text, img) => void handleSendChat(text, img)}
             onSpeakText={(txt) => speakBrowserText(txt)}
+            onOpenTerminal={() => navigateTo("terminal")}
           />
         )}
 
         {route === "live" && (
           <LiveView
             prefs={prefs}
+            onUpdatePrefs={updatePrefs}
             onRunPrompt={async (text, snap) => {
               const res = await routeWebChatPrompt({
                 prompt: text,
@@ -383,7 +337,7 @@ export const App: React.FC = () => {
               await coreStore.addMessage({
                 threadId: activeThreadId,
                 role: "user",
-                content: `[LIVE] ${text}`,
+                content: text,
                 imageDataUrl: snap,
                 createdAt: Date.now()
               });
@@ -415,6 +369,7 @@ export const App: React.FC = () => {
             onSelectModel={(model) => updatePrefs({ selectedModelId: model })}
             onToggleOffline={(offline) => updatePrefs({ forceOfflineMode: offline })}
             onUpdatePrefs={updatePrefs}
+            onOpenTerminal={() => navigateTo("terminal")}
           />
         )}
 
@@ -422,32 +377,27 @@ export const App: React.FC = () => {
           <MemoryView
             facts={facts}
             sessions={sessions}
-            rogueFiles={rogueFiles}
             onAddFact={async (cat, title, body) => {
-              await coreStore.upsertFact({ category: cat, title, content: body, isPinned: true, updatedAt: Date.now() });
-              await syncWorkerRef.current?.runOnce("core_memory_updated");
+              await coreStore.upsertFact({
+                accountHandle: activeHandle,
+                category: cat,
+                title,
+                content: body,
+                isPinned: true,
+                updatedAt: Date.now()
+              });
               await refreshAllState();
             }}
             onTogglePinFact={async (f) => {
               await coreStore.upsertFact({ ...f, isPinned: !f.isPinned, updatedAt: Date.now() });
-              await syncWorkerRef.current?.runOnce("core_memory_updated");
               await refreshAllState();
             }}
             onDeleteFact={async (id) => {
               await coreStore.deleteFact(id);
-              await syncWorkerRef.current?.runOnce("core_memory_updated");
               await refreshAllState();
             }}
             onDeleteSession={async (id) => {
               await coreStore.deleteSessionMemory(id);
-              await refreshAllState();
-            }}
-            onSaveRogueFile={async (name, content) => {
-              await coreStore.saveRogueFile({ name, content, updatedAt: Date.now() });
-              await refreshAllState();
-            }}
-            onDeleteRogueFile={async (name) => {
-              await coreStore.deleteRogueFile(name);
               await refreshAllState();
             }}
           />
@@ -477,7 +427,7 @@ export const App: React.FC = () => {
               await coreStore.saveMcpConnector({
                 ...conn,
                 isEnabled: !conn.isEnabled,
-                lastStatus: !conn.isEnabled ? "Streaming" : "Standby"
+                lastStatus: !conn.isEnabled ? "Active" : "Standby"
               });
               await refreshAllState();
             }}
@@ -485,74 +435,24 @@ export const App: React.FC = () => {
               await coreStore.saveMcpConnector(conn);
               await refreshAllState();
             }}
-            onOpenSideModule={(r) => setRoute(r)}
+            onOpenSideModule={(r) => navigateTo(r)}
           />
         )}
 
-        {route === "controlroom" && (
-          <ControlRoomView
-            simState={simState}
-            nodes={graphNodes}
-            edges={graphEdges}
-            tasks={tasks}
-            syncStatus={syncStatus}
-            logs={controlLogs}
-            onBack={() => setRoute("settings")}
-            onExecuteTask={(cmd) => void runControlTaskAndSync(cmd, "ControlRoom")}
-            onSimulatorClick={(text) => {
-              simulator.clickByText(text);
-              setSimState(simulator.getState());
+        {route === "terminal" && (
+          <TerminalView
+            prefs={prefs}
+            onUpdatePrefs={updatePrefs}
+            onBack={() => navigateTo("chat")}
+            onAskAiAboutOutput={(transcript) => {
+              navigateTo("chat");
+              void handleSendChat(`Review this terminal output:\n\`\`\`\n${transcript}\n\`\`\``);
             }}
-            onSimulatorBack={() => {
-              simulator.navigateBack();
-              setSimState(simulator.getState());
-            }}
-            onSimulatorHome={() => {
-              simulator.resetToHome();
-              setSimState(simulator.getState());
-            }}
-            onAddNode={async (label, category) => {
-              await graphStore.upsertNode({
-                label,
-                category,
-                propertiesJson: JSON.stringify({ source: "user" }),
-                checkpointTag: "controlroom",
-                updatedAt: Date.now()
-              });
-              await syncWorkerRef.current?.runOnce("manual");
-              await refreshAllState();
-            }}
-            onDeleteNode={async (id) => {
-              await graphStore.deleteNodeAndEdges(id);
-              await refreshAllState();
-            }}
-            onSaveCheckpoint={async () => {
-              await graphStore.upsertNode({
-                label: "Checkpoint: controlroom",
-                category: "CHECKPOINT",
-                propertiesJson: JSON.stringify({ nodeCount: graphNodes.length, taskCount: tasks.length }),
-                checkpointTag: "controlroom",
-                updatedAt: Date.now()
-              });
-              await syncWorkerRef.current?.runOnce("manual");
-              await refreshAllState();
-            }}
-            onSyncNow={() => void syncWorkerRef.current?.runOnce("manual")}
-          />
-        )}
-
-        {route === "codereddit" && (
-          <CodeRedditView
-            themeCount={4}
-            coreFactsCount={facts.length}
-            graphNodesCount={graphNodes.length}
-            syncStatus={syncStatus}
-            onBack={() => setRoute("settings")}
           />
         )}
       </main>
 
-      {/* Mobile Bottom Navigation Bar (5 Primary Tabs Preserved) */}
+      {/* Mobile Bottom Navigation Bar */}
       {isPrimaryTab && (
         <nav
           className="md:hidden flex items-center justify-around py-1.5 px-2 border-t z-20"
@@ -564,7 +464,7 @@ export const App: React.FC = () => {
               <button
                 key={item.route}
                 type="button"
-                onClick={() => setRoute(item.route)}
+                onClick={() => navigateTo(item.route)}
                 className="flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl min-w-[56px] min-h-[48px]"
                 style={{ color: active ? "var(--primary)" : "var(--text-secondary)" }}
               >

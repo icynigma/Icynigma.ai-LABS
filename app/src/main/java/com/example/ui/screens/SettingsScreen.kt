@@ -24,21 +24,22 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Accessibility
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -74,6 +75,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.data.local.McpConnectorEntity
+import com.example.data.remote.UniversalCatalog
 import com.example.ui.theme.SignalEmerald
 import com.example.ui.AppUiState
 import com.example.ui.base.ObsidianPanel
@@ -110,8 +112,25 @@ fun SettingsScreen(
     onRunConnector: (McpConnectorEntity, String) -> Unit,
     onDeleteConnector: (Long) -> Unit,
     onUpdateThemePreset: (String) -> Unit,
-    onOpenControlRoom: () -> Unit = {},
-    onOpenCodeReddit: () -> Unit = {},
+    onToggleSoundEffects: (Boolean) -> Unit = {},
+    onToggleLiveSubtitles: (Boolean) -> Unit = {},
+    onToggleTorRouting: (Boolean) -> Unit = {},
+    onSaveUniversalConfig: (
+        activeProvider: String,
+        googleKey: String,
+        openAiKey: String,
+        claudeKey: String,
+        openCodeKey: String,
+        mistralKey: String,
+        deepSeekKey: String,
+        huggingFaceKey: String,
+        openRouterKey: String,
+        customBaseUrl: String,
+        customKey: String,
+        customModel: String
+    ) -> Unit = { _, _, _, _, _, _, _, _, _, _, _, _ -> },
+    onAddRecommendedMcp: (name: String, url: String, tools: String) -> Unit = { _, _, _ -> },
+    onOpenTerminal: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val glassTokens = LocalIcynigmaGlassTokens.current
@@ -145,6 +164,39 @@ fun SettingsScreen(
     var groqKeyInput by remember(state.preferences.groqApiKey) {
         mutableStateOf(state.preferences.groqApiKey)
     }
+    var activeUniversalId by remember(state.preferences.activeUniversalProvider) {
+        mutableStateOf(state.preferences.activeUniversalProvider)
+    }
+    var googleStudioKeyInput by remember(state.preferences.googleAiStudioApiKey) {
+        mutableStateOf(state.preferences.googleAiStudioApiKey)
+    }
+    var openAiKeyInput by remember(state.preferences.openAiApiKey) {
+        mutableStateOf(state.preferences.openAiApiKey)
+    }
+    var claudeKeyInput by remember(state.preferences.claudeApiKey) {
+        mutableStateOf(state.preferences.claudeApiKey)
+    }
+    var openCodeKeyInput by remember(state.preferences.openCodeApiKey) {
+        mutableStateOf(state.preferences.openCodeApiKey)
+    }
+    var mistralKeyInput by remember(state.preferences.mistralApiKey) {
+        mutableStateOf(state.preferences.mistralApiKey)
+    }
+    var deepSeekKeyInput by remember(state.preferences.deepSeekApiKey) {
+        mutableStateOf(state.preferences.deepSeekApiKey)
+    }
+    var huggingFaceKeyInput by remember(state.preferences.huggingFaceApiKey) {
+        mutableStateOf(state.preferences.huggingFaceApiKey)
+    }
+    var customBaseUrlInput by remember(state.preferences.customApiBaseUrl) {
+        mutableStateOf(state.preferences.customApiBaseUrl)
+    }
+    var customKeyInput by remember(state.preferences.customApiKey) {
+        mutableStateOf(state.preferences.customApiKey)
+    }
+    var customModelInput by remember(state.preferences.customApiModel) {
+        mutableStateOf(state.preferences.customApiModel)
+    }
     var showAddConnectorDialog by remember { mutableStateOf(false) }
     var runningConnector by remember { mutableStateOf<McpConnectorEntity?>(null) }
     var inspectedConnectorId by remember {
@@ -155,7 +207,7 @@ fun SettingsScreen(
             listOf(
                 "[16:20:00 READY] MCP Telemetry Inspector initialized.",
                 "[16:20:01 STREAM] Listening to SSE notifications & JSON-RPC 2.0 frames.",
-                "[16:20:02 SYNC] Connected to local Graphify & Ollama bridges."
+                "[16:20:02 SYNC] Connected to local Personal Memory & Ollama bridges."
             )
         )
     }
@@ -203,12 +255,12 @@ fun SettingsScreen(
                                 CyberAvatarPortrait(avatarId = acc.avatarId, modifier = Modifier.size(48.dp))
                                 Column {
                                     Text(acc.displayName, style = MaterialTheme.typography.titleMedium, color = onSurfaceColor)
-                                    Text("@${acc.handle} • Full IME Access", style = MaterialTheme.typography.labelSmall, color = positiveColor)
+                                    Text("@${acc.handle} • Personal Memory Active", style = MaterialTheme.typography.labelSmall, color = positiveColor)
                                 }
                             } else {
                                 Column {
-                                    Text("Guest Mode Active", style = MaterialTheme.typography.titleMedium, color = onSurfaceColor)
-                                    Text("7,000 char cap • No uploads or Live Voice", style = MaterialTheme.typography.labelSmall, color = onSurfaceVariantColor)
+                                    Text("Guest Profile", style = MaterialTheme.typography.titleMedium, color = onSurfaceColor)
+                                    Text("Sign in for isolated personal memory & preferences", style = MaterialTheme.typography.labelSmall, color = onSurfaceVariantColor)
                                 }
                             }
                         }
@@ -222,6 +274,53 @@ fun SettingsScreen(
                             Text(if (state.isImeSignedIn) "Manage" else "Sign In", fontWeight = FontWeight.SemiBold)
                         }
                     }
+                }
+            }
+
+            // Linux Terminal & Direct App Daemon Bridge Launcher
+            item {
+                ObsidianPanel {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.Terminal, contentDescription = null, tint = primaryColor)
+                            Column {
+                                Text(
+                                    text = "Linux Terminal & Daemons",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = onSurfaceColor
+                                )
+                                Text(
+                                    text = "Run Linux shell commands, local Ollama/llama-server instances, or Tor proxy",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = onSurfaceVariantColor
+                                )
+                            }
+                        }
+                        Button(
+                            onClick = onOpenTerminal,
+                            colors = ButtonDefaults.buttonColors(containerColor = primaryColor, contentColor = onPrimaryColor),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("open_terminal_button")
+                        ) {
+                            Text("Open Shell", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    SettingSwitchRow(
+                        title = "Route External AI Traffic via Tor",
+                        subtitle = "Routes cloud APIs through SOCKS5 127.0.0.1:${state.preferences.torSocksPort} (keeps localhost local)",
+                        checked = state.preferences.torRoutingEnabled,
+                        onCheckedChange = onToggleTorRouting,
+                        switchModifier = Modifier.testTag("tor_routing_switch")
+                    )
                 }
             }
 
@@ -353,11 +452,11 @@ fun SettingsScreen(
             item {
                 ObsidianPanel {
                     ObsidianSectionHeader(
-                        title = "Operative Avatar Matrix (8 States)",
+                        title = "Companion Avatar Matrix (8 States)",
                         subtitle = if (state.isImeSignedIn) {
-                            "Select your active cyber identity across Chat & Profile"
+                            "Select your active companion look across Chat & Profile"
                         } else {
-                            "Preview all 8 avatars — tap any state to sign in with IME"
+                            "Preview all 8 avatars — tap any state to sign in"
                         }
                     )
                     AvatarStatesContainer(
@@ -366,10 +465,292 @@ fun SettingsScreen(
                             if (state.isImeSignedIn) {
                                 onSelectAvatar(avatar.id)
                             } else {
-                                onOpenImeAuth("Activate your IME Account to equip ${avatar.name}.")
+                                onOpenImeAuth("Sign in to equip ${avatar.name}.")
                             }
                         }
                     )
+                }
+            }
+
+            // Universal Drop-In API Hub
+            item {
+                val fieldColors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = onSurfaceColor,
+                    unfocusedTextColor = onSurfaceColor,
+                    focusedBorderColor = primaryColor,
+                    unfocusedBorderColor = outlineColor,
+                    focusedLabelColor = primaryColor,
+                    unfocusedLabelColor = onSurfaceVariantColor
+                )
+                ObsidianPanel(modifier = Modifier.testTag("universal_api_hub_card")) {
+                    ObsidianSectionHeader(
+                        title = "Universal Drop-In API Hub",
+                        subtitle = "Plug in any API key or custom endpoint from any provider or website"
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        UniversalCatalog.providers.forEach { provider ->
+                            val isSelected = activeUniversalId == provider.id
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = { activeUniversalId = provider.id },
+                                label = { Text(provider.displayName) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = surfaceVariantColor.copy(alpha = 0.72f),
+                                    labelColor = onSurfaceVariantColor,
+                                    selectedContainerColor = primaryColor.copy(alpha = 0.18f),
+                                    selectedLabelColor = primaryColor
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = isSelected,
+                                    borderColor = outlineColor,
+                                    selectedBorderColor = primaryColor.copy(alpha = 0.75f)
+                                ),
+                                modifier = Modifier.testTag("universal_provider_${provider.id}")
+                            )
+                        }
+                    }
+
+                    val selectedSpec = UniversalCatalog.providers.firstOrNull { it.id == activeUniversalId }
+                    if (selectedSpec != null) {
+                        Text(
+                            text = "${selectedSpec.displayName} • ${selectedSpec.tagline}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = onSurfaceVariantColor
+                        )
+                    }
+
+                    when (activeUniversalId) {
+                        "google_ai_studio" -> OutlinedTextField(
+                            value = googleStudioKeyInput,
+                            onValueChange = { googleStudioKeyInput = it },
+                            label = { Text("Google AI Studio / Gemini API Key") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            colors = fieldColors,
+                            modifier = Modifier.fillMaxWidth().testTag("universal_key_input")
+                        )
+                        "openai" -> OutlinedTextField(
+                            value = openAiKeyInput,
+                            onValueChange = { openAiKeyInput = it },
+                            label = { Text("ChatGPT / OpenAI API Key") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            colors = fieldColors,
+                            modifier = Modifier.fillMaxWidth().testTag("universal_key_input")
+                        )
+                        "claude", "claude_code" -> OutlinedTextField(
+                            value = claudeKeyInput,
+                            onValueChange = { claudeKeyInput = it },
+                            label = { Text("Anthropic Claude API Key") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            colors = fieldColors,
+                            modifier = Modifier.fillMaxWidth().testTag("universal_key_input")
+                        )
+                        "opencode" -> OutlinedTextField(
+                            value = openCodeKeyInput,
+                            onValueChange = { openCodeKeyInput = it },
+                            label = { Text("Open Code API Key") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            colors = fieldColors,
+                            modifier = Modifier.fillMaxWidth().testTag("universal_key_input")
+                        )
+                        "mistral" -> OutlinedTextField(
+                            value = mistralKeyInput,
+                            onValueChange = { mistralKeyInput = it },
+                            label = { Text("Mistral API Key") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            colors = fieldColors,
+                            modifier = Modifier.fillMaxWidth().testTag("universal_key_input")
+                        )
+                        "deepseek" -> OutlinedTextField(
+                            value = deepSeekKeyInput,
+                            onValueChange = { deepSeekKeyInput = it },
+                            label = { Text("DeepSeek API Key") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            colors = fieldColors,
+                            modifier = Modifier.fillMaxWidth().testTag("universal_key_input")
+                        )
+                        "huggingface" -> OutlinedTextField(
+                            value = huggingFaceKeyInput,
+                            onValueChange = { huggingFaceKeyInput = it },
+                            label = { Text("Hugging Face Inference API Token") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            colors = fieldColors,
+                            modifier = Modifier.fillMaxWidth().testTag("universal_key_input")
+                        )
+                        "openrouter" -> OutlinedTextField(
+                            value = openRouterKeyInput,
+                            onValueChange = { openRouterKeyInput = it },
+                            label = { Text("OpenRouter API Key (Workers & Free Models)") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            colors = fieldColors,
+                            modifier = Modifier.fillMaxWidth().testTag("universal_key_input")
+                        )
+                        "groq" -> OutlinedTextField(
+                            value = groqKeyInput,
+                            onValueChange = { groqKeyInput = it },
+                            label = { Text("Groq API Key") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            colors = fieldColors,
+                            modifier = Modifier.fillMaxWidth().testTag("universal_key_input")
+                        )
+                        "custom" -> {
+                            OutlinedTextField(
+                                value = customBaseUrlInput,
+                                onValueChange = { customBaseUrlInput = it },
+                                label = { Text("Custom API Base URL (or http://127.0.0.1:8080/v1)") },
+                                singleLine = true,
+                                colors = fieldColors,
+                                modifier = Modifier.fillMaxWidth().testTag("universal_custom_url_input")
+                            )
+                            OutlinedTextField(
+                                value = customKeyInput,
+                                onValueChange = { customKeyInput = it },
+                                label = { Text("Custom API Key (Optional for local servers)") },
+                                singleLine = true,
+                                visualTransformation = PasswordVisualTransformation(),
+                                colors = fieldColors,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = customModelInput,
+                                onValueChange = { customModelInput = it },
+                                label = { Text("Model ID (e.g. local-gguf or provider model)") },
+                                singleLine = true,
+                                colors = fieldColors,
+                                modifier = Modifier.fillMaxWidth().testTag("universal_custom_model_input")
+                            )
+                        }
+                    }
+
+                    Button(
+                        onClick = {
+                            onSaveUniversalConfig(
+                                activeUniversalId,
+                                googleStudioKeyInput,
+                                openAiKeyInput,
+                                claudeKeyInput,
+                                openCodeKeyInput,
+                                mistralKeyInput,
+                                deepSeekKeyInput,
+                                huggingFaceKeyInput,
+                                openRouterKeyInput,
+                                customBaseUrlInput,
+                                customKeyInput,
+                                customModelInput
+                            )
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = primaryColor, contentColor = onPrimaryColor),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("save_universal_api_button")
+                    ) {
+                        Text("Save & Activate Provider", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+
+            // Recommended APIs, MCPs, Skills & Tools
+            item {
+                ObsidianPanel(modifier = Modifier.testTag("recommended_connectors_card")) {
+                    ObsidianSectionHeader(
+                        title = "Recommended APIs, MCPs, Skills & Tools",
+                        subtitle = "Curated third-party bridges and workflows ready to connect"
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        UniversalCatalog.recommendations.forEach { rec ->
+                            Surface(
+                                color = surfaceVariantColor.copy(alpha = 0.72f),
+                                border = BorderStroke(1.dp, outlineColor),
+                                shape = MaterialTheme.shapes.small,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Surface(
+                                                color = primaryColor.copy(alpha = 0.16f),
+                                                shape = MaterialTheme.shapes.extraSmall
+                                            ) {
+                                                Text(
+                                                    text = rec.category.uppercase(),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = primaryColor,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                            Text(
+                                                text = rec.title,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = onSurfaceColor
+                                            )
+                                        }
+                                        Text(
+                                            text = rec.description,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = onSurfaceVariantColor
+                                        )
+                                    }
+                                    Spacer(Modifier.width(8.dp))
+                                    when {
+                                        rec.providerId != null -> OutlinedButton(
+                                            onClick = { activeUniversalId = rec.providerId },
+                                            border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.65f)),
+                                            modifier = Modifier.height(40.dp)
+                                        ) {
+                                            Text("Use", color = primaryColor)
+                                        }
+                                        rec.mcpUrl != null -> OutlinedButton(
+                                            onClick = {
+                                                onAddRecommendedMcp(
+                                                    rec.mcpName ?: rec.title,
+                                                    rec.mcpUrl,
+                                                    rec.mcpTools.orEmpty()
+                                                )
+                                            },
+                                            border = BorderStroke(1.dp, positiveColor.copy(alpha = 0.65f)),
+                                            modifier = Modifier.height(40.dp)
+                                        ) {
+                                            Text("Add MCP", color = positiveColor)
+                                        }
+                                        rec.id == "rec_linux_llama_tool" -> OutlinedButton(
+                                            onClick = onOpenTerminal,
+                                            border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.65f)),
+                                            modifier = Modifier.height(40.dp)
+                                        ) {
+                                            Text("Shell", color = primaryColor)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -470,24 +851,38 @@ fun SettingsScreen(
             // Routing & Capabilities Toggles
             item {
                 ObsidianPanel {
-                    Text("ENGINE CAPABILITIES", style = MaterialTheme.typography.labelSmall, color = primaryColor)
+                    Text("EXPERIENCE & VOICE", style = MaterialTheme.typography.labelSmall, color = primaryColor)
                     SettingSwitchRow(
-                        title = "Gemini 3.8 Flash Cloud Fallback",
-                        subtitle = "Automatically route via Firebase AI Logic when Ollama is offline",
+                        title = "Cloud AI Fallback",
+                        subtitle = "Automatically reach cloud AI when local servers are offline",
                         checked = state.preferences.geminiFallbackEnabled,
                         onCheckedChange = onToggleGeminiFallback
                     )
                     SettingSwitchRow(
-                        title = "Live 2026 Web Search",
-                        subtitle = "Allow real-time DuckDuckGo & Jina Reader lookup",
+                        title = "Live Web Search",
+                        subtitle = "Allow real-time web lookup when needed",
                         checked = state.preferences.webSearchEnabled,
                         onCheckedChange = onToggleWebSearch
                     )
                     SettingSwitchRow(
-                        title = "Auto-Speak NIGMA-01 Replies",
-                        subtitle = "Synthesize responses aloud during Live Voice sessions",
+                        title = "Auto-Speak Live Voice Replies",
+                        subtitle = "Speak responses aloud during Live Voice conversations",
                         checked = state.preferences.voiceAutoSpeak,
                         onCheckedChange = onToggleVoiceAutoSpeak
+                    )
+                    SettingSwitchRow(
+                        title = "Live Chat Subtitles & Text Transcript",
+                        subtitle = "Off by default for voice-first flow; toggle on to display live captions and typed text",
+                        checked = state.preferences.liveSubtitlesEnabled,
+                        onCheckedChange = onToggleLiveSubtitles,
+                        switchModifier = Modifier.testTag("live_subtitles_switch")
+                    )
+                    SettingSwitchRow(
+                        title = "UI Sound Effects",
+                        subtitle = "Subtle synthesized chime feedback when switching tabs or finishing actions",
+                        checked = state.preferences.soundEffectsEnabled,
+                        onCheckedChange = onToggleSoundEffects,
+                        switchModifier = Modifier.testTag("sound_effects_switch")
                     )
                 }
             }
@@ -964,7 +1359,7 @@ fun SettingsScreen(
                                             if (connector.discoveredTools.isNotBlank()) {
                                                 connector.discoveredTools.split(",").map { it.trim() }.filter { it.isNotEmpty() }
                                             } else {
-                                                listOf("graphify_memory_query", "vault_fact_sync", "device_action_probe")
+                                                listOf("personal_memory_query", "vault_fact_sync", "workspace_context_probe")
                                             }
                                         }
                                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

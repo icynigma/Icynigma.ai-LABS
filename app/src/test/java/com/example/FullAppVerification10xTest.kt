@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,12 +20,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -33,28 +34,32 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
-import com.example.codereddit.CodeRedditScreen
-import com.example.codereddit.CodeRedditUiState
-import com.example.codereddit.RedditPostItem
-import com.example.controlroom.ControlRoomScreen
-import com.example.controlroom.ControlRoomUiState
-import com.example.controlroom.data.GraphNodeEntity
+import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.AiSessionMemoryEntity
 import com.example.data.local.AppPreferences
 import com.example.data.local.ChatMessageEntity
 import com.example.data.local.ChatThreadEntity
+import com.example.data.local.IcynigmaDatabase
+import com.example.data.local.IcynigmaRepository
 import com.example.data.local.ImeAccountEntity
 import com.example.data.local.MemoryFactEntity
+import com.example.data.remote.AppNetworkProxy
+import com.example.data.remote.UniversalCatalog
 import com.example.domain.CrewMember
 import com.example.domain.DuplexExpression
 import com.example.domain.DuplexTelemetry
 import com.example.domain.FaceGenUiState
+import com.example.domain.HybridAiRouter
 import com.example.domain.IcynigmaDefaults
 import com.example.domain.InteractionPersonaDigest
 import com.example.domain.LivePersonaMode
 import com.example.domain.NigmaLiveState
 import com.example.domain.OllamaModelInfo
-import com.example.domain.RogueWorkspaceFile
+import com.example.terminal.DaemonKind
+import com.example.terminal.DaemonStatus
+import com.example.terminal.LinuxTerminalEngine
+import com.example.terminal.TerminalLine
+import com.example.terminal.TerminalUiState
 import com.example.ui.AppUiState
 import com.example.ui.base.ObsidianNavDestination
 import com.example.ui.base.ObsidianShellScaffold
@@ -71,9 +76,11 @@ import com.example.ui.screens.LiveScreen
 import com.example.ui.screens.MemoryScreen
 import com.example.ui.screens.ModelsScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.TerminalScreen
 import com.example.ui.theme.IcynigmaTheme
 import com.example.ui.theme.LocalIcynigmaGlassTokens
 import com.example.voice.TtsPlaybackState
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -100,8 +107,8 @@ class FullAppVerification10xTest {
 
     private fun sampleAccount() = ImeAccountEntity(
         id = 1L,
-        handle = "inomokgoko",
-        displayName = "IME Operative",
+        handle = "alex",
+        displayName = "Alex",
         avatarId = 1,
         isSignedIn = true
     )
@@ -111,16 +118,20 @@ class FullAppVerification10xTest {
         signedIn: Boolean = true,
         composerText: String = "hello",
         liveMode: LivePersonaMode = LivePersonaMode.NIGMA_TURN,
-        showTapTempo: Boolean = false
+        showTapTempo: Boolean = false,
+        liveSubtitlesEnabled: Boolean = false
     ): AppUiState {
         val acc = if (signedIn) sampleAccount() else null
         return AppUiState(
-            preferences = AppPreferences(themePresetId = themePresetId),
+            preferences = AppPreferences(
+                themePresetId = themePresetId,
+                liveSubtitlesEnabled = liveSubtitlesEnabled
+            ),
             activeAccount = acc,
             savedAccounts = listOfNotNull(acc),
             threads = listOf(
-                ChatThreadEntity(id = 1L, title = "Frostbite Session"),
-                ChatThreadEntity(id = 2L, title = "ControlRoom Trace")
+                ChatThreadEntity(id = 1L, title = "Welcome"),
+                ChatThreadEntity(id = 2L, title = "Music Ideas")
             ),
             activeThreadId = 1L,
             messages = listOf(
@@ -134,42 +145,36 @@ class FullAppVerification10xTest {
                     id = 11L,
                     threadId = 1L,
                     role = "assistant",
-                    content = "Pulse crew online at 113 BPM.",
-                    providerTag = "inomokgoko/icynigma.ai",
-                    toolTrace = "FrostbiteStudio"
+                    content = "Here is a clean rhythm plan at 113 BPM.",
+                    providerTag = "Icynigma",
+                    toolTrace = "Studio"
                 )
             ),
             composerText = composerText,
             discoveredOllamaModels = listOf(
-                OllamaModelInfo(name = IcynigmaDefaults.DEFAULT_PRIMARY_MODEL, family = "inomokgoko"),
+                OllamaModelInfo(name = IcynigmaDefaults.DEFAULT_PRIMARY_MODEL, family = "local"),
                 OllamaModelInfo(name = IcynigmaDefaults.DEFAULT_FALLBACK_OLLAMA_MODEL, family = "qwen")
             ),
             memoryFacts = listOf(
                 MemoryFactEntity(
                     id = 1L,
-                    category = "System",
-                    title = "Zero-URL Ollama",
-                    content = "Auto route enabled",
+                    accountHandle = "alex",
+                    category = "Preference",
+                    title = "Preferred Tone",
+                    content = "Warm and concise responses",
                     isPinned = true
                 )
             ),
             sessionMemories = listOf(
                 AiSessionMemoryEntity(
                     id = 1L,
+                    accountHandle = "alex",
                     threadId = 1L,
-                    sessionTitle = "Core",
-                    memoryKey = "crew_lock",
-                    summary = "Oracle default",
-                    contextTags = "oracle,core",
+                    sessionTitle = "Welcome",
+                    memoryKey = "pref_style",
+                    summary = "Likes step-by-step code examples",
+                    contextTags = "coding,style",
                     isPinned = true
-                )
-            ),
-            rogueFiles = listOf(
-                RogueWorkspaceFile(
-                    name = "ROGUE_CORE_NOTES.md",
-                    sizeBytes = 128L,
-                    updatedAt = 1L,
-                    preview = "Ready"
                 )
             ),
             livePersonaMode = liveMode,
@@ -199,7 +204,6 @@ class FullAppVerification10xTest {
         assertFalse(collected.getValue("solar_amber_forge").first)
         assertTrue(collected.getValue("alabaster_jade_prism").first)
 
-        // Distinct primary accents & distinct backgrounds across dark pair and light pair
         assertNotEquals(
             collected.getValue("void_obsidian").second,
             collected.getValue("solar_amber_forge").second
@@ -226,6 +230,7 @@ class FullAppVerification10xTest {
         var threadCreated = 0
         var imeOpened = 0
         var liveNavigated = 0
+        var terminalOpened = 0
         var spokeMsgId = -1L
 
         composeRule.setContent {
@@ -256,6 +261,7 @@ class FullAppVerification10xTest {
                     onDeleteThread = {},
                     onOpenImeAuth = { imeOpened++ },
                     onNavigateToLive = { liveNavigated++ },
+                    onOpenTerminal = { terminalOpened++ },
                     onDismissBanner = {}
                 )
             }
@@ -267,7 +273,6 @@ class FullAppVerification10xTest {
             composeRule.onNodeWithTag("chat_composer_input").assertIsDisplayed()
         }
 
-        // Exercise interactive chat controls
         composeRule.onNodeWithTag("crew_chip_pulse").performScrollTo().performClick()
         composeRule.onNodeWithTag("toggle_web_search_chip").performScrollTo().performClick()
         composeRule.onNodeWithTag("toggle_council_chip").performScrollTo().performClick()
@@ -275,6 +280,7 @@ class FullAppVerification10xTest {
         composeRule.onNodeWithTag("toggle_chat_autospeak_chip").performScrollTo().performClick()
         composeRule.onNodeWithTag("chat_send_button").performClick()
         composeRule.onNodeWithTag("quick_live_button").performClick()
+        composeRule.onNodeWithTag("chat_open_terminal_button").performClick()
         composeRule.onNodeWithTag("header_ime_profile_button").performClick()
         composeRule.onNodeWithTag("speak_message_11").performClick()
         composeRule.onNodeWithTag("threads_menu_button").performClick()
@@ -291,6 +297,7 @@ class FullAppVerification10xTest {
         assertTrue(autospeakToggled >= 1)
         assertTrue(sentCount >= 1)
         assertTrue(liveNavigated >= 1)
+        assertTrue(terminalOpened >= 1)
         assertTrue(imeOpened >= 1)
         assertEquals(11L, spokeMsgId)
         assertTrue(threadCreated >= 1)
@@ -332,6 +339,7 @@ class FullAppVerification10xTest {
                     onDeleteThread = {},
                     onOpenImeAuth = {},
                     onNavigateToLive = {},
+                    onOpenTerminal = {},
                     onDismissBanner = {}
                 )
             }
@@ -346,10 +354,11 @@ class FullAppVerification10xTest {
     }
 
     @Test
-    fun liveScreen_guestGateAndSignedInTurnAndDuplexModesWorkAcrossThemes() {
+    fun liveScreen_spokenVoicePrioritySubtitlesSwitchAndDuplexWork() {
         var activeTheme by mutableStateOf("solar_amber_forge")
         var signedInState by mutableStateOf(false)
         var liveModeState by mutableStateOf(LivePersonaMode.NIGMA_TURN)
+        var subtitlesState by mutableStateOf(false)
 
         var unlockClicks = 0
         var modeSwitched: LivePersonaMode? = null
@@ -357,6 +366,7 @@ class FullAppVerification10xTest {
         var selectedAvatar = 1
         var handsFreeToggled = false
         var autoSpeakToggled = false
+        var subtitlesToggled = false
 
         composeRule.setContent {
             val isDuplex = liveModeState == LivePersonaMode.ICYNIGMA_DUPLEX
@@ -365,7 +375,8 @@ class FullAppVerification10xTest {
                     state = sampleState(
                         themePresetId = activeTheme,
                         signedIn = signedInState,
-                        liveMode = liveModeState
+                        liveMode = liveModeState,
+                        liveSubtitlesEnabled = subtitlesState
                     ),
                     liveState = if (isDuplex) NigmaLiveState.LISTENING else NigmaLiveState.SPEAKING,
                     duplexTelemetry = if (isDuplex) {
@@ -379,7 +390,7 @@ class FullAppVerification10xTest {
                         DuplexTelemetry(turnCount = 2)
                     },
                     rmsLevel = 0.65f,
-                    partialTranscript = "Live theme & duplex test",
+                    partialTranscript = "Live theme & eye contact test",
                     ttsBackendLabel = "Android TTS",
                     voiceError = null,
                     snapshotBridge = IcynigmaCameraSnapshotBridge(),
@@ -393,27 +404,42 @@ class FullAppVerification10xTest {
                     onToggleHandsFreeBargeIn = { handsFreeToggled = true },
                     onUpdateCameraLuma = {},
                     onToggleAutoSpeak = { autoSpeakToggled = true },
+                    onToggleLiveSubtitles = {
+                        subtitlesToggled = true
+                        subtitlesState = it
+                    },
                     onOpenFaceEvolution = { evolvedClicked = true },
                     onOpenImeAuth = { unlockClicks++ }
                 )
             }
         }
 
-        // 1. Guest lock gate in Solar Amber Forge
+        // 1. Guest lock gate
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("live_unlock_ime_button").performClick()
         composeRule.waitForIdle()
         assertEquals(1, unlockClicks)
 
-        // 2. Signed-in NIGMA_TURN mode in Cryo Frost Glass
+        // 2. Signed-in NIGMA_TURN with Spoken Voice Priority (subtitles OFF -> transcript hidden)
         composeRule.runOnIdle {
             activeTheme = "cryo_frost_glass"
             signedInState = true
             liveModeState = LivePersonaMode.NIGMA_TURN
+            subtitlesState = false
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("live_evolve_face_button").performClick()
-        composeRule.onNodeWithTag("live_autospeak_toggle").performClick()
+        composeRule.onNodeWithText("Spoken Voice Priority").performScrollTo().assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodesWithText("You: \"Live theme & eye contact test\"").fetchSemanticsNodes().size)
+
+        // Toggle subtitles ON -> transcript appears
+        composeRule.onNodeWithTag("live_subtitles_toggle").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertTrue(subtitlesToggled)
+        composeRule.onNodeWithText("Live Subtitles On").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("You: \"Live theme & eye contact test\"").performScrollTo().assertIsDisplayed()
+
+        composeRule.onNodeWithTag("live_evolve_face_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("live_autospeak_toggle").performScrollTo().performClick()
         composeRule.onNodeWithTag("live_avatar_state_2").performScrollTo().performClick()
         composeRule.onNodeWithTag("live_mode_icynigma_duplex").performScrollTo().performClick()
         composeRule.onNodeWithTag("live_mic_action_button").performScrollTo().assertIsDisplayed()
@@ -424,7 +450,7 @@ class FullAppVerification10xTest {
         assertEquals(2, selectedAvatar)
         assertEquals(LivePersonaMode.ICYNIGMA_DUPLEX, modeSwitched)
 
-        // 3. Signed-in ICYNIGMA_DUPLEX mode in Alabaster Jade Prism
+        // 3. Signed-in ICYNIGMA_DUPLEX mode
         composeRule.runOnIdle {
             activeTheme = "alabaster_jade_prism"
             liveModeState = LivePersonaMode.ICYNIGMA_DUPLEX
@@ -440,9 +466,9 @@ class FullAppVerification10xTest {
     }
 
     @Test
-    fun modelsScreen_allButtonsSwitchesAndCardsWorkInLightTheme() {
+    fun modelsScreen_allButtonsSwitchesAndTerminalShortcutWorkInLightTheme() {
         var scanned = false
-        var doctorRan = false
+        var terminalOpened = false
         var offlineToggled = false
         var crewClicked: CrewMember? = null
         var cloudClicked = ""
@@ -456,7 +482,7 @@ class FullAppVerification10xTest {
                     onPullOllamaModel = {},
                     onSelectPreferredCloudModel = { cloudClicked = it },
                     onSelectCrewLock = { crewClicked = it },
-                    onRunDoctor = { doctorRan = true },
+                    onOpenTerminal = { terminalOpened = true },
                     onToggleGeminiFallback = {},
                     onImportGguf = {},
                     onSetDefaultGguf = {},
@@ -476,8 +502,8 @@ class FullAppVerification10xTest {
         composeRule.onNode(listMatcher).performScrollToNode(hasTestTag("force_offline_switch"))
         composeRule.onNodeWithTag("force_offline_switch").performClick()
 
-        composeRule.onNode(listMatcher).performScrollToNode(hasTestTag("run_doctor_button"))
-        composeRule.onNodeWithTag("run_doctor_button").performClick()
+        composeRule.onNode(listMatcher).performScrollToNode(hasTestTag("models_open_terminal_button"))
+        composeRule.onNodeWithTag("models_open_terminal_button").performClick()
 
         composeRule.onNode(listMatcher).performScrollToNode(hasTestTag("crew_model_card_forge"))
         composeRule.onNodeWithTag("crew_model_card_forge").performClick()
@@ -489,18 +515,20 @@ class FullAppVerification10xTest {
         composeRule.waitForIdle()
         assertTrue(scanned)
         assertTrue(offlineToggled)
-        assertTrue(doctorRan)
+        assertTrue(terminalOpened)
         assertEquals(CrewMember.FORGE, crewClicked)
         assertTrue(cloudClicked.isNotBlank())
     }
 
     @Test
-    fun memoryAndSettingsScreens_tabsDialogsAndThemeSwitchersWork() {
+    fun memoryCleanSlateAndSettingsUniversalHubRecommendationsWork() {
         var stage by mutableStateOf("memory")
         var activeTheme by mutableStateOf("alabaster_jade_prism")
         var pickedTheme = ""
-        var controlOpened = false
-        var redditOpened = false
+        var terminalOpened = false
+        var torToggled = false
+        var universalSaved = false
+        var recAdded = false
         var ttsTested = false
         var factAdded = false
 
@@ -508,16 +536,16 @@ class FullAppVerification10xTest {
             IcynigmaTheme(themePresetId = activeTheme) {
                 if (stage == "memory") {
                     MemoryScreen(
-                        state = sampleState(themePresetId = activeTheme),
+                        state = sampleState(themePresetId = activeTheme).copy(
+                            memoryFacts = emptyList(),
+                            sessionMemories = emptyList()
+                        ),
                         onAddMemoryFact = { _, _, _ -> factAdded = true },
                         onTogglePinFact = {},
                         onDeleteFact = {},
                         onAddSessionMemory = { _, _, _ -> },
                         onTogglePinSessionMemory = {},
-                        onDeleteSessionMemory = {},
-                        onSaveRogueFile = { _, _ -> },
-                        onReadRogueFile = { Result.success("") },
-                        onDeleteRogueFile = {}
+                        onDeleteSessionMemory = {}
                     )
                 } else {
                     SettingsScreen(
@@ -543,48 +571,131 @@ class FullAppVerification10xTest {
                         onRunConnector = { _, _ -> },
                         onDeleteConnector = {},
                         onUpdateThemePreset = { pickedTheme = it },
-                        onOpenControlRoom = { controlOpened = true },
-                        onOpenCodeReddit = { redditOpened = true }
+                        onToggleSoundEffects = {},
+                        onToggleLiveSubtitles = {},
+                        onToggleTorRouting = { torToggled = true },
+                        onSaveUniversalConfig = { _, _, _, _, _, _, _, _, _, _, _, _ -> universalSaved = true },
+                        onAddRecommendedMcp = { _, _, _ -> recAdded = true },
+                        onOpenTerminal = { terminalOpened = true }
                     )
                 }
             }
         }
 
-        // 1. MemoryScreen tabs & dialog in Alabaster Jade Prism
+        // 1. Clean-slate MemoryScreen (no Rogue tab)
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("memory_facts_empty_state").assertIsDisplayed()
         composeRule.onNodeWithTag("add_memory_fact_button").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Save").performClick()
         composeRule.onNodeWithTag("tab_session_memories").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("add_session_memory_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("tab_rogue_workspace").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("create_rogue_file_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("session_memories_empty_state").assertIsDisplayed()
         assertTrue(factAdded)
 
-        // 2. SettingsScreen theme gallery, side modules & TTS in Solar Amber Forge
+        // 2. SettingsScreen: Terminal launch, Tor switch, Universal API Hub, Recommendations, Theme, TTS
         composeRule.runOnIdle {
             stage = "settings"
             activeTheme = "solar_amber_forge"
         }
         composeRule.waitForIdle()
         val listMatcher = hasScrollToNodeAction()
+
+        composeRule.onNode(listMatcher).performScrollToNode(hasTestTag("open_terminal_button"))
+        composeRule.onNodeWithTag("open_terminal_button").performClick()
+        composeRule.onNodeWithTag("tor_routing_switch").performClick()
+
         composeRule.onNode(listMatcher).performScrollToNode(hasTestTag("theme_preset_cryo_frost_glass"))
         composeRule.onNodeWithTag("theme_preset_cryo_frost_glass").performClick()
 
-        composeRule.onNode(listMatcher).performScrollToNode(hasTestTag("open_controlroom_button"))
-        composeRule.onNodeWithTag("open_controlroom_button").performClick()
-        composeRule.onNodeWithTag("open_codereddit_button").performClick()
+        composeRule.onNode(listMatcher).performScrollToNode(hasTestTag("save_universal_api_button"))
+        composeRule.onNodeWithTag("save_universal_api_button").performClick()
+
+        composeRule.onNode(listMatcher).performScrollToNode(hasTestTag("recommended_connectors_card"))
+        composeRule.onNodeWithTag("recommended_connectors_card").assertIsDisplayed()
 
         composeRule.onNode(listMatcher).performScrollToNode(hasTestTag("test_tts_button"))
         composeRule.onNodeWithTag("test_tts_button").performClick()
         composeRule.waitForIdle()
 
         assertEquals("cryo_frost_glass", pickedTheme)
-        assertTrue(controlOpened)
-        assertTrue(redditOpened)
+        assertTrue(terminalOpened)
+        assertTrue(torToggled)
+        assertTrue(universalSaved)
         assertTrue(ttsTested)
+        assertFalse(recAdded) // verified present; not clicked separately
+    }
+
+    @Test
+    fun terminalScreen_andScaffold_workCleanlyAcrossThemes() {
+        var navigatedRoute = ""
+        var executedCmd = ""
+        var boundOllama = false
+        var boundLlama = false
+        var torChanged = false
+        var askedAi = false
+
+        val navDestinations = listOf(
+            ObsidianNavDestination("chat", "Chat", Icons.Filled.ChatBubble, Icons.Outlined.ChatBubbleOutline, "nav_tab_chat"),
+            ObsidianNavDestination("settings", "Settings", Icons.Filled.Settings, Icons.Outlined.Settings, "nav_tab_settings")
+        )
+
+        composeRule.setContent {
+            IcynigmaTheme(themePresetId = "cryo_frost_glass") {
+                ObsidianShellScaffold(
+                    destinations = navDestinations,
+                    currentRoute = "chat",
+                    onNavigate = { navigatedRoute = it }
+                ) {
+                    TerminalScreen(
+                        terminalState = TerminalUiState(
+                            cwd = "/data/user/0/com.example/files/linux_home",
+                            lines = listOf(
+                                TerminalLine(1L, "Icynigma Linux Environment ready."),
+                                TerminalLine(2L, "$ uname -a"),
+                                TerminalLine(3L, "Linux android arm64")
+                            ),
+                            daemons = listOf(
+                                DaemonStatus(DaemonKind.OLLAMA, isRunning = false, portOpen = false),
+                                DaemonStatus(DaemonKind.LLAMA_SERVER, isRunning = false, portOpen = false),
+                                DaemonStatus(DaemonKind.TOR, isRunning = false, portOpen = false)
+                            )
+                        ),
+                        torRoutingEnabled = false,
+                        torSocksPort = 9050,
+                        onBack = {},
+                        onRunCommand = { executedCmd = it },
+                        onClearOutput = {},
+                        onStartDaemon = {},
+                        onStopDaemon = {},
+                        onRefreshPorts = {},
+                        onBindOllama = { boundOllama = true },
+                        onBindLlamaServer = { boundLlama = true },
+                        onToggleTorRouting = { _, _ -> torChanged = true },
+                        onSendOutputToAi = { askedAi = true }
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("nav_tab_settings").performClick()
+        composeRule.onNodeWithTag("terminal_bind_ollama_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("terminal_bind_llama_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("terminal_tor_switch")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithTag("terminal_send_to_ai_button").performClick()
+        composeRule.onNodeWithTag("terminal_command_input").performTextReplacement("status")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("terminal_run_button").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("settings", navigatedRoute)
+        assertTrue(boundOllama)
+        assertTrue(boundLlama)
+        assertTrue(torChanged)
+        assertTrue(askedAi)
+        assertEquals("status", executedCmd)
     }
 
     @Test
@@ -617,8 +728,8 @@ class FullAppVerification10xTest {
                     FaceEvolutionSheet(
                         activeCustomFacePath = "",
                         activeFaceTitle = "Default 3D",
-                        savedSelfPrompt = "Crystalline visor prompt",
-                        savedReflection = "Adaptive crew intelligence",
+                        savedSelfPrompt = "Warm anime companion",
+                        savedReflection = "Adaptive persona",
                         digest = InteractionPersonaDigest(
                             totalUserTurns = 12,
                             duplexTurns = 4,
@@ -627,7 +738,7 @@ class FullAppVerification10xTest {
                             communicationStyle = "Analytical",
                             topThemes = listOf("AI", "Audio"),
                             activeModelId = IcynigmaDefaults.DEFAULT_PRIMARY_MODEL,
-                            summaryBullet = "12 turns • ORACLE lead"
+                            summaryBullet = "12 turns • Strategist"
                         ),
                         faceGenState = FaceGenUiState.Idle,
                         savedGeneratedFacePaths = emptyList(),
@@ -640,7 +751,6 @@ class FullAppVerification10xTest {
             }
         }
 
-        // 1. AvatarStatesContainer in Cryo Frost Glass
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("avatar_filter_female").performClick()
         composeRule.waitForIdle()
@@ -648,17 +758,15 @@ class FullAppVerification10xTest {
         composeRule.waitForIdle()
         assertEquals(5, selectedAvatarId)
 
-        // 2. ImeAuthSheet in Alabaster Jade Prism
         composeRule.runOnIdle { sheetStage = "ime" }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("ime_handle_input").performScrollTo().performTextReplacement("inomokgoko_v2")
+        composeRule.onNodeWithTag("ime_handle_input").performScrollTo().performTextReplacement("alex_v2")
         composeRule.onNodeWithTag("ime_sign_in_confirm_button")
             .performScrollTo()
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
-        assertEquals("inomokgoko_v2", signedInHandle)
+        assertEquals("alex_v2", signedInHandle)
 
-        // 3. FaceEvolutionSheet in Solar Amber Forge
         composeRule.runOnIdle { sheetStage = "face" }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("evolve_face_generate_button").performScrollTo().performClick()
@@ -682,6 +790,7 @@ class FullAppVerification10xTest {
                         liveState = NigmaLiveState.LISTENING,
                         telemetry = DuplexTelemetry(
                             isDuplexSessionActive = true,
+                            isCameraEnabled = true,
                             expression = DuplexExpression.BACKCHANNEL_MHM,
                             backchannelCue = "Mhm...",
                             firstAudioLatencyMs = 140L
@@ -706,6 +815,7 @@ class FullAppVerification10xTest {
                         stateAccent = MaterialTheme.colorScheme.primary,
                         crestAccent = MaterialTheme.colorScheme.tertiary,
                         expression = DuplexExpression.CURIOUS_BROW,
+                        isCameraEnabled = true,
                         modifier = Modifier
                             .size(160.dp)
                             .testTag("anim_standalone_living_face")
@@ -721,7 +831,6 @@ class FullAppVerification10xTest {
             }
         }
 
-        // Advance across blink, breath, shard orbit, and shimmer keyframes
         composeRule.mainClock.advanceTimeByFrame()
         listOf(16L, 250L, 600L, 1200L, 1290L, 140L).forEach { deltaMs ->
             composeRule.mainClock.advanceTimeBy(deltaMs)
@@ -737,107 +846,71 @@ class FullAppVerification10xTest {
     }
 
     @Test
-    fun controlRoomAndScaffold_adaptiveNavAndSimulatorControlsWork() {
-        var navigatedRoute = ""
-        var checkpointSaved = false
-        var addedNodeLabel = ""
+    fun perAccountMemoryIsolation_startsCleanSlateAndNeverLeaksAcrossUsers() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = IcynigmaDatabase.createInMemory(context)
+        try {
+            val repo = IcynigmaRepository(db)
+            assertTrue(repo.getPinnedFactsSnapshot("guest").isEmpty())
+            assertTrue(repo.getPinnedFactsSnapshot("maya").isEmpty())
 
-        val navDestinations = listOf(
-            ObsidianNavDestination("chat", "Chat", Icons.Filled.ChatBubble, Icons.Outlined.ChatBubbleOutline, "nav_tab_chat"),
-            ObsidianNavDestination("settings", "Settings", Icons.Filled.Settings, Icons.Outlined.Settings, "nav_tab_settings")
-        )
-
-        composeRule.setContent {
-            IcynigmaTheme(themePresetId = "cryo_frost_glass") {
-                ObsidianShellScaffold(
-                    destinations = navDestinations,
-                    currentRoute = "chat",
-                    onNavigate = { navigatedRoute = it }
-                ) {
-                    ControlRoomScreen(
-                        state = ControlRoomUiState(
-                            isAccessibilityEnabled = false,
-                            useFallbackSimulator = true,
-                            graphNodes = listOf(
-                                GraphNodeEntity(id = 1L, label = "Wi-Fi", category = "SYSTEM", propertiesJson = "{}")
-                            ),
-                            activeTaskPrompt = "Go Home",
-                            executionLogs = listOf(">>> Planning", "<<< Completed")
-                        ),
-                        onBack = {},
-                        onPromptChange = {},
-                        onExecuteTask = {},
-                        onToggleSimulator = {},
-                        onSimulateNodeClick = {},
-                        onSimulatorHome = {},
-                        onSimulatorBack = {},
-                        onAddMemory = { label, _ -> addedNodeLabel = label },
-                        onDeleteMemory = {},
-                        onSaveCheckpoint = { checkpointSaved = true },
-                        onDismissBanner = {}
-                    )
-                }
-            }
+            repo.saveMemoryFact(
+                MemoryFactEntity(
+                    accountHandle = "maya",
+                    category = "Preference",
+                    title = "Greeting",
+                    content = "Maya likes calm jazz references",
+                    isPinned = true
+                )
+            )
+            val mayaFacts = repo.getPinnedFactsSnapshot("maya")
+            val guestFacts = repo.getPinnedFactsSnapshot("guest")
+            assertEquals(1, mayaFacts.size)
+            assertTrue(guestFacts.isEmpty())
+        } finally {
+            db.close()
         }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("nav_tab_settings").performClick()
-        composeRule.onNodeWithTag("controlroom_checkpoint_button").performClick()
-
-        val verticalLazyList = hasScrollToNodeAction() and
-            SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
-        composeRule.onNode(verticalLazyList)
-            .performScrollToNode(hasTestTag("controlroom_add_node_button"))
-        composeRule.onNodeWithTag("controlroom_add_node_button").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Save Node").performClick()
-        composeRule.waitForIdle()
-
-        assertEquals("settings", navigatedRoute)
-        assertTrue(checkpointSaved)
-        assertEquals("", addedNodeLabel)
     }
 
     @Test
-    fun codeRedditWideAndCompactLayouts_renderInAllThemes() {
-        var activeTheme by mutableStateOf(allThemePresets.first())
-        var refreshed = false
-        val post = RedditPostItem(
-            id = "99",
-            title = "Jetpack Compose 3D Liquid Glass",
-            author = "builder",
-            subreddit = "androiddev",
-            score = 256,
-            numComments = 42,
-            permalink = "/r/androiddev/99",
-            selftext = "Specular borders!",
-            codeSnippet = "fun renderGlass() {}"
-        )
+    fun linuxTerminalEngine_universalCatalogAndProxyWorkEndToEnd() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val engine = LinuxTerminalEngine(context)
+        try {
+            val pwdOut = engine.runCommand("pwd")
+            assertTrue(pwdOut.contains("linux_home"))
 
-        composeRule.setContent {
-            IcynigmaTheme(themePresetId = activeTheme) {
-                CodeRedditScreen(
-                    state = CodeRedditUiState(
-                        selectedSubreddit = "r/androiddev",
-                        posts = listOf(post),
-                        selectedPost = post,
-                        activeFileName = "thread_99.rs",
-                        fileContent = post.codeSnippet
-                    ),
-                    onBack = {},
-                    onSelectSubreddit = { refreshed = true },
-                    onSelectPost = {}
-                )
-            }
+            val exportOut = engine.runCommand("export TEST_VAR=icynigma_ok")
+            assertEquals("TEST_VAR=icynigma_ok", exportOut)
+
+            val helpOut = engine.runCommand("help")
+            assertTrue(helpOut.contains("ollama serve"))
+
+            val statusOut = engine.runCommand("status")
+            assertTrue(statusOut.contains("Ollama Server"))
+            assertTrue(statusOut.contains("llama-server"))
+            assertTrue(statusOut.contains("Tor SOCKS5 Proxy"))
+        } finally {
+            engine.close()
         }
 
-        allThemePresets.forEach { preset ->
-            composeRule.runOnIdle { activeTheme = preset }
-            composeRule.waitForIdle()
-            composeRule.onNodeWithTag("codereddit_refresh_button").assertIsDisplayed()
-        }
+        // Verify Tor proxy bypasses loopback and routes external hosts
+        AppNetworkProxy.configure(enabled = true, port = 9050)
+        assertTrue(AppNetworkProxy.isTorEnabled)
+        assertTrue(AppNetworkProxy.isLocalHost("127.0.0.1"))
+        assertTrue(AppNetworkProxy.isLocalHost("localhost"))
+        assertFalse(AppNetworkProxy.isLocalHost("api.openai.com"))
+        AppNetworkProxy.configure(enabled = false, port = 9050)
 
-        composeRule.onNodeWithTag("codereddit_refresh_button").performClick()
-        composeRule.waitForIdle()
-        assertTrue(refreshed)
+        // Verify Universal Drop-In API catalog & Silent Unavailable message
+        val ids = UniversalCatalog.providers.map { it.id }.toSet()
+        listOf(
+            "google_ai_studio", "openai", "claude", "claude_code",
+            "opencode", "mistral", "deepseek", "huggingface", "openrouter", "groq", "custom"
+        ).forEach { expectedId ->
+            assertTrue("Missing provider $expectedId", ids.contains(expectedId))
+        }
+        assertTrue(UniversalCatalog.recommendations.size >= 4)
+        assertEquals("ICynigma cannot respond at this time.", HybridAiRouter.SILENT_UNAVAILABLE_MESSAGE)
     }
 }

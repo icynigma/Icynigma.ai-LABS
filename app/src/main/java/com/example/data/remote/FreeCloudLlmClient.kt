@@ -27,11 +27,11 @@ private const val TAG = "FreeCloudLlmClient"
  * - Groq Free Tier (Llama 3.3 70B Versatile, Qwen QwQ 32B)
  */
 class FreeCloudLlmClient {
-    private val httpClient = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(35, TimeUnit.SECONDS)
-        .writeTimeout(15, TimeUnit.SECONDS)
-        .build()
+    private val httpClient = AppNetworkProxy.buildClient(
+        connectTimeoutMs = 10_000L,
+        readTimeoutMs = 35_000L,
+        writeTimeoutMs = 15_000L
+    )
 
     fun streamChatCompletion(
         provider: CloudLlmProvider,

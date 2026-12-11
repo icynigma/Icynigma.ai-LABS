@@ -15,10 +15,11 @@ import java.util.concurrent.TimeUnit
 private const val TAG = "WebSearchAndMcpClient"
 
 class WebSearchAndMcpClient {
-    private val httpClient = OkHttpClient.Builder()
-        .connectTimeout(8, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
-        .build()
+    private val httpClient = AppNetworkProxy.buildClient(
+        connectTimeoutMs = 8_000L,
+        readTimeoutMs = 20_000L,
+        writeTimeoutMs = 10_000L
+    )
 
     suspend fun searchWeb(query: String): Result<String> = withContext(Dispatchers.IO) {
         try {

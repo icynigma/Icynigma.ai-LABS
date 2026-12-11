@@ -2,18 +2,21 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   Camera,
   CameraOff,
+  Captions,
+  Eye,
   Mic,
   MicOff,
   Plus,
   Send,
   Sparkles,
+  Terminal as TerminalIcon,
   Trash2,
   Volume2,
   VolumeX
 } from "lucide-react";
 import {
+  COMPANION_MIND_MODES,
   CYBER_AVATARS,
-  FROSTBITE_CREW,
   type AppPreferences,
   type ChatMessage,
   type ChatThread,
@@ -39,6 +42,7 @@ export const ChatView: React.FC<{
   onSelectCrew: (id?: CrewMemberSpec["id"]) => void;
   onSendPrompt: (text: string, imageDataUrl?: string) => void;
   onSpeakText: (text: string) => void;
+  onOpenTerminal: () => void;
 }> = ({
   threads,
   activeThreadId,
@@ -51,7 +55,8 @@ export const ChatView: React.FC<{
   onDeleteThread,
   onSelectCrew,
   onSendPrompt,
-  onSpeakText
+  onSpeakText,
+  onOpenTerminal
 }) => {
   const [composer, setComposer] = useState("");
   const [imageDataUrl, setImageDataUrl] = useState<string | undefined>(undefined);
@@ -111,16 +116,16 @@ export const ChatView: React.FC<{
 
   return (
     <div className="flex flex-col h-full max-w-5xl mx-auto w-full gap-3 p-3 md:p-5">
-      {/* Header & Thread Selector */}
+      {/* Clean Header & Thread Selector */}
       <div className="obsidian-glass-panel rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center gap-2.5 min-w-0">
           <Sparkles className="w-5 h-5 shrink-0" style={{ color: "var(--primary)" }} />
           <div>
-            <h1 className="text-sm font-bold tracking-wider uppercase" style={{ color: "var(--text-primary)" }}>
-              Icynigma.ai [R.I] v2.1 FROSTBITE
+            <h1 className="text-sm font-bold tracking-wide" style={{ color: "var(--text-primary)" }}>
+              Icynigma.ai
             </h1>
             <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-              {isOffline ? "Loci Offline Agent Locked" : "5-Mind Switchboard • Graphify Sync Active"}
+              {isOffline ? "Offline Mode" : "Personal Adaptive Companion"}
             </p>
           </div>
         </div>
@@ -152,6 +157,19 @@ export const ChatView: React.FC<{
           >
             <Plus className="w-3.5 h-3.5" /> New
           </button>
+          <button
+            type="button"
+            onClick={onOpenTerminal}
+            aria-label="Open Linux Terminal"
+            className="px-2.5 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1 min-h-[36px]"
+            style={{
+              background: "var(--surface-elevated)",
+              color: "var(--text-primary)",
+              borderColor: "var(--border)"
+            }}
+          >
+            <TerminalIcon className="w-3.5 h-3.5" style={{ color: "var(--primary)" }} /> Terminal
+          </button>
           {threads.length > 1 && (
             <button
               type="button"
@@ -166,7 +184,7 @@ export const ChatView: React.FC<{
         </div>
       </div>
 
-      {/* 5-Mind R.I Crew Selector */}
+      {/* Adaptive Style Mode Selector */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1">
         <button
           type="button"
@@ -178,9 +196,9 @@ export const ChatView: React.FC<{
             borderColor: !lockedCrewId ? "var(--primary)" : "var(--border)"
           }}
         >
-          AUTO SWITCHBOARD
+          Auto
         </button>
-        {FROSTBITE_CREW.map((c) => {
+        {COMPANION_MIND_MODES.map((c) => {
           const active = lockedCrewId === c.id;
           return (
             <button
@@ -205,21 +223,21 @@ export const ChatView: React.FC<{
         {messages.length === 0 && (
           <div className="obsidian-glass-panel rounded-2xl p-6 text-center space-y-3">
             <div className="flex justify-center">
-              <Living3DPortrait phase={isGenerating ? "THINKING" : "IDLE"} size={120} />
+              <Living3DPortrait phase={isGenerating ? "THINKING" : "IDLE"} size={136} />
             </div>
             <h2 className="text-base font-semibold" style={{ color: "var(--text-primary)" }}>
-              R.I Command Session Ready
+              Ready to chat
             </h2>
             <p className="text-xs max-w-md mx-auto" style={{ color: "var(--text-secondary)" }}>
-              Try `/control Open Wi-Fi settings`, `/remember key is F minor`, `/bpm 113`, `/controlroom`, `/codereddit`, or `/help`.
+              Start talking naturally — Icynigma learns your preferences over time. Use `/remember`, `/bpm 113`, `/terminal`, or `/help`.
             </p>
             <div className="flex flex-wrap justify-center gap-2 pt-1">
-              {["/help", "/control Open Wi-Fi settings", "/bpm 113", "/codereddit"].map((chip) => (
+              {["Introduce yourself", "/terminal", "/bpm 113", "/help"].map((chip) => (
                 <button
                   key={chip}
                   type="button"
                   onClick={() => onSendPrompt(chip)}
-                  className="px-3 py-1.5 rounded-xl text-xs border font-mono"
+                  className="px-3 py-1.5 rounded-xl text-xs border"
                   style={{
                     background: "var(--surface-elevated)",
                     borderColor: "var(--border)",
@@ -246,7 +264,7 @@ export const ChatView: React.FC<{
               >
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-[11px] font-bold tracking-wide uppercase" style={{ color: isUser ? "var(--primary)" : "var(--tertiary)" }}>
-                    {isUser ? "OPERATIVE" : m.providerTag || "ICYNIGMA.AI"}
+                    {isUser ? "YOU" : m.providerTag || "ICYNIGMA"}
                   </span>
                   {!isUser && (
                     <button
@@ -271,11 +289,6 @@ export const ChatView: React.FC<{
                 <div className="text-sm whitespace-pre-wrap leading-relaxed" style={{ color: "var(--text-primary)" }}>
                   {m.content}
                 </div>
-                {m.toolTrace && (
-                  <div className="text-[11px] font-mono pt-1 border-t" style={{ borderColor: "var(--border)", color: "var(--text-muted)" }}>
-                    {m.toolTrace}
-                  </div>
-                )}
               </div>
             </div>
           );
@@ -318,7 +331,7 @@ export const ChatView: React.FC<{
           type="text"
           value={composer}
           onChange={(e) => setComposer(e.target.value)}
-          placeholder="Message Icynigma.ai or run /control, /remember, /bpm..."
+          placeholder="Message Icynigma.ai or run !cmd / /terminal..."
           className="flex-1 bg-transparent outline-none text-sm px-2 min-h-[44px]"
           style={{ color: "var(--text-primary)" }}
         />
@@ -338,16 +351,17 @@ export const ChatView: React.FC<{
 
 export const LiveView: React.FC<{
   prefs: AppPreferences;
+  onUpdatePrefs: (patch: Partial<AppPreferences>) => void;
   onRunPrompt: (text: string, snapshotDataUrl?: string) => Promise<string>;
   onSpeakText: (text: string, onDone: () => void) => void;
-}> = ({ onRunPrompt, onSpeakText }) => {
-  const [mode, setMode] = useState<"NIGMA-01" | "FLOW DUPLX">("NIGMA-01");
+}> = ({ prefs, onUpdatePrefs, onRunPrompt, onSpeakText }) => {
+  const [mode, setMode] = useState<"Voice Stage" | "Face-to-Face">("Voice Stage");
   const [phase, setPhase] = useState<LivePhase>("IDLE");
   const [selectedAvatarId, setSelectedAvatarId] = useState(1);
   const [transcript, setTranscript] = useState("");
-  const [lastReply, setLastReply] = useState("Tap Start Voice or enter a live prompt to converse.");
+  const [lastReply, setLastReply] = useState("");
   const [camEnabled, setCamEnabled] = useState(false);
-  const [camLuma, setCamLuma] = useState(0);
+  const [lookVec, setLookVec] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -371,12 +385,13 @@ export const LiveView: React.FC<{
         timer = window.setInterval(() => {
           if (videoRef.current) {
             const { luma } = computeVideoFrameLuma(videoRef.current);
-            setCamLuma(luma);
+            // Subtle eye shimmer toward camera brightness shift
+            setLookVec({ x: ((luma % 20) - 10) * 0.03, y: 0 });
           }
         }, 1200);
       })
       .catch(() => {
-        setVoiceNote("Camera permission unavailable; Live Vision works via Chat attachments.");
+        setVoiceNote("Camera permission unavailable.");
         setCamEnabled(false);
       });
     return () => {
@@ -424,42 +439,90 @@ export const LiveView: React.FC<{
   const activeAvatar = CYBER_AVATARS.find((a) => a.id === selectedAvatarId) ?? CYBER_AVATARS[0];
 
   return (
-    <div className="max-w-4xl mx-auto w-full p-4 space-y-4 overflow-y-auto h-full">
+    <div
+      className="max-w-4xl mx-auto w-full p-4 space-y-4 overflow-y-auto h-full"
+      onMouseMove={(e) => {
+        if (camEnabled) return;
+        const nx = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
+        const ny = (e.clientY / Math.max(1, window.innerHeight)) * 2 - 1;
+        setLookVec({ x: nx, y: ny });
+      }}
+    >
       <div className="obsidian-glass-panel rounded-2xl p-5 flex flex-col items-center gap-4 text-center">
-        <div className="flex items-center gap-2">
-          {(["NIGMA-01", "FLOW DUPLX"] as const).map((m) => (
-            <button
-              key={m}
-              type="button"
-              onClick={() => setMode(m)}
-              className="px-4 py-1.5 rounded-full text-xs font-bold border min-h-[36px]"
-              style={{
-                background: mode === m ? "var(--primary)" : "var(--surface-elevated)",
-                color: mode === m ? "var(--primary-fg)" : "var(--text-secondary)",
-                borderColor: mode === m ? "var(--primary)" : "var(--border)"
-              }}
-            >
-              {m}
-            </button>
-          ))}
+        {/* Top Row: Live Mode & Toggleable Subtitles Switch */}
+        <div className="w-full flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            {(["Voice Stage", "Face-to-Face"] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setMode(m)}
+                className="px-4 py-1.5 rounded-full text-xs font-bold border min-h-[36px]"
+                style={{
+                  background: mode === m ? "var(--primary)" : "var(--surface-elevated)",
+                  color: mode === m ? "var(--primary-fg)" : "var(--text-secondary)",
+                  borderColor: mode === m ? "var(--primary)" : "var(--border)"
+                }}
+              >
+                {m}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onUpdatePrefs({ liveSubtitlesEnabled: !prefs.liveSubtitlesEnabled })}
+            className="px-3.5 py-1.5 rounded-full text-xs font-semibold border flex items-center gap-1.5 min-h-[36px]"
+            style={{
+              background: prefs.liveSubtitlesEnabled ? "var(--surface-elevated)" : "var(--surface)",
+              color: prefs.liveSubtitlesEnabled ? "var(--primary)" : "var(--text-secondary)",
+              borderColor: prefs.liveSubtitlesEnabled ? "var(--primary)" : "var(--border)"
+            }}
+          >
+            <Captions className="w-3.5 h-3.5" />
+            Subtitles: {prefs.liveSubtitlesEnabled ? "ON" : "OFF (Voice Priority)"}
+          </button>
         </div>
 
         <Living3DPortrait
           phase={phase}
           accentHex={activeAvatar.primary}
           secondaryHex={activeAvatar.accent}
-          size={196}
+          hairHex={activeAvatar.hairHex}
+          irisHex={activeAvatar.irisHex}
+          camEnabled={camEnabled}
+          lookX={lookVec.x}
+          lookY={lookVec.y}
+          size={212}
         />
 
         <AudioWaveVisualizer phase={phase} accentHex={activeAvatar.primary} />
 
-        <div>
-          <p className="text-xs font-mono uppercase tracking-widest" style={{ color: "var(--primary)" }}>
-            {activeAvatar.name} • {phase}
-          </p>
-          <p className="text-sm mt-1 max-w-xl" style={{ color: "var(--text-primary)" }}>
-            {lastReply}
-          </p>
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-center gap-2 flex-wrap">
+            <span className="text-xs font-semibold tracking-wider uppercase" style={{ color: "var(--primary)" }}>
+              {activeAvatar.name} • {phase}
+            </span>
+            {camEnabled && (
+              <span
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold"
+                style={{ background: "rgba(16, 185, 129, 0.16)", color: "#10B981" }}
+              >
+                <Eye className="w-3 h-3" /> Eye Contact Active
+              </span>
+            )}
+          </div>
+
+          {prefs.liveSubtitlesEnabled ? (
+            <p className="text-sm max-w-xl" style={{ color: "var(--text-primary)" }}>
+              {lastReply || "Listening ready — speak whenever you'd like."}
+            </p>
+          ) : (
+            <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+              Spoken Voice Priority active. Toggle Subtitles above if you want live text displayed.
+            </p>
+          )}
+
           {voiceNote && (
             <p className="text-xs mt-1" style={{ color: "var(--warning)" }}>
               {voiceNote}
@@ -470,9 +533,6 @@ export const LiveView: React.FC<{
         {camEnabled && (
           <div className="flex flex-col items-center gap-1">
             <video ref={videoRef} muted className="w-44 h-32 rounded-xl object-cover border" style={{ borderColor: "var(--primary)" }} />
-            <span className="text-[11px] font-mono" style={{ color: "var(--positive)" }}>
-              Live WebRTC Luma Telemetry: {camLuma}
-            </span>
           </div>
         )}
 
@@ -487,7 +547,7 @@ export const LiveView: React.FC<{
             }}
           >
             {phase === "LISTENING" ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-            {phase === "LISTENING" ? "Stop Listening" : `Start ${mode} Voice`}
+            {phase === "LISTENING" ? "Stop Listening" : `Talk (${mode})`}
           </button>
 
           <button
@@ -501,7 +561,7 @@ export const LiveView: React.FC<{
             }}
           >
             {camEnabled ? <CameraOff className="w-4 h-4" /> : <Camera className="w-4 h-4" />}
-            {camEnabled ? "Disable Cam" : "Live Webcam"}
+            {camEnabled ? "Turn Off Camera" : "Enable Eye Contact Cam"}
           </button>
 
           <button
@@ -513,11 +573,11 @@ export const LiveView: React.FC<{
             className="px-4 py-3 rounded-2xl text-sm border flex items-center gap-2 min-h-[48px]"
             style={{ borderColor: "var(--border)", color: "var(--text-secondary)" }}
           >
-            <VolumeX className="w-4 h-4" /> Barge-In Stop
+            <VolumeX className="w-4 h-4" /> Stop Speaking
           </button>
         </div>
 
-        {/* Typed Live Turn Input */}
+        {/* Optional typed turn when desired */}
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -529,7 +589,7 @@ export const LiveView: React.FC<{
             type="text"
             value={transcript}
             onChange={(e) => setTranscript(e.target.value)}
-            placeholder="Or type a Live Voice turn here..."
+            placeholder="Optional message..."
             className="flex-1 rounded-xl px-3 py-2 text-sm border bg-transparent outline-none min-h-[44px]"
             style={{ borderColor: "var(--border)", color: "var(--text-primary)" }}
           />
@@ -543,10 +603,10 @@ export const LiveView: React.FC<{
         </form>
       </div>
 
-      {/* 8 Cyber-Illustrated Avatar Matrix */}
+      {/* 8 Companion Personas */}
       <div className="obsidian-glass-panel rounded-2xl p-4 space-y-3">
         <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: "var(--primary)" }}>
-          Active Avatar Matrix (8 Cyber Personas)
+          Companion Look & Presence
         </h3>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
           {CYBER_AVATARS.map((av) => {
@@ -640,4 +700,3 @@ export const AudioWaveVisualizer: React.FC<{ phase: LivePhase; accentHex: string
     </div>
   );
 };
-

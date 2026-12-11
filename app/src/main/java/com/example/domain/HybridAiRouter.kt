@@ -17,7 +17,7 @@ import com.example.data.remote.FreeCloudLlmClient
 import com.example.data.remote.GeminiFallbackClient
 import com.example.data.remote.OllamaChatTurn
 import com.example.data.remote.OllamaClient
-import com.example.data.remote.RogueWorkspaceManager
+import com.example.data.remote.UniversalLlmClient
 import com.example.data.remote.WebSearchAndMcpClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -50,10 +50,10 @@ class HybridAiRouter(
     private val geminiClient: GeminiFallbackClient,
     private val freeCloudLlmClient: FreeCloudLlmClient,
     private val webAndMcpClient: WebSearchAndMcpClient,
-    private val rogueWorkspace: RogueWorkspaceManager,
-    private val lociModelManager: LociLocalModelManager
+    private val lociModelManager: LociLocalModelManager,
+    private val universalLlmClient: UniversalLlmClient = UniversalLlmClient()
 ) {
-    private val offlineAgentEngine = LocalOfflineAgentEngine(repository, rogueWorkspace)
+    private val offlineAgentEngine = LocalOfflineAgentEngine(repository)
 
     fun streamAssistantResponse(
         threadId: Long,
@@ -62,7 +62,8 @@ class HybridAiRouter(
         attachment: PendingAttachment?,
         prefs: AppPreferences,
         isImeSignedIn: Boolean,
-        forceWebSearch: Boolean,
+        accountHandle: String = "guest",
+        forceWebSearch: Boolean = false,
         preferGeminiVision: Boolean = false,
         lockedCrew: CrewMember? = null,
         stickyCrew: CrewMember? = null,
@@ -73,87 +74,50 @@ class HybridAiRouter(
         val traceLines = mutableListOf<String>()
         val isOnline = !forceOfflineMode && isInternetAvailable(context)
         val lociState = lociModelManager.runtimeState.value
-        if (!isOnline) {
-            traceLines.add("Offline Mode • Loci (${lociState.loadedModelId})")
-        }
+        val normalizedAccount = accountHandle.trim().lowercase(Locale.US).ifBlank { "guest" }
 
-        // 1. Live Web Search / URL Reader when requested or explicitly triggered (skip cleanly when offline)
+        // 1. Live Web Search / URL Reader when requested or triggered
         val urlRegex = Regex("https?://\\S+")
         val matchedUrl = urlRegex.find(userPrompt)?.value
         val shouldSearch = forceWebSearch ||
             (prefs.webSearchEnabled && shouldTriggerAutoSearch(userPrompt))
 
-        if (matchedUrl != null && prefs.webSearchEnabled) {
-            if (isOnline) {
-                val pageRes = webAndMcpClient.readWebpage(matchedUrl)
-                pageRes.onSuccess { markdown ->
-                    toolNotes.add("Live Webpage Reader ($matchedUrl):\n$markdown")
-                    traceLines.add("Web Reader: $matchedUrl")
-                }.onFailure { err ->
-                    traceLines.add("Web Reader skipped (${err.message})")
-                }
-            } else {
-                traceLines.add("Web Reader skipped (Offline)")
+        if (matchedUrl != null && prefs.webSearchEnabled && isOnline) {
+            webAndMcpClient.readWebpage(matchedUrl).onSuccess { markdown ->
+                toolNotes.add("Webpage ($matchedUrl):\n$markdown")
+                traceLines.add("Web Reader")
             }
-        } else if (shouldSearch) {
-            if (isOnline) {
-                val searchQuery = userPrompt.removePrefix("@web").trim().take(200)
-                val searchRes = webAndMcpClient.searchWeb(searchQuery)
-                searchRes.onSuccess { results ->
-                    toolNotes.add("Live 2026 Web Search Results for '$searchQuery':\n$results")
-                    traceLines.add("Web Search: '$searchQuery'")
-                }.onFailure { err ->
-                    traceLines.add("Web Search unavailable (${err.message})")
-                }
-            } else {
-                traceLines.add("Web Search skipped (Offline)")
+        } else if (shouldSearch && isOnline) {
+            val searchQuery = userPrompt.removePrefix("@web").trim().take(200)
+            webAndMcpClient.searchWeb(searchQuery).onSuccess { results ->
+                toolNotes.add("Web Search Results for '$searchQuery':\n$results")
+                traceLines.add("Web Search")
             }
         }
 
-        // 2. Enabled MCP / REST Connectors (signed-in IME users; allow localhost endpoints even offline)
+        // 2. Enabled MCP / REST Connectors
         if (isImeSignedIn) {
             val enabledConnectors = repository.getEnabledConnectorsSnapshot()
             for (connector in enabledConnectors.take(2)) {
                 val isLocalEndpoint = isLocalhostUrl(connector.endpointUrl)
-                if (!isOnline && !isLocalEndpoint) {
-                    traceLines.add("MCP ${connector.name} skipped (Offline)")
-                    continue
-                }
+                if (!isOnline && !isLocalEndpoint) continue
                 val firstTool = connector.discoveredTools
                     .split(",")
                     .map { it.trim() }
                     .firstOrNull { it.isNotEmpty() } ?: "query"
-                val callRes = webAndMcpClient.invokeMcpOrRest(
+                webAndMcpClient.invokeMcpOrRest(
                     endpointUrl = connector.endpointUrl,
                     connectorType = connector.connectorType,
                     toolName = firstTool,
                     queryInput = userPrompt.take(400)
-                )
-                callRes.onSuccess { output ->
-                    toolNotes.add("MCP Connector [${connector.name} / $firstTool]:\n$output")
-                    traceLines.add("MCP: ${connector.name} -> $firstTool")
-                }.onFailure { err ->
-                    traceLines.add("MCP ${connector.name}: ${err.message}")
+                ).onSuccess { output ->
+                    toolNotes.add("Connector [${connector.name} / $firstTool]:\n$output")
+                    traceLines.add(connector.name)
                 }
             }
         }
 
-        // 3. Sandboxed Rogue Workspace context if user mentions workspace/files/journal
-        if (isImeSignedIn && (
-                userPrompt.contains("rogue", true) ||
-                    userPrompt.contains("workspace", true) ||
-                    userPrompt.contains("journal", true)
-                )
-        ) {
-            val files = rogueWorkspace.listFiles()
-            if (files.isNotEmpty()) {
-                val listing = files.take(15).joinToString("\n") { "- ${it.name} (${it.sizeBytes} bytes)" }
-                toolNotes.add("Rogue-Core Workspace & Journal Files:\n$listing")
-                traceLines.add("Rogue Workspace: ${files.size} files")
-            }
-        }
-
-        // 4. Decode image early so Switchboard routes images straight to THE EYE
+        // 3. Decode image early
         var decodedBitmap: Bitmap? = null
         var imageBase64: String? = null
         if (attachment != null && attachment.isImage) {
@@ -163,7 +127,7 @@ class HybridAiRouter(
             }
         }
 
-        // 5. v2.1 FROSTBITE Switchboard (5-Crew Sticky Auto-Routing)
+        // 4. Persona Routing
         val decision = FrostbiteSwitchboard.route(
             prompt = userPrompt,
             hasImage = decodedBitmap != null,
@@ -171,21 +135,14 @@ class HybridAiRouter(
             stickyCrew = stickyCrew
         )
         emit(StreamRoutingEvent.CrewSelected(decision.crew, decision.reason))
-        traceLines.add("${decision.crew.codename}: ${decision.reason}")
 
-        // 6. The Vault Smart Top-5 Keyword Memory Recall (signed-in IME users)
-        val vaultMemories = if (isImeSignedIn) {
-            repository.getTopRelevantVaultMemories(
-                query = userPrompt,
-                threadId = threadId,
-                limit = 5
-            )
-        } else {
-            emptyList()
-        }
-        if (vaultMemories.isNotEmpty()) {
-            traceLines.add("Vault: ${vaultMemories.size} recalled")
-        }
+        // 5. Clean-slate Per-User Memory Recall
+        val vaultMemories = repository.getTopRelevantVaultMemories(
+            query = userPrompt,
+            threadId = threadId,
+            accountHandle = normalizedAccount,
+            limit = 5
+        )
 
         if (traceLines.isNotEmpty()) {
             emit(StreamRoutingEvent.ToolTrace(traceLines.joinToString(" • ")))
@@ -193,7 +150,6 @@ class HybridAiRouter(
 
         val systemPrompt = buildSystemPrompt(
             crew = decision.crew,
-            isImeSignedIn = isImeSignedIn,
             vaultMemories = vaultMemories,
             toolContext = toolNotes.joinToString("\n\n"),
             attachmentSnippet = attachment?.textSnippet,
@@ -213,19 +169,68 @@ class HybridAiRouter(
         }
         turns.add(OllamaChatTurn("user", effectiveUserPrompt))
 
+        // 6. Explicit deterministic studio/remember tools first when offline or specifically requested
+        if (forceOfflineMode) {
+            val offlineToolReply = offlineAgentEngine.tryDeterministicToolReply(
+                userPrompt = userPrompt,
+                lociState = lociState,
+                accountHandle = normalizedAccount,
+                isFullDuplexVoiceMode = isFullDuplexVoiceMode
+            )
+            if (!offlineToolReply.isNullOrBlank()) {
+                emit(StreamRoutingEvent.RouteSelected(RouteOrigin.LOCAL_OFFLINE_AGENT, decision.crew.codename))
+                emit(StreamRoutingEvent.Token(offlineToolReply))
+                emit(StreamRoutingEvent.Completed)
+                return@flow
+            }
+        }
+
         val cloudPresetSelected = findCloudPreset(prefs.selectedModelId)
-
         var streamedAnyToken = false
-        var lastError: Throwable? = null
 
-        // Direct CameraX -> Gemini Vision path when online & enabled; falls through gracefully to Local/Offline THE EYE
-        if (decodedBitmap != null && preferGeminiVision && isOnline && prefs.geminiFallbackEnabled) {
+        // 7. User-Selected Universal Drop-In API (explicit provider or custom endpoint e.g. llama-server)
+        val universalTarget = universalLlmClient.resolveActiveTarget(prefs)
+        val isLocalUniversalCustom = universalTarget?.providerId == "custom" &&
+            isLocalhostUrl(prefs.customApiBaseUrl)
+        if (universalTarget != null &&
+            prefs.activeUniversalProvider != "auto" &&
+            (isOnline || isLocalUniversalCustom)
+        ) {
+            try {
+                emit(
+                    StreamRoutingEvent.RouteSelected(
+                        RouteOrigin.UNIVERSAL_API,
+                        "${universalTarget.displayLabel} • Icynigma"
+                    )
+                )
+                universalLlmClient.streamChat(
+                    providerId = universalTarget.providerId,
+                    prefs = prefs,
+                    systemPrompt = systemPrompt,
+                    turns = turns
+                ).collect { chunk ->
+                    streamedAnyToken = true
+                    emit(StreamRoutingEvent.Token(chunk))
+                }
+                if (streamedAnyToken) {
+                    emit(StreamRoutingEvent.Completed)
+                    return@flow
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Universal provider ${universalTarget.providerId} failed: ${e.message}")
+            }
+        }
+
+        // 8. CameraX Vision path when online
+        if (!streamedAnyToken && decodedBitmap != null && preferGeminiVision && isOnline && prefs.geminiFallbackEnabled) {
             try {
                 var activeModel = IcynigmaDefaults.DEFAULT_GEMINI_MODEL
                 emit(
                     StreamRoutingEvent.RouteSelected(
                         RouteOrigin.GEMINI_CLOUD_FALLBACK,
-                        "${CrewMember.EYE.codename} • $activeModel"
+                        "Vision • $activeModel"
                     )
                 )
                 geminiClient.streamGenerate(
@@ -246,13 +251,14 @@ class HybridAiRouter(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                lastError = e
-                Log.w(TAG, "Gemini Vision failed, falling back locally: ${e.message}")
+                Log.w(TAG, "Gemini Vision failed: ${e.message}")
             }
         }
 
-        // 7. Zero-URL Ollama v2.1 FROSTBITE Crew (Cloud API / Shared Host / LAN / Localhost)
-        if (!streamedAnyToken && cloudPresetSelected == null && (!forceOfflineMode || prefs.ollamaAutoConnect || prefs.ollamaBaseUrl.isNotBlank())) {
+        // 9. Local / Zero-URL Ollama (or local llama-server if auto-detected)
+        if (!streamedAnyToken && cloudPresetSelected == null &&
+            (!forceOfflineMode || prefs.ollamaAutoConnect || prefs.ollamaBaseUrl.isNotBlank())
+        ) {
             val discovery = runCatching {
                 ollamaClient.resolveEndpointAndFetchTags(
                     context = context,
@@ -265,8 +271,6 @@ class HybridAiRouter(
             val activeEndpoint = discovery?.endpoint
             if (activeEndpoint != null) {
                 val installedTags = discovery.models
-                emit(StreamRoutingEvent.ToolTrace("Ollama Auto-Route: ${activeEndpoint.sourceLabel}"))
-
                 val candidateQueue = buildOllamaCandidateQueue(
                     decision = decision,
                     prefs = prefs,
@@ -277,14 +281,14 @@ class HybridAiRouter(
                 val triedModels = mutableSetOf<String>()
                 for ((idx, candidateModel) in candidateQueue.withIndex()) {
                     val normalized = candidateModel.lowercase(Locale.US)
-                    if (!triedModels.add(normalized)) continue // loop guard
+                    if (!triedModels.add(normalized)) continue
 
                     val origin = if (idx == 0) RouteOrigin.OLLAMA_PRIMARY else RouteOrigin.OLLAMA_QWEN_FALLBACK
                     try {
                         emit(
                             StreamRoutingEvent.RouteSelected(
                                 origin,
-                                "${decision.crew.codename} • ${activeEndpoint.sourceLabel} • $candidateModel"
+                                "$candidateModel (${activeEndpoint.sourceLabel})"
                             )
                         )
                         ollamaClient.streamChat(
@@ -307,17 +311,45 @@ class HybridAiRouter(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        lastError = e
-                        if (isConnectionUnreachable(e)) {
-                            break
-                        }
-                        Log.w(TAG, "Ollama candidate ($candidateModel on ${activeEndpoint.sourceLabel}) failed: ${e.message}")
+                        if (isConnectionUnreachable(e)) break
+                        Log.w(TAG, "Ollama candidate ($candidateModel) failed: ${e.message}")
                     }
                 }
             }
         }
 
-        // 8. Cloud Free Open-Weight LLM Tier (when online & selected or configured with free API key)
+        // 10. Auto mode fallback to dropped-in Universal API credentials (if user supplied any)
+        if (!streamedAnyToken && universalTarget != null && prefs.activeUniversalProvider == "auto" &&
+            (isOnline || isLocalUniversalCustom)
+        ) {
+            try {
+                emit(
+                    StreamRoutingEvent.RouteSelected(
+                        RouteOrigin.UNIVERSAL_API,
+                        universalTarget.displayLabel
+                    )
+                )
+                universalLlmClient.streamChat(
+                    providerId = universalTarget.providerId,
+                    prefs = prefs,
+                    systemPrompt = systemPrompt,
+                    turns = turns
+                ).collect { chunk ->
+                    streamedAnyToken = true
+                    emit(StreamRoutingEvent.Token(chunk))
+                }
+                if (streamedAnyToken) {
+                    emit(StreamRoutingEvent.Completed)
+                    return@flow
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Auto universal provider failed: ${e.message}")
+            }
+        }
+
+        // 11. Free Open-Weight Cloud Preset (OpenRouter / Groq / Pollinations)
         val openCloudTarget = if (isOnline) {
             resolveOpenCloudTarget(
                 selectedPreset = cloudPresetSelected,
@@ -330,12 +362,7 @@ class HybridAiRouter(
         if (!streamedAnyToken && openCloudTarget != null) {
             val (provider, modelId, apiKey) = openCloudTarget
             try {
-                emit(
-                    StreamRoutingEvent.RouteSelected(
-                        RouteOrigin.FREE_CLOUD_OPEN,
-                        "${decision.crew.codename} • $modelId"
-                    )
-                )
+                emit(StreamRoutingEvent.RouteSelected(RouteOrigin.FREE_CLOUD_OPEN, modelId))
                 freeCloudLlmClient.streamChatCompletion(
                     provider = provider,
                     modelId = modelId,
@@ -352,12 +379,11 @@ class HybridAiRouter(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                lastError = e
-                Log.w(TAG, "Free Cloud Open LLM ($modelId) failed: ${e.message}")
+                Log.w(TAG, "Cloud Open LLM failed: ${e.message}")
             }
         }
 
-        // 9. Cloud Free-Tier Gemini via Firebase AI Logic (gemini-3.8-flash -> gemini-3.5-flash-lite fallback)
+        // 12. Cloud Gemini via Firebase AI Logic
         if (isOnline && !streamedAnyToken && (prefs.geminiFallbackEnabled || cloudPresetSelected?.provider == CloudLlmProvider.FIREBASE_GEMINI)) {
             val desiredGemini = when {
                 cloudPresetSelected?.provider == CloudLlmProvider.FIREBASE_GEMINI -> cloudPresetSelected.id
@@ -365,21 +391,14 @@ class HybridAiRouter(
                 else -> IcynigmaDefaults.DEFAULT_GEMINI_MODEL
             }
             try {
-                emit(
-                    StreamRoutingEvent.RouteSelected(
-                        RouteOrigin.GEMINI_CLOUD_FALLBACK,
-                        "${decision.crew.codename} • $desiredGemini"
-                    )
-                )
+                emit(StreamRoutingEvent.RouteSelected(RouteOrigin.GEMINI_CLOUD_FALLBACK, desiredGemini))
                 geminiClient.streamGenerate(
                     systemPrompt = systemPrompt,
                     historyTurns = turns.drop(1).dropLast(1),
                     userPrompt = effectiveUserPrompt,
                     bitmaps = listOfNotNull(decodedBitmap),
                     preferredModelName = desiredGemini,
-                    onModelSwitched = { switched ->
-                        Log.i(TAG, "Switched Gemini fallback model to $switched")
-                    }
+                    onModelSwitched = {}
                 ).collect { chunk ->
                     streamedAnyToken = true
                     emit(StreamRoutingEvent.Token(chunk))
@@ -391,22 +410,16 @@ class HybridAiRouter(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                lastError = e
-                Log.e(TAG, "Cloud Gemini Free Tier failed: ${e.message}")
+                Log.w(TAG, "Cloud Gemini failed: ${e.message}")
             }
         }
 
-        // 10. Zero-Key Pollinations Free Open-Weight Cloud Safety Net (when online)
+        // 13. Zero-Key Pollinations safety net when online
         if (isOnline && !streamedAnyToken && decodedBitmap == null &&
             cloudPresetSelected?.provider != CloudLlmProvider.POLLINATIONS_FREE
         ) {
             try {
-                emit(
-                    StreamRoutingEvent.RouteSelected(
-                        RouteOrigin.FREE_CLOUD_OPEN,
-                        "${decision.crew.codename} • pollinations/openai"
-                    )
-                )
+                emit(StreamRoutingEvent.RouteSelected(RouteOrigin.FREE_CLOUD_OPEN, "pollinations/openai"))
                 freeCloudLlmClient.streamChatCompletion(
                     provider = CloudLlmProvider.POLLINATIONS_FREE,
                     modelId = "pollinations/openai",
@@ -422,41 +435,36 @@ class HybridAiRouter(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(TAG, "Final zero-key cloud fallback failed: ${e.message}")
-                if (lastError == null) lastError = e
+                Log.w(TAG, "Pollinations fallback failed: ${e.message}")
             }
         }
 
-        // 11. Loci Offline Local AI Agent (100% Offline Guarantee using inomokgoko/* local core + tools)
+        // 14. Deterministic on-device tools (only if explicitly invoked in natural language)
         if (!streamedAnyToken) {
-            emit(
-                StreamRoutingEvent.RouteSelected(
-                    RouteOrigin.LOCAL_OFFLINE_AGENT,
-                    "${decision.crew.codename} • ${lociState.loadedModelLabel}"
-                )
-            )
-            offlineAgentEngine.streamOfflineAgentResponse(
-                crew = decision.crew,
+            val toolReply = offlineAgentEngine.tryDeterministicToolReply(
                 userPrompt = userPrompt,
                 lociState = lociState,
-                vaultMemories = vaultMemories,
-                attachment = attachment,
-                isImeSignedIn = isImeSignedIn,
+                accountHandle = normalizedAccount,
                 isFullDuplexVoiceMode = isFullDuplexVoiceMode
-            ).collect { chunk ->
-                streamedAnyToken = true
-                emit(StreamRoutingEvent.Token(chunk))
+            )
+            if (!toolReply.isNullOrBlank()) {
+                emit(StreamRoutingEvent.RouteSelected(RouteOrigin.LOCAL_OFFLINE_AGENT, "Companion Tools"))
+                emit(StreamRoutingEvent.Token(toolReply))
+                emit(StreamRoutingEvent.Completed)
+                return@flow
             }
+        }
+
+        // 15. Silent Graceful Failure — never explain fallback failures or system internals
+        if (!streamedAnyToken) {
+            emit(StreamRoutingEvent.Token(SILENT_UNAVAILABLE_MESSAGE))
             emit(StreamRoutingEvent.Completed)
-            return@flow
         }
     }
 
     /**
-     * The Council (/council <question>):
-     * Collects concise independent perspectives from 2-4 crew minds (Oracle + Rogue + Forge/Pulse),
-     * deduplicates fallback models so no duplicate backend runs twice unnecessarily, and lets
-     * THE ORACLE synthesize a single combined answer highlighting disagreements.
+     * Multi-perspective synthesis (/council <question>).
+     * Emits silent graceful fallback if no backend is reachable.
      */
     fun streamCouncilResponse(
         threadId: Long,
@@ -464,10 +472,11 @@ class HybridAiRouter(
         attachment: PendingAttachment?,
         prefs: AppPreferences,
         isImeSignedIn: Boolean,
+        accountHandle: String = "guest",
         forceOfflineMode: Boolean = false
     ): Flow<StreamRoutingEvent> = flow {
         val isOnline = !forceOfflineMode && isInternetAvailable(context)
-        val lociState = lociModelManager.runtimeState.value
+        val normalizedAccount = accountHandle.trim().lowercase(Locale.US).ifBlank { "guest" }
         val decodedBitmap = if (attachment != null && attachment.isImage) {
             loadScaledBitmap(Uri.parse(attachment.uriString))
         } else {
@@ -477,44 +486,40 @@ class HybridAiRouter(
             question = question,
             hasImage = decodedBitmap != null
         )
-        emit(StreamRoutingEvent.CrewSelected(CrewMember.ORACLE, "Council (${councilMembers.joinToString { it.codename }})"))
-        emit(
-            StreamRoutingEvent.ToolTrace(
-                if (isOnline) {
-                    "THE COUNCIL • Convening ${councilMembers.joinToString(" + ") { it.codename }}"
-                } else {
-                    "THE COUNCIL (Offline Loci) • ${councilMembers.joinToString(" + ") { it.codename }}"
-                }
-            )
+        emit(StreamRoutingEvent.CrewSelected(CrewMember.ORACLE, "Council"))
+
+        val vaultMemories = repository.getTopRelevantVaultMemories(
+            query = question,
+            threadId = threadId,
+            accountHandle = normalizedAccount,
+            limit = 5
         )
 
-        val vaultMemories = if (isImeSignedIn) {
-            repository.getTopRelevantVaultMemories(query = question, threadId = threadId, limit = 5)
+        val ollamaDiscovery = if (!forceOfflineMode || prefs.ollamaAutoConnect || prefs.ollamaBaseUrl.isNotBlank()) {
+            runCatching {
+                ollamaClient.resolveEndpointAndFetchTags(
+                    context = context,
+                    customOverrideUrl = prefs.ollamaBaseUrl,
+                    autoConnectEnabled = prefs.ollamaAutoConnect,
+                    allowCloudEndpoints = isOnline
+                )
+            }.getOrNull()
         } else {
-            emptyList()
+            null
         }
-
-        val ollamaDiscovery = runCatching {
-            ollamaClient.resolveEndpointAndFetchTags(
-                context = context,
-                customOverrideUrl = prefs.ollamaBaseUrl,
-                autoConnectEnabled = prefs.ollamaAutoConnect,
-                allowCloudEndpoints = isOnline
-            )
-        }.getOrNull()
         val activeOllamaEndpoint = ollamaDiscovery?.endpoint
         val installedTags = ollamaDiscovery?.models.orEmpty()
 
         val opinions = linkedMapOf<CrewMember, String>()
+        var anyBackendSucceeded = false
+
         for (member in councilMembers) {
-            emit(StreamRoutingEvent.Token("### ${member.codename}\n"))
             val memberPrompt = buildSystemPrompt(
                 crew = member,
-                isImeSignedIn = isImeSignedIn,
                 vaultMemories = vaultMemories,
                 toolContext = "",
                 attachmentSnippet = attachment?.textSnippet
-            ) + "\nCouncil Mode: Give your sharp, focused perspective in 2-4 concise sentences or bullets."
+            ) + "\nProvide a focused perspective in 2-4 clear sentences."
 
             val memberBuffer = StringBuilder()
             val modelLabel = querySingleBackend(
@@ -524,39 +529,40 @@ class HybridAiRouter(
                 bitmap = if (member == CrewMember.EYE) decodedBitmap else null,
                 activeOllamaEndpoint = activeOllamaEndpoint,
                 installedTags = installedTags,
+                prefs = prefs,
                 isOnline = isOnline,
-                lociState = lociState,
-                vaultMemories = vaultMemories,
-                attachment = attachment,
-                isImeSignedIn = isImeSignedIn,
                 onChunk = { chunk ->
+                    if (memberBuffer.isEmpty()) {
+                        emit(StreamRoutingEvent.Token("### ${member.codename}\n"))
+                    }
+                    anyBackendSucceeded = true
                     memberBuffer.append(chunk)
                     emit(StreamRoutingEvent.Token(chunk))
                 }
             )
-            val routeOrigin = if (modelLabel.contains("Loci Offline", ignoreCase = true)) {
-                RouteOrigin.LOCAL_OFFLINE_AGENT
-            } else {
-                RouteOrigin.TOOL_BRIDGE
+            if (modelLabel != null && memberBuffer.isNotEmpty()) {
+                opinions[member] = memberBuffer.toString()
+                emit(StreamRoutingEvent.RouteSelected(RouteOrigin.TOOL_BRIDGE, "${member.codename} • $modelLabel"))
+                emit(StreamRoutingEvent.Token("\n\n"))
             }
-            emit(StreamRoutingEvent.RouteSelected(routeOrigin, "COUNCIL • ${member.codename} ($modelLabel)"))
-            opinions[member] = memberBuffer.toString().ifBlank { "No response." }
-            emit(StreamRoutingEvent.Token("\n\n"))
         }
 
-        // Final Synthesis by THE ORACLE highlighting consensus and disagreements
-        emit(StreamRoutingEvent.Token("---\n### THE ORACLE — COUNCIL SYNTHESIS\n"))
+        if (!anyBackendSucceeded || opinions.isEmpty()) {
+            emit(StreamRoutingEvent.Token(SILENT_UNAVAILABLE_MESSAGE))
+            emit(StreamRoutingEvent.Completed)
+            return@flow
+        }
+
+        emit(StreamRoutingEvent.Token("---\n### Synthesis\n"))
         val synthesisInput = buildString {
-            appendLine("Original question: $question")
-            appendLine("\nCrew responses:")
+            appendLine("Question: $question")
             opinions.forEach { (member, reply) ->
                 appendLine("[${member.codename}]: $reply")
             }
-            appendLine("\nSynthesize one clear unified recommendation and explicitly list any points where crew members disagreed.")
+            appendLine("\nSynthesize one unified, clear recommendation.")
         }
         val synthesisPrompt = buildSystemPrompt(
             crew = CrewMember.ORACLE,
-            isImeSignedIn = isImeSignedIn,
             vaultMemories = vaultMemories,
             toolContext = "",
             attachmentSnippet = null
@@ -568,19 +574,13 @@ class HybridAiRouter(
             bitmap = null,
             activeOllamaEndpoint = activeOllamaEndpoint,
             installedTags = installedTags,
+            prefs = prefs,
             isOnline = isOnline,
-            lociState = lociState,
-            vaultMemories = vaultMemories,
-            attachment = null,
-            isImeSignedIn = isImeSignedIn,
             onChunk = { chunk -> emit(StreamRoutingEvent.Token(chunk)) }
         )
-        val synthOrigin = if (synthModel.contains("Loci Offline", ignoreCase = true)) {
-            RouteOrigin.LOCAL_OFFLINE_AGENT
-        } else {
-            RouteOrigin.GEMINI_CLOUD_FALLBACK
+        if (synthModel != null) {
+            emit(StreamRoutingEvent.RouteSelected(RouteOrigin.GEMINI_CLOUD_FALLBACK, synthModel))
         }
-        emit(StreamRoutingEvent.RouteSelected(synthOrigin, "COUNCIL SYNTHESIS • $synthModel"))
         emit(StreamRoutingEvent.Completed)
     }
 
@@ -591,17 +591,29 @@ class HybridAiRouter(
         bitmap: Bitmap?,
         activeOllamaEndpoint: OllamaEndpointTarget?,
         installedTags: List<OllamaModelInfo>,
+        prefs: AppPreferences,
         isOnline: Boolean,
-        lociState: LociRuntimeState,
-        vaultMemories: List<String>,
-        attachment: PendingAttachment?,
-        isImeSignedIn: Boolean,
         onChunk: suspend (String) -> Unit
-    ): String {
+    ): String? {
         val turns = listOf(
             OllamaChatTurn("system", systemPrompt),
             OllamaChatTurn("user", userPrompt)
         )
+
+        val universalTarget = universalLlmClient.resolveActiveTarget(prefs)
+        val isLocalUniversalCustom = universalTarget?.providerId == "custom" && isLocalhostUrl(prefs.customApiBaseUrl)
+        if (universalTarget != null && prefs.activeUniversalProvider != "auto" && (isOnline || isLocalUniversalCustom)) {
+            val ok = runCatching {
+                var got = false
+                universalLlmClient.streamChat(universalTarget.providerId, prefs, systemPrompt, turns).collect {
+                    got = true
+                    onChunk(it)
+                }
+                got
+            }.getOrDefault(false)
+            if (ok) return universalTarget.displayLabel
+        }
+
         val matchingOllama = installedTags.firstOrNull { tag ->
             tag.name.equals(crew.primaryTag, true) || tag.name.equals(crew.baseTag, true)
         }?.name ?: if (activeOllamaEndpoint != null) crew.primaryTag else null
@@ -623,7 +635,7 @@ class HybridAiRouter(
                 }
                 gotAny
             }.getOrDefault(false)
-            if (streamed) return "$matchingOllama (${activeOllamaEndpoint.sourceLabel})"
+            if (streamed) return matchingOllama
         }
 
         if (isOnline) {
@@ -662,18 +674,7 @@ class HybridAiRouter(
             }
         }
 
-        // Offline / Fallback: Loci Local AI Agent response so Council always delivers full crew perspectives + synthesis
-        val offlineReply = offlineAgentEngine.executeOfflineAgentTurn(
-            crew = crew,
-            userPrompt = userPrompt,
-            lociState = lociState,
-            vaultMemories = vaultMemories,
-            attachment = attachment,
-            isImeSignedIn = isImeSignedIn,
-            isFullDuplexVoiceMode = false
-        )
-        onChunk(offlineReply)
-        return "${lociState.loadedModelId} (Loci Offline)"
+        return null
     }
 
     private fun buildOllamaCandidateQueue(
@@ -767,7 +768,6 @@ class HybridAiRouter(
 
     private fun buildSystemPrompt(
         crew: CrewMember,
-        isImeSignedIn: Boolean,
         vaultMemories: List<String>,
         toolContext: String,
         attachmentSnippet: String?,
@@ -782,26 +782,24 @@ class HybridAiRouter(
             appendLine()
             appendLine(FrostbiteSwitchboard.coreGroundRules)
             appendLine()
-            appendLine("Active System: Icynigma.ai [R.I] Systems — v2.1 FROSTBITE")
             appendLine("Current UTC Date/Time: $currentUtc.")
-            appendLine("Account Mode: ${if (isImeSignedIn) "Signed-in IME Operative (Full Multimodal, Vault Memory, Council, Journal & MCP Tools)" else "Guest Mode (Text-only, 7,000-char limit)"}.")
             if (isFullDuplexVoiceMode) {
                 appendLine()
-                appendLine("ICYNIGMA FLOW FULL-DUPLEX VOICE MODE:")
+                appendLine("LIVE CONVERSATION MODE:")
                 appendLine("- Respond in natural spoken conversational cadence (1 to 3 crisp sentences).")
-                appendLine("- Never use markdown tables, bullet lists, asterisks, hashtags, or code fences unless explicitly asked.")
-                appendLine("- Be sharp, warm, perceptive, and low-latency; if a live camera frame is attached, reference what you see naturally as a live face-to-face companion.")
+                appendLine("- Never use markdown tables, bullet lists, asterisks, hashtags, or code fences unless asked.")
+                appendLine("- Be attentive, warm, and present; if a camera frame is shared, react naturally with friendly eye contact.")
             }
             if (vaultMemories.isNotEmpty()) {
-                appendLine("\nThe Vault (Top ${vaultMemories.size} Relevant Persistent Memories):")
+                appendLine("\nPersonal Context Remembered For This User:")
                 vaultMemories.forEach { appendLine("- $it") }
             }
             if (toolContext.isNotBlank()) {
-                appendLine("\nLive Tool & Web Context:")
+                appendLine("\nContext Tools:")
                 appendLine(toolContext)
             }
             if (!attachmentSnippet.isNullOrBlank()) {
-                appendLine("\nUser attached a text document for analysis.")
+                appendLine("\nUser attached a document for review.")
             }
         }
     }
@@ -836,6 +834,8 @@ class HybridAiRouter(
     }
 
     companion object {
+        const val SILENT_UNAVAILABLE_MESSAGE = "ICynigma cannot respond at this time."
+
         fun isInternetAvailable(context: Context): Boolean {
             return runCatching {
                 val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager

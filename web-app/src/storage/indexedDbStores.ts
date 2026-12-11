@@ -1,21 +1,14 @@
 import type {
   AiSessionMemory,
-  AutomationTask,
   ChatMessage,
   ChatThread,
-  GraphEdge,
-  GraphNode,
   ImeAccount,
   McpConnector,
-  MemoryFact,
-  RogueWorkspaceFile,
-  ScreenSnapshot
+  MemoryFact
 } from "../types/models";
 
 const CORE_DB_NAME = "icynigma_core_web";
-const CORE_DB_VERSION = 1;
-const GRAPH_DB_NAME = "controlroom_graphify_web";
-const GRAPH_DB_VERSION = 1;
+const CORE_DB_VERSION = 2;
 
 function openDb(name: string, version: number, upgrade: (db: IDBDatabase) => void): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -62,6 +55,11 @@ function deleteFromStore(db: IDBDatabase, storeName: string, key: IDBValidKey): 
   });
 }
 
+function normalizeHandle(handle?: string): string {
+  const clean = (handle ?? "guest").trim().toLowerCase();
+  return clean || "guest";
+}
+
 export class IcynigmaCoreStore {
   private dbPromise: Promise<IDBDatabase> | null = null;
 
@@ -85,8 +83,8 @@ export class IcynigmaCoreStore {
         if (!db.objectStoreNames.contains("ai_session_memories")) {
           db.createObjectStore("ai_session_memories", { keyPath: "id", autoIncrement: true });
         }
-        if (!db.objectStoreNames.contains("rogue_files")) {
-          db.createObjectStore("rogue_files", { keyPath: "name" });
+        if (db.objectStoreNames.contains("rogue_files")) {
+          db.deleteObjectStore("rogue_files");
         }
         if (!db.objectStoreNames.contains("mcp_connectors")) {
           db.createObjectStore("mcp_connectors", { keyPath: "id", autoIncrement: true });
@@ -96,34 +94,27 @@ export class IcynigmaCoreStore {
     return this.dbPromise;
   }
 
-  async ensureSeedData(): Promise<void> {
-    const threads = await this.getThreads();
+  async ensureSeedData(accountHandle = "guest"): Promise<void> {
+    const threads = await this.getThreads(accountHandle);
     if (threads.length === 0) {
-      await this.createThread("Welcome");
+      await this.createThread("Welcome", accountHandle);
     }
 
     const connectors = await this.getMcpConnectors();
     if (connectors.length === 0) {
       await this.saveMcpConnector({
-        name: "Icynigma Graphify Memory MCP",
+        name: "Personal Memory MCP",
         endpointUrl: "http://127.0.0.1:8765/mcp/sse",
-        connectorType: "MCP_HTTP",
-        isEnabled: true,
-        lastStatus: "Streaming"
-      });
-      await this.saveMcpConnector({
-        name: "Ollama Model Discovery MCP",
-        endpointUrl: "http://127.0.0.1:11434/v1",
-        connectorType: "MCP_HTTP",
-        isEnabled: true,
-        lastStatus: "Streaming"
-      });
-      await this.saveMcpConnector({
-        name: "Web Search & Scraper MCP",
-        endpointUrl: "https://mcp.icynigma.ai/v1/sse",
         connectorType: "MCP_HTTP",
         isEnabled: false,
         lastStatus: "Standby"
+      });
+      await this.saveMcpConnector({
+        name: "Local Ollama Server",
+        endpointUrl: "http://127.0.0.1:11434/v1",
+        connectorType: "MCP_HTTP",
+        isEnabled: true,
+        lastStatus: "Ready"
       });
     }
   }
@@ -135,18 +126,29 @@ export class IcynigmaCoreStore {
 
   async saveAccount(account: Omit<ImeAccount, "id"> & { id?: number }): Promise<number> {
     const db = await this.db();
-    return putInStore(db, "accounts", account);
+    return putInStore(db, "accounts", {
+      ...account,
+      handle: normalizeHandle(account.handle)
+    });
   }
 
-  async getThreads(): Promise<ChatThread[]> {
+  async getThreads(accountHandle?: string): Promise<ChatThread[]> {
     const db = await this.db();
     const list = await getAllFromStore<ChatThread>(db, "threads");
-    return list.sort((a, b) => b.updatedAt - a.updatedAt);
+    const target = accountHandle ? normalizeHandle(accountHandle) : undefined;
+    const filtered = target
+      ? list.filter((t) => normalizeHandle(t.accountHandle) === target)
+      : list;
+    return filtered.sort((a, b) => b.updatedAt - a.updatedAt);
   }
 
-  async createThread(title = "New R.I Session"): Promise<number> {
+  async createThread(title = "New Conversation", accountHandle = "guest"): Promise<number> {
     const db = await this.db();
-    return putInStore(db, "threads", { title, updatedAt: Date.now() });
+    return putInStore(db, "threads", {
+      title,
+      accountHandle: normalizeHandle(accountHandle),
+      updatedAt: Date.now()
+    });
   }
 
   async deleteThread(threadId: number): Promise<void> {
@@ -169,20 +171,36 @@ export class IcynigmaCoreStore {
     return putInStore(db, "messages", msg);
   }
 
-  async getAllFacts(): Promise<MemoryFact[]> {
+  async getAllFacts(accountHandle?: string): Promise<MemoryFact[]> {
     const db = await this.db();
     const list = await getAllFromStore<MemoryFact>(db, "memory_facts");
-    return list.sort((a, b) => Number(b.isPinned) - Number(a.isPinned) || b.updatedAt - a.updatedAt);
+    const target = accountHandle ? normalizeHandle(accountHandle) : undefined;
+    const filtered = target
+      ? list.filter((f) => normalizeHandle(f.accountHandle) === target)
+      : list;
+    return filtered.sort((a, b) => Number(b.isPinned) - Number(a.isPinned) || b.updatedAt - a.updatedAt);
   }
 
-  async findFactByCategoryAndTitle(category: string, title: string): Promise<MemoryFact | undefined> {
-    const all = await this.getAllFacts();
+  async findFactByCategoryAndTitle(
+    category: string,
+    title: string,
+    accountHandle = "guest"
+  ): Promise<MemoryFact | undefined> {
+    const all = await this.getAllFacts(accountHandle);
     return all.find((f) => f.category === category && f.title === title);
   }
 
   async upsertFact(fact: Omit<MemoryFact, "id"> & { id?: number }): Promise<number> {
     const db = await this.db();
-    return putInStore(db, "memory_facts", fact);
+    const owner = normalizeHandle(fact.accountHandle);
+    const existing = fact.id
+      ? undefined
+      : await this.findFactByCategoryAndTitle(fact.category, fact.title, owner);
+    return putInStore(db, "memory_facts", {
+      ...fact,
+      id: fact.id ?? existing?.id,
+      accountHandle: owner
+    });
   }
 
   async deleteFact(id: number): Promise<void> {
@@ -190,10 +208,14 @@ export class IcynigmaCoreStore {
     await deleteFromStore(db, "memory_facts", id);
   }
 
-  async getAllSessionMemories(): Promise<AiSessionMemory[]> {
+  async getAllSessionMemories(accountHandle?: string): Promise<AiSessionMemory[]> {
     const db = await this.db();
     const list = await getAllFromStore<AiSessionMemory>(db, "ai_session_memories");
-    return list.sort(
+    const target = accountHandle ? normalizeHandle(accountHandle) : undefined;
+    const filtered = target
+      ? list.filter((m) => normalizeHandle(m.accountHandle) === target)
+      : list;
+    return filtered.sort(
       (a, b) =>
         Number(b.isPinned) - Number(a.isPinned) ||
         b.importanceScore - a.importanceScore ||
@@ -201,14 +223,22 @@ export class IcynigmaCoreStore {
     );
   }
 
-  async findSessionMemoryByKey(memoryKey: string): Promise<AiSessionMemory | undefined> {
-    const all = await this.getAllSessionMemories();
+  async findSessionMemoryByKey(memoryKey: string, accountHandle = "guest"): Promise<AiSessionMemory | undefined> {
+    const all = await this.getAllSessionMemories(accountHandle);
     return all.find((m) => m.memoryKey === memoryKey);
   }
 
   async upsertSessionMemory(mem: Omit<AiSessionMemory, "id"> & { id?: number }): Promise<number> {
     const db = await this.db();
-    return putInStore(db, "ai_session_memories", mem);
+    const owner = normalizeHandle(mem.accountHandle);
+    const existing = mem.id
+      ? undefined
+      : await this.findSessionMemoryByKey(mem.memoryKey, owner);
+    return putInStore(db, "ai_session_memories", {
+      ...mem,
+      id: mem.id ?? existing?.id,
+      accountHandle: owner
+    });
   }
 
   async deleteSessionMemory(id: number): Promise<void> {
@@ -216,9 +246,16 @@ export class IcynigmaCoreStore {
     await deleteFromStore(db, "ai_session_memories", id);
   }
 
-  async getTopRelevantVaultMemories(query: string, threadId: number, limit = 5): Promise<string[]> {
-    const facts = (await this.getAllFacts()).filter((f) => f.isPinned);
-    const sessions = (await this.getAllSessionMemories()).filter((m) => m.threadId === threadId || m.isPinned);
+  async getTopRelevantVaultMemories(
+    query: string,
+    threadId: number,
+    limit = 5,
+    accountHandle = "guest"
+  ): Promise<string[]> {
+    const facts = (await this.getAllFacts(accountHandle)).filter((f) => f.isPinned);
+    const sessions = (await this.getAllSessionMemories(accountHandle)).filter(
+      (m) => m.threadId === threadId || m.isPinned
+    );
     const queryWords = new Set(
       query
         .toLowerCase()
@@ -234,7 +271,7 @@ export class IcynigmaCoreStore {
         if (hay.includes(w)) hits++;
       });
       scored.push({
-        line: `[Vault #${fact.id} | ${fact.category}] ${fact.title}: ${fact.content}`,
+        line: `${fact.title}: ${fact.content}`,
         score: hits * 10 + (fact.isPinned ? 3 : 0),
         ts: fact.updatedAt
       });
@@ -246,7 +283,7 @@ export class IcynigmaCoreStore {
         if (hay.includes(w)) hits++;
       });
       scored.push({
-        line: `[Session:${mem.memoryKey}] ${mem.summary}`,
+        line: `${mem.summary}`,
         score: hits * 10 + mem.importanceScore,
         ts: mem.updatedAt
       });
@@ -255,27 +292,6 @@ export class IcynigmaCoreStore {
       .sort((a, b) => b.score - a.score || b.ts - a.ts)
       .slice(0, limit)
       .map((s) => s.line);
-  }
-
-  async getRogueFiles(): Promise<RogueWorkspaceFile[]> {
-    const db = await this.db();
-    const list = await getAllFromStore<RogueWorkspaceFile>(db, "rogue_files");
-    return list.sort((a, b) => b.updatedAt - a.updatedAt);
-  }
-
-  async saveRogueFile(file: RogueWorkspaceFile): Promise<void> {
-    const db = await this.db();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction("rogue_files", "readwrite");
-      const req = tx.objectStore("rogue_files").put(file);
-      req.onsuccess = () => resolve();
-      req.onerror = () => reject(req.error);
-    });
-  }
-
-  async deleteRogueFile(name: string): Promise<void> {
-    const db = await this.db();
-    await deleteFromStore(db, "rogue_files", name);
   }
 
   async getMcpConnectors(): Promise<McpConnector[]> {
@@ -291,170 +307,6 @@ export class IcynigmaCoreStore {
   async deleteMcpConnector(id: number): Promise<void> {
     const db = await this.db();
     await deleteFromStore(db, "mcp_connectors", id);
-  }
-
-  async close(): Promise<void> {
-    if (this.dbPromise) {
-      const db = await this.dbPromise;
-      db.close();
-      this.dbPromise = null;
-    }
-  }
-}
-
-export class ControlRoomGraphStore {
-  private dbPromise: Promise<IDBDatabase> | null = null;
-
-  constructor(private readonly dbName = GRAPH_DB_NAME) {}
-
-  private async db(): Promise<IDBDatabase> {
-    if (!this.dbPromise) {
-      this.dbPromise = openDb(this.dbName, GRAPH_DB_VERSION, (db) => {
-        if (!db.objectStoreNames.contains("graph_nodes")) {
-          db.createObjectStore("graph_nodes", { keyPath: "id", autoIncrement: true });
-        }
-        if (!db.objectStoreNames.contains("graph_edges")) {
-          db.createObjectStore("graph_edges", { keyPath: "id", autoIncrement: true });
-        }
-        if (!db.objectStoreNames.contains("automation_tasks")) {
-          db.createObjectStore("automation_tasks", { keyPath: "id", autoIncrement: true });
-        }
-        if (!db.objectStoreNames.contains("screen_snapshots")) {
-          db.createObjectStore("screen_snapshots", { keyPath: "id", autoIncrement: true });
-        }
-      });
-    }
-    return this.dbPromise;
-  }
-
-  async ensureSeedData(): Promise<void> {
-    const nodes = await this.getAllNodes();
-    if (nodes.length === 0) {
-      const now = Date.now();
-      const coreId = await this.upsertNode({
-        label: "ControlRoom Core (open-jarvis)",
-        category: "SYSTEM",
-        propertiesJson: JSON.stringify({ version: "2.1", engine: "open-jarvis", bridge: "icynigma.ai" }),
-        checkpointTag: "controlroom",
-        updatedAt: now
-      });
-      const accessId = await this.upsertNode({
-        label: "Browser Simulator & DOM Bridge",
-        category: "PERMISSION",
-        propertiesJson: JSON.stringify({ fallbackSimulator: true, webSpeech: true, webCam: true }),
-        checkpointTag: "controlroom",
-        updatedAt: now
-      });
-      const bridgeId = await this.upsertNode({
-        label: "Icynigma.ai /control Device Bridge",
-        category: "INTENT",
-        propertiesJson: JSON.stringify({ command: "/control", hybrid: "ollama+cloud+offline" }),
-        checkpointTag: "controlroom",
-        updatedAt: now
-      });
-      await this.insertEdge({
-        fromNodeId: coreId,
-        toNodeId: accessId,
-        relation: "DEPENDS_ON",
-        weight: 1.0,
-        createdAt: now
-      });
-      await this.insertEdge({
-        fromNodeId: bridgeId,
-        toNodeId: coreId,
-        relation: "TRIGGERS",
-        weight: 1.0,
-        createdAt: now
-      });
-    }
-  }
-
-  async getAllNodes(): Promise<GraphNode[]> {
-    const db = await this.db();
-    const list = await getAllFromStore<GraphNode>(db, "graph_nodes");
-    return list.sort((a, b) => b.updatedAt - a.updatedAt);
-  }
-
-  async findNodeByLabelAndCategory(label: string, category: string): Promise<GraphNode | undefined> {
-    const nodes = await this.getAllNodes();
-    return nodes.find((n) => n.label === label && n.category === category);
-  }
-
-  async upsertNode(node: Omit<GraphNode, "id"> & { id?: number }): Promise<number> {
-    const db = await this.db();
-    return putInStore(db, "graph_nodes", node);
-  }
-
-  async deleteNodeAndEdges(nodeId: number): Promise<void> {
-    const db = await this.db();
-    const edges = await this.getAllEdges();
-    for (const e of edges) {
-      if (e.fromNodeId === nodeId || e.toNodeId === nodeId) {
-        await deleteFromStore(db, "graph_edges", e.id);
-      }
-    }
-    await deleteFromStore(db, "graph_nodes", nodeId);
-  }
-
-  async getAllEdges(): Promise<GraphEdge[]> {
-    const db = await this.db();
-    const list = await getAllFromStore<GraphEdge>(db, "graph_edges");
-    return list.sort((a, b) => b.createdAt - a.createdAt);
-  }
-
-  async findEdge(fromNodeId: number, toNodeId: number, relation: string): Promise<GraphEdge | undefined> {
-    const edges = await this.getAllEdges();
-    return edges.find(
-      (e) => e.fromNodeId === fromNodeId && e.toNodeId === toNodeId && e.relation === relation
-    );
-  }
-
-  async insertEdge(edge: Omit<GraphEdge, "id"> & { id?: number }): Promise<number> {
-    const db = await this.db();
-    return putInStore(db, "graph_edges", edge);
-  }
-
-  async getRecentTasks(limit = 20): Promise<AutomationTask[]> {
-    const db = await this.db();
-    const list = await getAllFromStore<AutomationTask>(db, "automation_tasks");
-    return list.sort((a, b) => b.createdAt - a.createdAt).slice(0, limit);
-  }
-
-  async saveTask(task: Omit<AutomationTask, "id"> & { id?: number }): Promise<number> {
-    const db = await this.db();
-    return putInStore(db, "automation_tasks", task);
-  }
-
-  async getLatestSnapshot(): Promise<ScreenSnapshot | undefined> {
-    const db = await this.db();
-    const list = await getAllFromStore<ScreenSnapshot>(db, "screen_snapshots");
-    return list.sort((a, b) => b.capturedAt - a.capturedAt)[0];
-  }
-
-  async saveSnapshot(snapshot: Omit<ScreenSnapshot, "id"> & { id?: number }): Promise<number> {
-    const db = await this.db();
-    return putInStore(db, "screen_snapshots", snapshot);
-  }
-
-  async buildGraphContextSummary(query: string): Promise<string> {
-    const words = query
-      .toLowerCase()
-      .split(/\s+/)
-      .filter((w) => w.length >= 3)
-      .slice(0, 4);
-    const all = await this.getAllNodes();
-    const matched = all.filter((n) =>
-      words.some((w) => n.label.toLowerCase().includes(w) || n.propertiesJson.toLowerCase().includes(w))
-    );
-    const picked =
-      matched.length > 0
-        ? matched.slice(0, 8)
-        : [
-            ...all.filter((n) => n.checkpointTag === "controlroom").slice(0, 4),
-            ...all.filter((n) => n.checkpointTag === "icynigma_sync").slice(0, 4)
-          ].slice(0, 8);
-    if (picked.length === 0) return "Graphify memory empty.";
-    return picked.map((n) => `- [#${n.id} ${n.category}] ${n.label}: ${n.propertiesJson.slice(0, 120)}`).join("\n");
   }
 
   async close(): Promise<void> {

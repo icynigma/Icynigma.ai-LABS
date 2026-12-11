@@ -19,8 +19,8 @@ class IcynigmaRepository(private val db: IcynigmaDatabase) {
         accountDao.signOutAll()
         accountDao.insertAccount(
             ImeAccountEntity(
-                handle = handle.trim().lowercase().ifEmpty { "inomokgoko" },
-                displayName = displayName.trim().ifEmpty { "IME Operative" },
+                handle = handle.trim().lowercase().ifEmpty { "guest" },
+                displayName = displayName.trim().ifEmpty { "Companion User" },
                 avatarId = avatarId.coerceIn(1, 8),
                 isSignedIn = true
             )
@@ -52,7 +52,7 @@ class IcynigmaRepository(private val db: IcynigmaDatabase) {
     suspend fun getMessagesSnapshot(threadId: Long): List<ChatMessageEntity> =
         chatDao.getMessagesSnapshot(threadId)
 
-    suspend fun createThread(title: String = "New R.I Session"): Long =
+    suspend fun createThread(title: String = "New Session"): Long =
         chatDao.insertThread(ChatThreadEntity(title = title))
 
     suspend fun renameThread(threadId: Long, title: String) {
@@ -72,23 +72,37 @@ class IcynigmaRepository(private val db: IcynigmaDatabase) {
         chatDao.updateMessageContent(id, content, providerTag, toolTrace)
     }
 
-    // Persistent Memory Facts (The Vault)
+    // Persistent Memory Facts (Per-User Personal Vault)
     val memoryFacts: Flow<List<MemoryFactEntity>> = memoryDao.observeAllFacts()
 
-    suspend fun getPinnedFactsSnapshot(): List<MemoryFactEntity> =
-        memoryDao.getPinnedFactsSnapshot()
+    fun observeMemoryFactsForAccount(accountHandle: String): Flow<List<MemoryFactEntity>> =
+        memoryDao.observeFactsForAccount(accountHandle.trim().lowercase().ifBlank { "guest" })
+
+    suspend fun getPinnedFactsSnapshot(accountHandle: String = "guest"): List<MemoryFactEntity> =
+        memoryDao.getPinnedFactsForAccountSnapshot(accountHandle.trim().lowercase().ifBlank { "guest" })
+
+    suspend fun findFactForAccount(
+        accountHandle: String,
+        category: String,
+        title: String
+    ): MemoryFactEntity? = memoryDao.findFactForAccountByCategoryAndTitle(
+        accountHandle = accountHandle.trim().lowercase().ifBlank { "guest" },
+        category = category,
+        title = title
+    )
 
     /**
-     * The Vault smart recall: ranks stored facts + session memories by keyword overlap with the
-     * user prompt and injects only the Top 5 most relevant memories so small/local models stay sharp.
+     * Per-user smart recall: ranks stored facts + session memories for this account only.
      */
     suspend fun getTopRelevantVaultMemories(
         query: String,
         threadId: Long,
+        accountHandle: String = "guest",
         limit: Int = 5
     ): List<String> {
-        val allFacts = memoryDao.getPinnedFactsSnapshot()
-        val sessions = sessionMemoryDao.getSessionMemoriesForPrompt(threadId)
+        val normalizedHandle = accountHandle.trim().lowercase().ifBlank { "guest" }
+        val allFacts = memoryDao.getPinnedFactsForAccountSnapshot(normalizedHandle)
+        val sessions = sessionMemoryDao.getSessionMemoriesForPromptForAccount(normalizedHandle, threadId)
         val queryWords = query.lowercase(java.util.Locale.US)
             .split(Regex("[^a-z0-9]+"))
             .filter { it.length >= 3 }
@@ -103,7 +117,7 @@ class IcynigmaRepository(private val db: IcynigmaDatabase) {
             val priority = (hits * 10) + if (fact.isPinned) 3 else 0
             candidates.add(
                 ScoredMemory(
-                    line = "[Vault #${fact.id} | ${fact.category}] ${fact.title}: ${fact.content}",
+                    line = "[${fact.category}] ${fact.title}: ${fact.content}",
                     score = priority,
                     timestamp = fact.updatedAt
                 )
@@ -138,11 +152,20 @@ class IcynigmaRepository(private val db: IcynigmaDatabase) {
     val allSessionMemories: Flow<List<AiSessionMemoryEntity>> =
         sessionMemoryDao.observeAllSessionMemories()
 
+    fun observeSessionMemoriesForAccount(accountHandle: String): Flow<List<AiSessionMemoryEntity>> =
+        sessionMemoryDao.observeSessionMemoriesForAccount(accountHandle.trim().lowercase().ifBlank { "guest" })
+
     fun observeSessionMemoriesForThread(threadId: Long): Flow<List<AiSessionMemoryEntity>> =
         sessionMemoryDao.observeMemoriesForThread(threadId)
 
-    suspend fun getSessionMemoriesForPrompt(threadId: Long): List<AiSessionMemoryEntity> =
-        sessionMemoryDao.getSessionMemoriesForPrompt(threadId)
+    suspend fun getSessionMemoriesForPrompt(
+        threadId: Long,
+        accountHandle: String = "guest"
+    ): List<AiSessionMemoryEntity> =
+        sessionMemoryDao.getSessionMemoriesForPromptForAccount(
+            accountHandle = accountHandle.trim().lowercase().ifBlank { "guest" },
+            threadId = threadId
+        )
 
     suspend fun saveSessionMemory(memory: AiSessionMemoryEntity): Long =
         sessionMemoryDao.insertOrUpdateMemory(memory)
@@ -230,10 +253,10 @@ class IcynigmaRepository(private val db: IcynigmaDatabase) {
         if (mcpDao.countConnectors() == 0) {
             mcpDao.insertConnector(
                 McpConnectorEntity(
-                    name = "Icynigma Graphify Memory MCP",
-                    endpointUrl = "http://127.0.0.1:3001/mcp/graphify",
+                    name = "Personal Memory MCP",
+                    endpointUrl = "http://127.0.0.1:3001/mcp/memory",
                     connectorType = "MCP_HTTP",
-                    discoveredTools = "graphify_memory_query, vault_fact_sync",
+                    discoveredTools = "personal_memory_query, vault_fact_sync",
                     isEnabled = true,
                     lastStatus = "Active (Streaming Telemetry)",
                     lastCheckedAt = System.currentTimeMillis()

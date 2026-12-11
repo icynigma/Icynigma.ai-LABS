@@ -2,7 +2,7 @@
   "name": "icynigma-ai-web",
   "private": true,
   "version": "2.1.0",
-  "description": "Icynigma.ai [R.I] v2.1 FROSTBITE Web Edition — 5-Tab AI Workspace, ControlRoom Simulator + IndexedDB Graphify DataSync, CodeReddit IDE & 4 Liquid Glass 3D Themes",
+  "description": "Icynigma.ai Web Workspace — Adaptive AI Companion, Universal API Hub, Live 3D Avatar, Per-User Memory & Linux Terminal",
   "type": "module",
   "scripts": {
     "dev": "vite --port 5173 --host",

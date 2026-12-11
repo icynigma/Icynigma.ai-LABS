@@ -1,8 +1,6 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,7 +18,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -44,7 +40,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,7 +51,6 @@ import com.example.data.local.AiSessionMemoryEntity
 import com.example.data.local.MemoryFactEntity
 import com.example.ui.AppUiState
 import com.example.ui.theme.LocalIcynigmaGlassTokens
-import kotlinx.coroutines.launch
 
 @Composable
 fun MemoryScreen(
@@ -67,15 +61,11 @@ fun MemoryScreen(
     onAddSessionMemory: (memoryKey: String, summary: String, tags: String) -> Unit,
     onTogglePinSessionMemory: (AiSessionMemoryEntity) -> Unit,
     onDeleteSessionMemory: (Long) -> Unit,
-    onSaveRogueFile: (name: String, content: String) -> Unit = { _, _ -> },
-    onReadRogueFile: (suspend (name: String) -> Result<String>)? = null,
-    onDeleteRogueFile: (name: String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val glassTokens = LocalIcynigmaGlassTokens.current
     val primaryColor = MaterialTheme.colorScheme.primary
     val onPrimaryColor = MaterialTheme.colorScheme.onPrimary
-    val secondaryColor = MaterialTheme.colorScheme.secondary
     val surfaceColor = glassTokens.panelContainerColor
     val surfaceVariantColor = MaterialTheme.colorScheme.surfaceVariant
     val onSurfaceColor = MaterialTheme.colorScheme.onSurface
@@ -87,10 +77,6 @@ fun MemoryScreen(
     var selectedTab by remember { mutableIntStateOf(0) }
     var showAddFactDialog by remember { mutableStateOf(false) }
     var showAddSessionMemoryDialog by remember { mutableStateOf(false) }
-    var editingFileName by remember { mutableStateOf<String?>(null) }
-    var editingFileContent by remember { mutableStateOf("") }
-    var showFileEditor by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
 
     Box(
         modifier = modifier
@@ -163,6 +149,35 @@ fun MemoryScreen(
                             Icon(Icons.Default.Add, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
                             Text("Add Persistent Memory Fact", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+
+                    if (state.memoryFacts.isEmpty()) {
+                        item {
+                            Surface(
+                                color = surfaceColor,
+                                border = BorderStroke(1.dp, outlineColor),
+                                shape = MaterialTheme.shapes.medium,
+                                modifier = Modifier.testTag("memory_facts_empty_state")
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(18.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = "Clean Slate Memory",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = onSurfaceColor
+                                    )
+                                    Text(
+                                        text = "Icynigma starts fresh for each profile and naturally learns your preferences, style, and goals as you talk — or you can add facts here directly.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = onSurfaceVariantColor
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -259,6 +274,35 @@ fun MemoryScreen(
                         }
                     }
 
+                    if (state.sessionMemories.isEmpty()) {
+                        item {
+                            Surface(
+                                color = surfaceColor,
+                                border = BorderStroke(1.dp, outlineColor),
+                                shape = MaterialTheme.shapes.medium,
+                                modifier = Modifier.testTag("session_memories_empty_state")
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(18.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = "No Saved Conversation Memories Yet",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = onSurfaceColor
+                                    )
+                                    Text(
+                                        text = "Session digests and `/remember` highlights will appear here exclusively for your profile.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = onSurfaceVariantColor
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     items(state.sessionMemories, key = { it.id }) { mem ->
                         Surface(
                             color = surfaceColor,
@@ -337,93 +381,6 @@ fun MemoryScreen(
                         }
                     }
                 }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    item {
-                        Button(
-                            onClick = {
-                                editingFileName = ""
-                                editingFileContent = ""
-                                showFileEditor = true
-                            },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = primaryColor,
-                                contentColor = onPrimaryColor
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("create_rogue_file_button")
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Create Rogue Workspace File", fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-
-                    items(state.rogueFiles, key = { it.name }) { file ->
-                        Surface(
-                            color = surfaceColor,
-                            border = BorderStroke(1.dp, outlineColor),
-                            shadowElevation = elevation,
-                            shape = MaterialTheme.shapes.medium,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    scope.launch {
-                                        onReadRogueFile(file.name).onSuccess { content ->
-                                            editingFileName = file.name
-                                            editingFileContent = content
-                                            showFileEditor = true
-                                        }
-                                    }
-                                }
-                                .testTag("rogue_file_${file.name}")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(
-                                    modifier = Modifier.weight(1f),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Icon(Icons.Default.Description, contentDescription = null, tint = primaryColor)
-                                    Column {
-                                        Text(
-                                            text = file.name,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = onSurfaceColor
-                                        )
-                                        Text(
-                                            text = "${file.sizeBytes} bytes • ${file.preview.replace("\n", " ")}",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = onSurfaceVariantColor,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                                IconButton(
-                                    onClick = { onDeleteRogueFile(file.name) },
-                                    modifier = Modifier.minimumInteractiveComponentSize()
-                                ) {
-                                    Icon(
-                                        Icons.Default.DeleteOutline,
-                                        contentDescription = "Delete workspace file",
-                                        tint = secondaryColor
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
             }
         }
     }
@@ -495,70 +452,6 @@ fun MemoryScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showAddFactDialog = false }) { Text("Cancel") }
-            }
-        )
-    }
-
-    if (showFileEditor) {
-        var nameInput by remember(editingFileName) { mutableStateOf(editingFileName.orEmpty()) }
-        var bodyInput by remember(editingFileContent) { mutableStateOf(editingFileContent) }
-        AlertDialog(
-            onDismissRequest = { showFileEditor = false },
-            containerColor = surfaceColor,
-            title = {
-                Text(
-                    text = if (editingFileName.isNullOrBlank()) "Create Rogue File" else "Edit ${editingFileName}",
-                    color = onSurfaceColor
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = nameInput,
-                        onValueChange = { nameInput = it },
-                        label = { Text("Filename (e.g. notes.md)") },
-                        singleLine = true,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = onSurfaceColor,
-                            unfocusedTextColor = onSurfaceColor,
-                            focusedBorderColor = primaryColor,
-                            unfocusedBorderColor = outlineColor,
-                            focusedLabelColor = primaryColor,
-                            unfocusedLabelColor = onSurfaceVariantColor
-                        )
-                    )
-                    OutlinedTextField(
-                        value = bodyInput,
-                        onValueChange = { bodyInput = it },
-                        label = { Text("File Content") },
-                        minLines = 5,
-                        maxLines = 8,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = onSurfaceColor,
-                            unfocusedTextColor = onSurfaceColor,
-                            focusedBorderColor = primaryColor,
-                            unfocusedBorderColor = outlineColor,
-                            focusedLabelColor = primaryColor,
-                            unfocusedLabelColor = onSurfaceVariantColor
-                        )
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (nameInput.isNotBlank()) {
-                            onSaveRogueFile(nameInput, bodyInput)
-                            showFileEditor = false
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = primaryColor, contentColor = onPrimaryColor)
-                ) {
-                    Text("Write File")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showFileEditor = false }) { Text("Cancel") }
             }
         )
     }

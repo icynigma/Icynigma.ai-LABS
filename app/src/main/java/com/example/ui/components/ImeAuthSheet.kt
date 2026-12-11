@@ -68,10 +68,10 @@ fun ImeAuthSheet(
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var handle by remember(activeAccount) {
-        mutableStateOf(activeAccount?.handle ?: "inomokgoko")
+        mutableStateOf(activeAccount?.handle ?: "user")
     }
     var displayName by remember(activeAccount) {
-        mutableStateOf(activeAccount?.displayName ?: "IME Operative")
+        mutableStateOf(activeAccount?.displayName ?: "Personal Profile")
     }
     var selectedAvatarId by remember(activeAccount) {
         mutableIntStateOf(activeAccount?.avatarId ?: 1)
@@ -103,12 +103,12 @@ fun ImeAuthSheet(
                     IcynigmaLogoMark(modifier = Modifier.size(28.dp))
                     Column {
                         Text(
-                            text = if (activeAccount == null) "IME Account Access" else "IME Operative Profile",
+                            text = if (activeAccount == null) "Personal Profile Sign In" else "Personal Profile",
                             style = MaterialTheme.typography.titleLarge,
                             color = onSurfaceColor
                         )
                         Text(
-                            text = "Unlocks Vision, Files, Live NIGMA-01 & Memory",
+                            text = "Unlocks your personal memory, Live 3D Voice & file tools",
                             style = MaterialTheme.typography.labelMedium,
                             color = primaryColor
                         )
@@ -192,7 +192,7 @@ fun ImeAuthSheet(
                 OutlinedTextField(
                     value = handle,
                     onValueChange = { handle = it },
-                    label = { Text("IME Handle") },
+                    label = { Text("Username") },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = onSurfaceColor,
@@ -226,7 +226,7 @@ fun ImeAuthSheet(
             }
 
             Text(
-                text = "OPERATIVE AVATAR STATES (4 MALE • 4 FEMALE)",
+                text = "AVATAR APPEARANCE (8 STYLES)",
                 style = MaterialTheme.typography.labelSmall,
                 color = onSurfaceVariantColor
             )
@@ -267,7 +267,7 @@ fun ImeAuthSheet(
                     Icon(Icons.Default.LockOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = if (activeAccount == null) "Activate IME Account" else "Save IME Profile",
+                        text = if (activeAccount == null) "Activate Profile" else "Save Profile",
                         fontWeight = FontWeight.SemiBold
                     )
                 }

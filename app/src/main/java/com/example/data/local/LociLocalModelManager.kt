@@ -365,7 +365,7 @@ class LociLocalModelManager(private val context: Context) {
             ),
             LociLocalModelSpec(
                 id = "inomokgoko/icynigma-ri:2.1",
-                title = "Icynigma [R.I] Rogue v2.1",
+                title = "Icynigma Companion 2.1",
                 filename = "inomokgoko-icynigma-ri-2.1-q4_k_m.gguf",
                 quantization = "Q4_K_M",
                 estimatedSizeLabel = "2.1 GB",
@@ -377,7 +377,7 @@ class LociLocalModelManager(private val context: Context) {
             ),
             LociLocalModelSpec(
                 id = "inomokgoko/icynigma-ri-coder:2.1",
-                title = "Icynigma [R.I] Forge Coder v2.1",
+                title = "Icynigma Builder Coder 2.1",
                 filename = "inomokgoko-icynigma-ri-coder-2.1-q4_k_m.gguf",
                 quantization = "Q4_K_M",
                 estimatedSizeLabel = "2.0 GB",
@@ -389,7 +389,7 @@ class LociLocalModelManager(private val context: Context) {
             ),
             LociLocalModelSpec(
                 id = "inomokgoko/icynigma-ri-vision:2.1",
-                title = "Icynigma [R.I] Eye Vision v2.1",
+                title = "Icynigma Vision 2.1",
                 filename = "inomokgoko-icynigma-ri-vision-2.1-q4_k_m.gguf",
                 quantization = "Q4_K_M",
                 estimatedSizeLabel = "2.8 GB",
@@ -402,7 +402,7 @@ class LociLocalModelManager(private val context: Context) {
             ),
             LociLocalModelSpec(
                 id = "inomokgoko/icynigma-ri-pulse:2.1",
-                title = "Icynigma [R.I] Pulse Studio v2.1",
+                title = "Icynigma Studio Pulse 2.1",
                 filename = "inomokgoko-icynigma-ri-pulse-2.1-q4_k_m.gguf",
                 quantization = "Q4_K_M",
                 estimatedSizeLabel = "1.9 GB",

@@ -102,6 +102,7 @@ fun LiveScreen(
     onToggleHandsFreeBargeIn: (Boolean) -> Unit,
     onUpdateCameraLuma: (Int) -> Unit,
     onToggleAutoSpeak: (Boolean) -> Unit,
+    onToggleLiveSubtitles: (Boolean) -> Unit = {},
     onOpenFaceEvolution: () -> Unit,
     onOpenImeAuth: (String?) -> Unit,
     modifier: Modifier = Modifier
@@ -193,19 +194,19 @@ fun LiveScreen(
                         }
                     }
                     Text(
-                        text = "NIGMA-01 LIVE MODE LOCKED",
+                        text = "3D LIVE VOICE & VISION",
                         style = MaterialTheme.typography.titleLarge,
                         color = onSurfaceColor,
                         textAlign = TextAlign.Center
                     )
                     Text(
-                        text = "Interactive 3D NIGMA-01 avatar, Icynigma Flow Full-Duplex Vision Call, and Neural Voice are reserved for signed-in IME Account holders.",
+                        text = "Sign in to talk face-to-face with your animated 3D companion with active eye contact, live voice, and personal memory.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = onSurfaceVariantColor,
                         textAlign = TextAlign.Center
                     )
                     Button(
-                        onClick = { onOpenImeAuth("Sign in to activate NIGMA-01 & Flow Duplex mode.") },
+                        onClick = { onOpenImeAuth("Sign in to start a Live Voice or Face-to-Face session.") },
                         colors = ButtonDefaults.buttonColors(
                             containerColor = primaryColor,
                             contentColor = onPrimaryColor
@@ -215,7 +216,7 @@ fun LiveScreen(
                             .height(48.dp)
                             .testTag("live_unlock_ime_button")
                     ) {
-                        Text("Sign In with IME Account", fontWeight = FontWeight.SemiBold)
+                        Text("Sign In to Continue", fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -336,9 +337,9 @@ fun LiveScreen(
                             label = {
                                 Text(
                                     text = if (mode == LivePersonaMode.ICYNIGMA_DUPLEX) {
-                                        "ICYNIGMA FLOW DUPLX"
+                                        "FACE-TO-FACE LIVE"
                                     } else {
-                                        "NIGMA-01 (8 STATES)"
+                                        "VOICE STAGE"
                                     },
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
@@ -441,13 +442,15 @@ fun LiveScreen(
                     }
                 }
 
-                // Voice Output & Transcript Readout Card
+                // Voice Priority Header + Toggleable Subtitles Card
                 Surface(
                     color = surfaceColor,
                     border = BorderStroke(1.dp, glassTokens.specularBorderBrush),
                     shadowElevation = if (glassTokens.isLight) 4.dp else 1.dp,
                     shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("live_transcript_card")
                 ) {
                     Column(
                         modifier = Modifier.padding(14.dp),
@@ -458,23 +461,48 @@ fun LiveScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = if (state.preferences.elevenLabsApiKey.isNotBlank() &&
-                                    state.livePersonaMode == LivePersonaMode.NIGMA_TURN
-                                ) {
-                                    "ElevenLabs Key Configured"
-                                } else {
-                                    ttsBackendLabel
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (state.preferences.liveSubtitlesEnabled) {
+                                        "Live Subtitles On"
+                                    } else {
+                                        "Spoken Voice Priority"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = primaryColor,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = if (state.preferences.elevenLabsApiKey.isNotBlank() &&
+                                        state.livePersonaMode == LivePersonaMode.NIGMA_TURN
+                                    ) {
+                                        "Expressive Voice Active"
+                                    } else {
+                                        ttsBackendLabel
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = onSurfaceVariantColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            FilterChip(
+                                selected = state.preferences.liveSubtitlesEnabled,
+                                onClick = { onToggleLiveSubtitles(!state.preferences.liveSubtitlesEnabled) },
+                                label = {
+                                    Text(
+                                        text = if (state.preferences.liveSubtitlesEnabled) "Subtitles: ON" else "Subtitles: OFF",
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
                                 },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = primaryColor
-                            )
-                            Text(
-                                text = state.activeRouteModel,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = tertiaryColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = surfaceVariantColor.copy(alpha = 0.72f),
+                                    labelColor = onSurfaceVariantColor,
+                                    selectedContainerColor = primaryColor.copy(alpha = 0.18f),
+                                    selectedLabelColor = primaryColor
+                                ),
+                                modifier = Modifier.testTag("live_subtitles_toggle")
                             )
                         }
 
@@ -486,27 +514,39 @@ fun LiveScreen(
                             )
                         }
 
-                        if (partialTranscript.isNotBlank()) {
+                        if (state.preferences.liveSubtitlesEnabled) {
+                            if (partialTranscript.isNotBlank()) {
+                                Text(
+                                    text = "You: \"$partialTranscript\"",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = positiveColor
+                                )
+                            }
+
                             Text(
-                                text = "You: \"$partialTranscript\"",
+                                text = latestAssistant.ifBlank {
+                                    if (state.livePersonaMode == LivePersonaMode.ICYNIGMA_DUPLEX) {
+                                        "Tap the call button for a natural face-to-face conversation."
+                                    } else {
+                                        "Tap the microphone below to talk with Icynigma."
+                                    }
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = positiveColor
+                                color = onSurfaceColor,
+                                maxLines = 4,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        } else {
+                            Text(
+                                text = if (duplexTelemetry.isCameraEnabled) {
+                                    "Voice-first mode with active eye contact. Turn on Subtitles above to read captions."
+                                } else {
+                                    "Voice-first mode is active. Turn on Subtitles above if you prefer on-screen text."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = onSurfaceVariantColor
                             )
                         }
-
-                        Text(
-                            text = latestAssistant.ifBlank {
-                                if (state.livePersonaMode == LivePersonaMode.ICYNIGMA_DUPLEX) {
-                                    "Tap Start Flow Call for continuous full-duplex conversation with live backchanneling, instant cut-in barge-in, and optional CameraX vision."
-                                } else {
-                                    "Tap the microphone orb below to speak with NIGMA-01."
-                                }
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = onSurfaceColor,
-                            maxLines = 4,
-                            overflow = TextOverflow.Ellipsis
-                        )
                     }
                 }
 

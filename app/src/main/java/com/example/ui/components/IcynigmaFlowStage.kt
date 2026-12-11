@@ -450,7 +450,7 @@ fun IcynigmaFlowDuplexStage(
                 }
             }
 
-            // Center Living 3D Humanized Icynigma Face (Default or AI-Evolved Custom Face)
+            // Center 3D Anime-Inspired Companion Face with Active Eye Contact
             Living3DIcynigmaPortrait(
                 liveState = liveState,
                 rmsLevel = rmsLevel,
@@ -458,6 +458,7 @@ fun IcynigmaFlowDuplexStage(
                 crestAccent = flowSecondary,
                 expression = telemetry.expression,
                 customFacePath = customFacePath,
+                isCameraEnabled = telemetry.isCameraEnabled,
                 modifier = Modifier
                     .align(Alignment.Center)
                     .size(214.dp)
@@ -548,12 +549,12 @@ fun IcynigmaFlowDuplexStage(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Visibility,
-                                contentDescription = "Live Vision active",
+                                contentDescription = "Eye contact active",
                                 tint = CryoCyan,
                                 modifier = Modifier.size(12.dp)
                             )
                             Text(
-                                text = "Luma ${telemetry.cameraLuma}",
+                                text = "Eye Contact Active",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = CryoCyan
                             )

@@ -1,155 +1,96 @@
 import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
-import { ControlRoomGraphStore, IcynigmaCoreStore } from "../storage/indexedDbStores";
-import { GraphifyDataSynchronizer, SYNC_CONSTANTS, WebDataSyncWorker } from "../sync/graphifyDataSynchronizer";
-import { WebControlRoomSimulator, executeControlRoomTask } from "../services/controlRoomEngine";
+import { IcynigmaCoreStore } from "../storage/indexedDbStores";
 import {
-  formatPostWithComments,
-  parseRedditCommentsJson,
-  parseRedditListingJson,
-  runCodeHealthAudit
-} from "../services/codeRedditClient";
-import { computeStudioBpmReport, routeWebChatPrompt, selectCrewForPrompt } from "../services/aiRouter";
-import { DEFAULT_PREFERENCES, THEME_PRESETS } from "../types/models";
+  SILENT_UNAVAILABLE_MESSAGE,
+  computeStudioBpmReport,
+  extractOrganicPreferences,
+  routeWebChatPrompt,
+  selectCrewForPrompt
+} from "../services/aiRouter";
+import {
+  DEFAULT_PREFERENCES,
+  RECOMMENDED_CONNECTORS,
+  THEME_PRESETS,
+  UNIVERSAL_API_PROVIDERS
+} from "../types/models";
 
-describe("Icynigma.ai Web Edition — Core, ControlRoom Graphify Sync & CodeReddit", () => {
-  it("synchronizes IndexedDB Core and ControlRoom Graphify idempotently with anti-echo guards", async () => {
+describe("Icynigma.ai Web Edition — Companion, Universal API Hub & Clean-Slate Memory", () => {
+  it("isolates personal memory per account handle and starts with a clean slate", async () => {
     const suffix = `${Date.now()}_${Math.random()}`;
     const core = new IcynigmaCoreStore(`core_test_${suffix}`);
-    const graph = new ControlRoomGraphStore(`graph_test_${suffix}`);
     try {
-      await core.ensureSeedData();
-      await graph.ensureSeedData();
+      await core.ensureSeedData("guest");
+      expect(await core.getAllFacts("guest")).toHaveLength(0);
+      expect(await core.getAllFacts("alex")).toHaveLength(0);
 
       await core.upsertFact({
-        category: "Studio",
-        title: "Web Mastering Target",
-        content: "Keep LUFS at -9 and key in F minor.",
+        accountHandle: "alex",
+        category: "Identity",
+        title: "Preferred Name",
+        content: "Prefers to be called Alex",
         isPinned: true,
         updatedAt: 1000
       });
 
-      await graph.upsertNode({
-        label: "Bluetooth Web Preference",
-        category: "FACT",
-        propertiesJson: JSON.stringify({ device: "Studio BT" }),
-        checkpointTag: "controlroom",
-        updatedAt: 1000
-      });
+      const alexFacts = await core.getAllFacts("alex");
+      const guestFacts = await core.getAllFacts("guest");
+      expect(alexFacts).toHaveLength(1);
+      expect(guestFacts).toHaveLength(0);
 
-      const syncer = new GraphifyDataSynchronizer(core, graph);
-      const pass1 = await syncer.synchronize("test_1", 2000);
-      expect(pass1.coreToGraphUpserts).toBeGreaterThan(0);
-      expect(pass1.graphToCoreUpserts).toBeGreaterThan(0);
-      expect(pass1.edgesLinked).toBeGreaterThan(0);
-
-      const pass2 = await syncer.synchronize("test_2", 3000);
-      const pass3 = await syncer.synchronize("test_3", 4000);
-      expect(pass2.coreToGraphUpserts).toBe(0);
-      expect(pass2.graphToCoreUpserts).toBe(0);
-      expect(pass2.edgesLinked).toBe(0);
-      expect(pass3.coreToGraphUpserts).toBe(0);
-      expect(pass3.graphToCoreUpserts).toBe(0);
-
-      const digest = await core.findSessionMemoryByKey(SYNC_CONSTANTS.KEY_GRAPH_DIGEST);
-      expect(digest).toBeDefined();
-      expect(digest?.summary).toContain("Bluetooth Web Preference");
+      const recalled = await core.getTopRelevantVaultMemories("hello", 1, 5, "guest");
+      expect(recalled).toHaveLength(0);
     } finally {
       await core.close();
-      await graph.close();
     }
   });
 
-  it("executes ControlRoom simulator task and propagates snapshot into Core recall via WebDataSyncWorker", async () => {
-    const suffix = `${Date.now()}_${Math.random()}`;
-    const core = new IcynigmaCoreStore(`core_sim_${suffix}`);
-    const graph = new ControlRoomGraphStore(`graph_sim_${suffix}`);
-    try {
-      await core.ensureSeedData();
-      await graph.ensureSeedData();
-
-      const sim = new WebControlRoomSimulator();
-      const report = await executeControlRoomTask({
-        prompt: "Open Wi-Fi settings",
-        sourceApp: "Icynigma.ai",
-        simulator: sim,
-        graphStore: graph
-      });
-      expect(report.status).toBe("SIMULATED");
-      expect(sim.getState().activeScreenTitle).toBe("Network & Wi-Fi");
-
-      const worker = new WebDataSyncWorker(core, graph);
-      const summary = await worker.runOnce("task_complete");
-      expect(summary.graphToCoreUpserts).toBeGreaterThan(0);
-
-      const recalled = await core.getTopRelevantVaultMemories("Wi-Fi Network", 1, 5);
-      expect(recalled.some((line) => line.includes("Wi-Fi") || line.includes("Network"))).toBe(true);
-    } finally {
-      await core.close();
-      await graph.close();
-    }
+  it("extracts organic user preferences naturally from conversation", () => {
+    const learned = extractOrganicPreferences("Please call me Jordan and keep answers short");
+    expect(learned.some((f) => f.title === "Preferred Name" && f.content.includes("Jordan"))).toBe(true);
+    expect(learned.some((f) => f.title === "Response Style")).toBe(true);
   });
 
-  it("parses CodeReddit listings & comments and passes module audit across all 4 themes", () => {
-    expect(THEME_PRESETS).toHaveLength(4);
-    const listingJson = JSON.stringify({
-      data: {
-        children: [
-          {
-            data: {
-              id: "xyz1",
-              title: "Building Web + Android Parity",
-              author: "inomokgoko",
-              subreddit: "programming",
-              score: 99,
-              num_comments: 12,
-              permalink: "/r/programming/comments/xyz1/parity/",
-              selftext: "Dual platform design works smoothly."
-            }
-          }
-        ]
-      }
-    });
-    const posts = parseRedditListingJson(listingJson, "programming");
-    expect(posts).toHaveLength(1);
-    expect(posts[0].codeSnippet).toContain("pub fn thread_xyz1()");
-
-    const commentsJson = JSON.stringify([
-      {},
-      { data: { children: [{ data: { author: "alice", body: "Great sync architecture!", score: 15 } }] } }
-    ]);
-    const comments = parseRedditCommentsJson(commentsJson);
-    const merged = formatPostWithComments(posts[0], comments);
-    expect(merged).toContain("mod comment_0_u_alice");
-
-    const audit = runCodeHealthAudit({
-      themeCount: THEME_PRESETS.length,
-      coreFactsCount: 4,
-      graphNodesCount: 7,
-      syncStatus: "OK"
-    });
-    expect(audit.every((a) => a.status === "PASS")).toBe(true);
-  });
-
-  it("routes offline Web prompts cleanly with Crew Switchboard and Studio BPM maths", async () => {
+  it("returns exact silent unavailable message without fallback lectures when offline", async () => {
     const suffix = `${Date.now()}_${Math.random()}`;
     const core = new IcynigmaCoreStore(`core_ai_${suffix}`);
     try {
-      await core.ensureSeedData();
-      expect(selectCrewForPrompt("fix react gradle bug").codename).toBe("THE FORGE");
+      await core.ensureSeedData("guest");
+      expect(selectCrewForPrompt("fix react gradle bug").codename).toBe("Builder");
       expect(computeStudioBpmReport(120)).toContain("500.00 ms");
 
       const res = await routeWebChatPrompt({
-        prompt: "Summarize active 2026 crew architecture",
+        prompt: "Hello there",
         threadId: 1,
         history: [],
         prefs: { ...DEFAULT_PREFERENCES, forceOfflineMode: true },
         coreStore: core
       });
-      expect(res.providerTag).toContain("Offline");
-      expect(res.reply).toContain("Offline Fallback");
+      expect(res.reply).toBe(SILENT_UNAVAILABLE_MESSAGE);
     } finally {
       await core.close();
+    }
+  });
+
+  it("exposes Spoken Voice Priority default, Universal API providers, recommendations, and 4 themes", () => {
+    expect(DEFAULT_PREFERENCES.liveSubtitlesEnabled).toBe(false);
+    expect(THEME_PRESETS).toHaveLength(4);
+    expect(RECOMMENDED_CONNECTORS.length).toBeGreaterThanOrEqual(4);
+    const providerIds = UNIVERSAL_API_PROVIDERS.map((p) => p.id);
+    for (const req of [
+      "google_ai_studio",
+      "openai",
+      "claude",
+      "claude_code",
+      "opencode",
+      "mistral",
+      "deepseek",
+      "huggingface",
+      "openrouter",
+      "groq",
+      "custom"
+    ]) {
+      expect(providerIds).toContain(req);
     }
   });
 });

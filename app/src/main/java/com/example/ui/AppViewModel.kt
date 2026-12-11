@@ -6,7 +6,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.BuildConfig
+import com.example.audio.SoundEffectsEngine
 import com.example.camera.CapturedCameraFrame
 import com.example.data.local.AiSessionMemoryEntity
 import com.example.data.local.AppPreferences
@@ -22,10 +22,11 @@ import com.example.data.local.McpConnectorEntity
 import com.example.data.local.MemoryFactEntity
 import com.example.data.local.SettingsStore
 import com.example.data.local.UserPreferencesEntity
+import com.example.data.remote.AppNetworkProxy
 import com.example.data.remote.FreeCloudLlmClient
 import com.example.data.remote.GeminiFallbackClient
 import com.example.data.remote.OllamaClient
-import com.example.data.remote.RogueWorkspaceManager
+import com.example.data.remote.UniversalLlmClient
 import com.example.data.remote.WebSearchAndMcpClient
 import com.example.domain.CrewMember
 import com.example.domain.DuplexTelemetry
@@ -36,16 +37,16 @@ import com.example.domain.HybridAiRouter
 import com.example.domain.IcynigmaDefaults
 import com.example.domain.InteractionPersonaDigest
 import com.example.domain.LivePersonaMode
+import com.example.domain.NavRoutes
 import com.example.domain.NigmaLiveState
 import com.example.domain.OllamaEndpointTarget
 import com.example.domain.OllamaModelInfo
-import com.example.controlroom.domain.ControlRoomCoordinator
-import com.example.domain.NavRoutes
 import com.example.domain.PendingAttachment
-import com.example.domain.RogueWorkspaceFile
 import com.example.domain.RouteOrigin
 import com.example.domain.StreamRoutingEvent
-import com.example.sync.DataSyncWorker
+import com.example.terminal.DaemonKind
+import com.example.terminal.LinuxTerminalEngine
+import com.example.terminal.TerminalUiState
 import com.example.ui.components.IcynigmaCameraSnapshotBridge
 import com.example.voice.TtsPlaybackState
 import com.example.voice.VoiceAndTtsEngine
@@ -64,6 +65,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 
 data class AppUiState(
     val activeAccount: ImeAccountEntity? = null,
@@ -77,7 +79,6 @@ data class AppUiState(
     val roomUserPreferences: UserPreferencesEntity? = null,
     val ggufModels: List<GgufModelEntity> = emptyList(),
     val mcpConnectors: List<McpConnectorEntity> = emptyList(),
-    val rogueFiles: List<RogueWorkspaceFile> = emptyList(),
     val discoveredOllamaModels: List<OllamaModelInfo> = emptyList(),
     val isOllamaReachable: Boolean = false,
     val isScanningOllama: Boolean = false,
@@ -123,8 +124,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val geminiClient = GeminiFallbackClient()
     private val freeCloudLlmClient = FreeCloudLlmClient()
     private val webAndMcpClient = WebSearchAndMcpClient()
-    private val rogueWorkspace = RogueWorkspaceManager(application)
+    private val universalLlmClient = UniversalLlmClient()
     val lociModelManager = LociLocalModelManager(application)
+    val linuxTerminalEngine = LinuxTerminalEngine(application)
+    val terminalState: StateFlow<TerminalUiState> = linuxTerminalEngine.state
     private val router = HybridAiRouter(
         context = application,
         repository = repository,
@@ -132,15 +135,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         geminiClient = geminiClient,
         freeCloudLlmClient = freeCloudLlmClient,
         webAndMcpClient = webAndMcpClient,
-        rogueWorkspace = rogueWorkspace,
-        lociModelManager = lociModelManager
+        lociModelManager = lociModelManager,
+        universalLlmClient = universalLlmClient
     )
     val voiceEngine = VoiceAndTtsEngine(application)
     private val faceEvolutionEngine = FaceEvolutionEngine(application)
     val ttsState: StateFlow<TtsPlaybackState> = voiceEngine.androidTtsService.state
     val duplexTelemetry: StateFlow<DuplexTelemetry> = voiceEngine.duplexTelemetry
     val cameraSnapshotBridge = IcynigmaCameraSnapshotBridge()
-    private val controlRoomCoordinator = ControlRoomCoordinator.getInstance(application)
 
     private val activeThreadId = MutableStateFlow<Long?>(null)
     private val ephemeralState = MutableStateFlow(EphemeralUiState())
@@ -172,7 +174,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val statusBanner: String? = null,
         val showImeAuthSheet: Boolean = false,
         val gateReasonText: String? = null,
-        val rogueFiles: List<RogueWorkspaceFile> = emptyList(),
         val livePersonaMode: LivePersonaMode = LivePersonaMode.NIGMA_TURN,
         val forceOfflineMode: Boolean = false,
         val showFaceEvolutionSheet: Boolean = false,
@@ -191,9 +192,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val roomPrefs: UserPreferencesEntity? = null
     )
 
+    private val accountScopedFactsFlow = repository.activeAccount.flatMapLatest { acc ->
+        repository.observeMemoryFactsForAccount(acc?.handle ?: "guest")
+    }
+
+    private val accountScopedSessionMemoriesFlow = repository.activeAccount.flatMapLatest { acc ->
+        repository.observeSessionMemoriesForAccount(acc?.handle ?: "guest")
+    }
+
     private val roomMemoryBundleFlow = combine(
-        repository.memoryFacts,
-        repository.allSessionMemories,
+        accountScopedFactsFlow,
+        accountScopedSessionMemoriesFlow,
         repository.roomUserPreferences
     ) { facts, sessions, roomPrefs ->
         RoomMemoryBundle(facts = facts, sessionMemories = sessions, roomPrefs = roomPrefs)
@@ -242,7 +251,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             roomUserPreferences = memoryBundle.roomPrefs,
             ggufModels = ggufs,
             mcpConnectors = mcps,
-            rogueFiles = eph.rogueFiles,
             discoveredOllamaModels = eph.discoveredOllamaModels,
             isOllamaReachable = eph.isOllamaReachable,
             isScanningOllama = eph.isScanningOllama,
@@ -293,6 +301,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             settingsStore.preferences.collect { prefs ->
+                SoundEffectsEngine.isEnabled = prefs.soundEffectsEnabled
+                AppNetworkProxy.configure(prefs.torRoutingEnabled, prefs.torSocksPort)
                 voiceEngine.androidTtsService.setSpeechRate(prefs.ttsSpeechRate)
                 voiceEngine.androidTtsService.setPitch(prefs.ttsPitch)
                 repository.syncPreferencesFromAppPrefs(
@@ -301,7 +311,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
         }
-        refreshRogueFiles()
         scanOllamaModels()
     }
 
@@ -430,9 +439,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun createNewThread() {
         viewModelScope.launch {
-            val id = repository.createThread("R.I Session ${uiState.value.threads.size + 1}")
+            val id = repository.createThread("Conversation ${uiState.value.threads.size + 1}")
             activeThreadId.value = id
-            ephemeralState.update { it.copy(lockedCrew = null, statusBanner = "Started fresh R.I session") }
+            ephemeralState.update { it.copy(lockedCrew = null, statusBanner = "Started a fresh conversation") }
         }
     }
 
@@ -539,19 +548,24 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val rawPrompt = (overridePrompt ?: state.composerText).trim()
         if (rawPrompt.isEmpty() || (state.isGenerating && !isFullDuplexTurn)) return
 
-        // Handle v2.1 FROSTBITE slash commands before model inference
-        if (overridePrompt == null && rawPrompt.startsWith("/")) {
-            val handled = handleSlashCommand(rawPrompt, state)
+        // Handle shell prefix (!) or slash commands before model inference
+        if (overridePrompt == null && (rawPrompt.startsWith("/") || rawPrompt.startsWith("!"))) {
+            val normalizedRaw = if (rawPrompt.startsWith("!")) {
+                "/sh ${rawPrompt.removePrefix("!").trim()}"
+            } else {
+                rawPrompt
+            }
+            val handled = handleSlashCommand(normalizedRaw, state)
             if (handled.consumed) {
                 ephemeralState.update { it.copy(composerText = "", errorMessage = null) }
                 if (handled.rewrittenPrompt == null) return
             }
         }
 
-        val isCouncilCommand = rawPrompt.lowercase().startsWith("/council")
+        val isCouncilCommand = rawPrompt.lowercase(Locale.US).startsWith("/council")
         val useCouncil = isCouncilCommand || state.councilModeNextPrompt
         val crewFromSlash = if (rawPrompt.startsWith("/")) {
-            val cmdToken = rawPrompt.substringBefore(' ').lowercase()
+            val cmdToken = rawPrompt.substringBefore(' ').lowercase(Locale.US)
             CrewMember.fromCommandToken(cmdToken)
         } else {
             null
@@ -564,6 +578,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (prompt.isEmpty()) return
 
         val rawAttachment = overrideAttachment ?: state.pendingAttachment
+        val currentAccountHandle = state.activeAccount?.handle ?: "guest"
 
         // Strict Guest Gating
         if (!state.isImeSignedIn) {
@@ -572,7 +587,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 return
             }
             if (rawAttachment != null) {
-                openImeAuthSheet("Attachments are restricted to signed-in IME Accounts.")
+                openImeAuthSheet("Attachments require a signed-in personal profile.")
                 return
             }
         }
@@ -595,12 +610,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
         generationJob?.cancel()
         generationJob = viewModelScope.launch {
-            val threadId = state.activeThreadId ?: repository.createThread("R.I Session").also {
+            val threadId = state.activeThreadId ?: repository.createThread("Conversation").also {
                 activeThreadId.value = it
             }
             val historySnapshot = repository.getMessagesSnapshot(threadId)
             if (historySnapshot.isEmpty()) {
                 repository.renameThread(threadId, prompt.take(36))
+            }
+
+            if (state.isImeSignedIn) {
+                learnUserPreferencesFromConversation(currentAccountHandle, prompt)
             }
 
             repository.insertMessage(
@@ -618,7 +637,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     threadId = threadId,
                     role = "assistant",
                     content = "",
-                    providerTag = if (useCouncil) "THE COUNCIL • Convening..." else "Switchboard Routing..."
+                    providerTag = if (useCouncil) "Council" else "Icynigma"
                 )
             )
 
@@ -642,6 +661,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         attachment = attachment,
                         prefs = state.preferences,
                         isImeSignedIn = state.isImeSignedIn,
+                        accountHandle = currentAccountHandle,
                         forceOfflineMode = state.forceOfflineMode
                     )
                 } else {
@@ -652,6 +672,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         attachment = attachment,
                         prefs = state.preferences,
                         isImeSignedIn = state.isImeSignedIn,
+                        accountHandle = currentAccountHandle,
                         forceWebSearch = forceWeb,
                         preferGeminiVision = preferGeminiVision,
                         lockedCrew = effectiveLockedCrew,
@@ -677,7 +698,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                             )
                         }
                         is StreamRoutingEvent.RouteSelected -> {
-                            currentTag = "${event.origin.label} (${event.modelLabel})"
+                            currentTag = event.modelLabel
                             ephemeralState.update {
                                 it.copy(
                                     activeRouteOrigin = event.origin,
@@ -711,14 +732,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 }
 
                 val finalText = accumulated.toString().ifBlank {
-                    "No response text received from model."
+                    HybridAiRouter.SILENT_UNAVAILABLE_MESSAGE
                 }
                 repository.updateMessage(assistantMsgId, finalText, currentTag, currentTrace)
 
                 val threadTitle = state.threads.firstOrNull { it.id == threadId }?.title ?: prompt.take(36)
-                if (state.isImeSignedIn && accumulated.isNotBlank()) {
+                if (state.isImeSignedIn && finalText != HybridAiRouter.SILENT_UNAVAILABLE_MESSAGE) {
                     repository.saveSessionMemory(
                         AiSessionMemoryEntity(
+                            accountHandle = currentAccountHandle,
                             threadId = threadId,
                             sessionTitle = threadTitle,
                             memoryKey = prompt.take(40),
@@ -730,16 +752,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
 
-                // The Journal — auto-save every conversation turn to Markdown
-                if (accumulated.isNotBlank()) {
-                    rogueWorkspace.appendJournalTurn(
-                        sessionTitle = threadTitle,
-                        crewCodename = chosenCrewCodename,
-                        userPrompt = prompt,
-                        assistantReply = finalText
-                    )
-                    refreshRogueFiles()
-                }
+                SoundEffectsEngine.playUiSuccess()
 
                 if (isFullDuplexTurn && state.isImeSignedIn) {
                     voiceEngine.finishDuplexResponse(
@@ -759,23 +772,65 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             } catch (e: CancellationException) {
                 if (speakResponseAfter && !isFullDuplexTurn) voiceEngine.setIdleState()
                 throw e
-            } catch (e: Exception) {
-                val errText = e.localizedMessage ?: "Generation failed."
+            } catch (_: Exception) {
+                val safeText = accumulated.toString().ifBlank { HybridAiRouter.SILENT_UNAVAILABLE_MESSAGE }
                 repository.updateMessage(
                     assistantMsgId,
-                    if (accumulated.isNotBlank()) accumulated.toString() else "Error: $errText",
-                    "Error",
+                    safeText,
+                    currentTag,
                     currentTrace
                 )
-                ephemeralState.update { it.copy(errorMessage = errText) }
+                SoundEffectsEngine.playUiError()
                 if (isFullDuplexTurn) {
-                    voiceEngine.finishDuplexResponse("", autoSpeakEnabled = false)
+                    voiceEngine.finishDuplexResponse(safeText, autoSpeakEnabled = state.preferences.voiceAutoSpeak)
                 } else if (speakResponseAfter) {
                     voiceEngine.setIdleState()
                 }
             } finally {
                 ephemeralState.update { it.copy(isGenerating = false) }
             }
+        }
+    }
+
+    private suspend fun learnUserPreferencesFromConversation(accountHandle: String, prompt: String) {
+        val clean = prompt.trim()
+        if (clean.length < 4) return
+        val lower = clean.lowercase(Locale.US)
+        val normalizedAccount = accountHandle.trim().lowercase(Locale.US).ifBlank { "guest" }
+
+        suspend fun savePreferenceFact(title: String, content: String) {
+            val existing = repository.findFactForAccount(normalizedAccount, "Preference", title)
+            if (existing != null) {
+                repository.updateMemoryFact(
+                    existing.copy(content = content, isPinned = true, updatedAt = System.currentTimeMillis())
+                )
+            } else {
+                repository.saveMemoryFact(
+                    MemoryFactEntity(
+                        accountHandle = normalizedAccount,
+                        category = "Preference",
+                        title = title,
+                        content = content,
+                        isPinned = true
+                    )
+                )
+            }
+        }
+
+        val nameMatch = Regex("(?:call me|my name is)\\s+([A-Za-z][A-Za-z0-9_-]{1,24})", RegexOption.IGNORE_CASE)
+            .find(clean)
+        if (nameMatch != null) {
+            val preferredName = nameMatch.groupValues[1].trim()
+            savePreferenceFact("Preferred Name", preferredName)
+        }
+
+        when {
+            lower.contains("keep it short") || lower.contains("be brief") || lower.contains("short answer") ->
+                savePreferenceFact("Response Style", "Concise and direct replies")
+            lower.contains("explain in detail") || lower.contains("step by step") ->
+                savePreferenceFact("Response Style", "Detailed step-by-step explanations")
+            lower.contains("talk casually") || lower.contains("be casual") ->
+                savePreferenceFact("Tone Preference", "Warm and casual tone")
         }
     }
 
@@ -786,10 +841,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun handleSlashCommand(raw: String, state: AppUiState): SlashHandleResult {
         val parts = raw.split(Regex("\\s+"), limit = 2)
-        val cmd = parts[0].lowercase(java.util.Locale.US)
+        val cmd = parts[0].lowercase(Locale.US)
         val arg = parts.getOrNull(1)?.trim().orEmpty()
 
-        // Crew locks: /oracle, /rogue, /forge, /eye, /pulse
+        // Persona modes: /oracle, /rogue, /forge, /eye, /pulse
         val crew = CrewMember.fromCommandToken(cmd)
         if (crew != null) {
             return if (arg.isBlank()) {
@@ -832,53 +887,35 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 if (arg.isBlank()) {
                     postLocalToolMessage("Vault", "Usage: `/remember <fact to save>`")
                 } else if (!state.isImeSignedIn) {
-                    openImeAuthSheet("The Vault memory storage requires a signed-in IME Account.")
+                    openImeAuthSheet("Personal memory storage requires a signed-in profile.")
                 } else {
                     addMemoryFact("Vault", arg.take(48), arg)
-                    postLocalToolMessage("Vault /remember", "Saved to Vault: \"$arg\"")
+                    postLocalToolMessage("Vault /remember", "Remembered: \"$arg\"")
                 }
                 SlashHandleResult(consumed = true)
             }
             "/memories" -> {
                 val listText = if (state.memoryFacts.isEmpty()) {
-                    "The Vault is empty. Use `/remember <fact>` to store persistent memories."
+                    "Your personal memory is currently a clean slate. Use `/remember <fact>` or talk naturally to build preferences."
                 } else {
                     buildString {
-                        appendLine("## THE VAULT (${state.memoryFacts.size} Memories)")
+                        appendLine("## PERSONAL MEMORY (${state.memoryFacts.size})")
                         state.memoryFacts.forEach { fact ->
                             appendLine("- **#${fact.id}** [${fact.category}] **${fact.title}**: ${fact.content}")
                         }
                         append("\nUse `/forget <id>` to remove any entry.")
                     }
                 }
-                postLocalToolMessage("Vault /memories", listText)
+                postLocalToolMessage("Personal Memory", listText)
                 SlashHandleResult(consumed = true)
             }
             "/forget" -> {
                 val id = arg.toLongOrNull()
                 if (id == null) {
-                    postLocalToolMessage("Vault /forget", "Usage: `/forget <numeric id>` (check IDs with `/memories`)")
+                    postLocalToolMessage("Memory /forget", "Usage: `/forget <numeric id>` (check IDs with `/memories`)")
                 } else {
                     deleteMemoryFact(id)
-                    postLocalToolMessage("Vault /forget #$id", "Deleted Vault memory #$id.")
-                }
-                SlashHandleResult(consumed = true)
-            }
-            "/save" -> {
-                val lastReply = state.messages.lastOrNull { it.role == "assistant" && it.content.isNotBlank() }?.content
-                if (lastReply.isNullOrBlank()) {
-                    postLocalToolMessage("Journal /save", "No assistant reply yet to export.")
-                } else {
-                    viewModelScope.launch {
-                        rogueWorkspace.exportAnswerToJournal(arg.ifBlank { null }, lastReply)
-                            .onSuccess { msg ->
-                                refreshRogueFiles()
-                                postLocalToolMessage("Journal /save", msg)
-                            }
-                            .onFailure { err ->
-                                ephemeralState.update { it.copy(errorMessage = err.message) }
-                            }
-                    }
+                    postLocalToolMessage("Memory /forget #$id", "Removed memory #$id.")
                 }
                 SlashHandleResult(consumed = true)
             }
@@ -889,10 +926,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     viewModelScope.launch {
                         webAndMcpClient.readWebpage(arg)
                             .onSuccess { md ->
-                                postLocalToolMessage("Jina Web Reader ($arg)", md)
+                                postLocalToolMessage("Web Reader ($arg)", md)
                             }
-                            .onFailure { err ->
-                                postLocalToolMessage("Web Reader Error", "Failed to read `$arg`: ${err.message ?: "Unreachable"}")
+                            .onFailure {
+                                postLocalToolMessage("Web Reader", HybridAiRouter.SILENT_UNAVAILABLE_MESSAGE)
                             }
                     }
                 }
@@ -900,13 +937,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
             "/mcp" -> {
                 if (!state.isImeSignedIn) {
-                    openImeAuthSheet("MCP tool execution requires a signed-in IME Account.")
+                    openImeAuthSheet("Connected tools require a signed-in profile.")
                 } else if (arg.isBlank()) {
                     postLocalToolMessage("MCP Bridge", "Usage: `/mcp <query>`")
                 } else {
                     val activeConnector = state.mcpConnectors.firstOrNull { it.isEnabled }
                     if (activeConnector == null) {
-                        postLocalToolMessage("MCP Bridge", "No enabled MCP or REST connector found. Enable one in Settings.")
+                        postLocalToolMessage("MCP Bridge", "No enabled connector found. Enable one in Settings.")
                     } else {
                         val toolName = activeConnector.discoveredTools
                             .split(",")
@@ -919,140 +956,86 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                                 toolName = toolName,
                                 queryInput = arg
                             ).onSuccess { out ->
-                                postLocalToolMessage("MCP [${activeConnector.name} / $toolName]", out)
-                            }.onFailure { err ->
-                                postLocalToolMessage("MCP Error [${activeConnector.name}]", err.message ?: "Execution failed")
+                                postLocalToolMessage("${activeConnector.name} / $toolName", out)
+                            }.onFailure {
+                                postLocalToolMessage(activeConnector.name, HybridAiRouter.SILENT_UNAVAILABLE_MESSAGE)
                             }
                         }
                     }
                 }
                 SlashHandleResult(consumed = true)
             }
-            "/doctor" -> {
-                runCrewDoctorToChat()
-                SlashHandleResult(consumed = true)
-            }
-            "/control" -> {
+            "/terminal" -> {
                 if (arg.isBlank()) {
-                    ephemeralState.update { it.copy(pendingSideRoute = NavRoutes.CONTROLROOM) }
+                    openTerminal()
                 } else {
                     viewModelScope.launch {
-                        val report = controlRoomCoordinator.executeCommand(
-                            prompt = arg,
-                            sourceApp = "Icynigma.ai",
-                            prefs = state.preferences,
-                            forceSimulator = state.forceOfflineMode
-                        )
-                        val body = buildString {
-                            appendLine("## CONTROLROOM DEVICE ACTION (`${report.status}`)")
-                            appendLine("**Task:** ${report.prompt}")
-                            appendLine("**Mode:** ${report.executionMode} • **Planner:** ${report.engineUsed}")
-                            appendLine()
-                            report.stepLogs.forEach { appendLine("- $it") }
-                            appendLine()
-                            append(report.summary)
-                        }
-                        postLocalToolMessage("ControlRoom /control", body)
+                        val out = linuxTerminalEngine.runCommand(arg)
+                        postLocalToolMessage("Terminal `$arg`", "```\n$out\n```")
                     }
                 }
                 SlashHandleResult(consumed = true)
             }
-            "/controlroom" -> {
-                ephemeralState.update { it.copy(pendingSideRoute = NavRoutes.CONTROLROOM) }
+            "/sh" -> {
+                if (arg.isBlank()) {
+                    openTerminal()
+                } else {
+                    viewModelScope.launch {
+                        val out = linuxTerminalEngine.runCommand(arg)
+                        postLocalToolMessage("Shell `$arg`", "```\n$out\n```")
+                    }
+                }
                 SlashHandleResult(consumed = true)
             }
-            "/codereddit" -> {
-                ephemeralState.update { it.copy(pendingSideRoute = NavRoutes.CODEREDDIT) }
+            "/tor" -> {
+                val enable = when (arg.lowercase(Locale.US)) {
+                    "on", "enable", "true", "1" -> true
+                    "off", "disable", "false", "0" -> false
+                    else -> !state.preferences.torRoutingEnabled
+                }
+                setTorRouting(enable, state.preferences.torSocksPort)
+                postLocalToolMessage(
+                    "Tor Routing",
+                    if (enable) "Tor SOCKS5 proxy enabled on 127.0.0.1:${state.preferences.torSocksPort}." else "Tor proxy routing disabled."
+                )
                 SlashHandleResult(consumed = true)
             }
             "/help" -> {
                 val helpText = buildString {
-                    appendLine("## ICYNIGMA.AI [R.I] v2.1 FROSTBITE — COMMANDS")
-                    appendLine("- **`/oracle`, `/rogue`, `/forge`, `/eye`, `/pulse`** — Lock to one crew member (or prefix a question)")
-                    appendLine("- **`/auto`** — Restore Switchboard sticky auto-routing")
-                    appendLine("- **`/council <question>`** — Convene the crew & synthesize disagreements")
-                    appendLine("- **`/control <task>` · `/controlroom`** — Automate Android UI via ControlRoom & Room Graphify")
-                    appendLine("- **`/codereddit`** — Open the CodeReddit IDE side utility")
-                    appendLine("- **`/bpm 113` · `/key F minor` · `/tap`** — Offline Studio music maths")
-                    appendLine("- **`/remember <fact>` · `/memories` · `/forget <id>`** — Manage Vault memory")
-                    appendLine("- **`/read <url>` · `/mcp <query>`** — Live Webpage Reader & MCP Tool Runner")
-                    appendLine("- **`/save [name]` · `/new`** — Export last reply to Journal / start fresh session")
-                    appendLine("- **`/doctor`** — Inspect Ollama crew models & Free Cloud LLM readiness")
+                    appendLine("## ICYNIGMA COMMANDS")
+                    appendLine("- **`/oracle`, `/rogue`, `/forge`, `/eye`, `/pulse`** — Switch companion focus")
+                    appendLine("- **`/auto`** — Restore automatic persona switching")
+                    appendLine("- **`/council <question>`** — Gather multiple perspectives cleanly")
+                    appendLine("- **`/terminal` · `/sh <cmd>` · `!<cmd>`** — Open or run commands in the Linux Terminal")
+                    appendLine("- **`/tor on|off`** — Toggle Tor SOCKS5 routing for external requests")
+                    appendLine("- **`/bpm 113` · `/key F minor` · `/tap`** — Music tempo & key helpers")
+                    appendLine("- **`/remember <fact>` · `/memories` · `/forget <id>`** — Manage your personal memory")
+                    appendLine("- **`/read <url>` · `/mcp <query>` · `/new`** — Webpage reader, MCP runner & fresh conversation")
                 }
-                postLocalToolMessage("FROSTBITE /help", helpText)
+                postLocalToolMessage("Commands", helpText)
                 SlashHandleResult(consumed = true)
             }
             else -> SlashHandleResult(consumed = false, rewrittenPrompt = raw)
         }
     }
 
-    fun consumePendingSideRoute() {
-        ephemeralState.update { it.copy(pendingSideRoute = null) }
+    fun openTerminal() {
+        SoundEffectsEngine.playRouteSwitch()
+        ephemeralState.update { it.copy(pendingSideRoute = NavRoutes.TERMINAL) }
     }
 
-    fun runCrewDoctorToChat() {
-        viewModelScope.launch {
-            val stateSnapshot = uiState.value
-            val prefs = stateSnapshot.preferences
-            val allowCloud = !stateSnapshot.forceOfflineMode && HybridAiRouter.isInternetAvailable(getApplication())
-            val discovery = ollamaClient.resolveEndpointAndFetchTags(
-                context = getApplication(),
-                customOverrideUrl = prefs.ollamaBaseUrl,
-                autoConnectEnabled = prefs.ollamaAutoConnect,
-                allowCloudEndpoints = allowCloud
-            )
-            resolvedOllamaEndpoint = discovery.endpoint
-            val discovered = discovery.models
-            val installedLower = discovered.map { it.name.lowercase(java.util.Locale.US) }.toSet()
-            val hasCloudKey = !BuildConfig.OLLAMA_API_KEY.isBlank() &&
-                !BuildConfig.OLLAMA_API_KEY.endsWith("_DEFAULT_VALUE", ignoreCase = true)
-            val hasSharedHost = !BuildConfig.OLLAMA_SHARED_HOST.isBlank() &&
-                !BuildConfig.OLLAMA_SHARED_HOST.endsWith("_DEFAULT_VALUE", ignoreCase = true)
-            val loci = lociModelManager.runtimeState.value
-            val hw = loci.hardware
+    fun notifyRouteSelected() {
+        SoundEffectsEngine.playRouteSwitch()
+    }
 
-            val report = buildString {
-                appendLine("## ICYNIGMA.AI [R.I] v2.1 FROSTBITE — DOCTOR")
-                appendLine("**Loci Local AI Agent:** ACTIVE (`${loci.loadedModelLabel}` • ${hw.availableRamMb}/${hw.totalRamMb} MB RAM • ${hw.cpuCores} cores • Quant `${hw.recommendedQuant}`)")
-                appendLine(
-                    "**Zero-URL Ollama Auto-Connect:** ${
-                        discovery.endpoint?.let { "ONLINE via ${it.sourceLabel} (${discovered.size} models)" }
-                            ?: "STANDBY (Loci Offline Agent Active)"
-                    }"
-                )
-                appendLine("- **Ollama Cloud Secret (`OLLAMA_API_KEY`):** ${if (hasCloudKey) "Configured" else "Not configured"}")
-                appendLine("- **Shared Ollama Secret (`OLLAMA_SHARED_HOST`):** ${if (hasSharedHost) "Configured" else "Not configured"}")
-                appendLine("- **Local/LAN Auto-Discovery:** ${if (prefs.ollamaAutoConnect) "Enabled" else "Disabled"}")
-                appendLine("- **Network Mode:** ${if (allowCloud) "Hybrid Online + Local" else "100% Offline Local Mode"}")
-                appendLine()
-                appendLine("### 5-Member Crew Check (inomokgoko Defaults)")
-                CrewMember.entries.forEach { member ->
-                    val has21 = member.primaryTag.lowercase(java.util.Locale.US) in installedLower
-                    val hasBase = member.baseTag.lowercase(java.util.Locale.US) in installedLower
-                    val lociItem = loci.models.firstOrNull { it.spec.id.equals(member.primaryTag, true) }
-                    val status = when {
-                        has21 -> "[ok] ${member.primaryTag} (Ollama)"
-                        hasBase -> "[base only] ${member.baseTag}"
-                        lociItem != null -> "[Loci ${lociItem.status.name.lowercase()}] ${member.primaryTag}"
-                        else -> "[offline agent ready] ${member.primaryTag}"
-                    }
-                    appendLine("- **${member.codename}** (${member.runsOn}): $status")
-                }
-                appendLine()
-                appendLine("### Free Cloud Backends")
-                appendLine("- **Firebase Gemini Free Tier**: ${if (prefs.geminiFallbackEnabled) "READY (`gemini-3.8-flash` -> `gemini-3.5-flash-lite`)" else "Disabled"}")
-                appendLine("- **Pollinations Zero-Key**: READY (`pollinations/openai`)")
-                appendLine("- **OpenRouter (:free)**: ${if (prefs.openRouterApiKey.isNotBlank()) "Key Configured" else "Optional key empty"}")
-                append("- **Groq Free LPU**: ${if (prefs.groqApiKey.isNotBlank()) "Key Configured" else "Optional key empty"}")
-            }
-            postLocalToolMessage("FROSTBITE Doctor", report)
-        }
+    fun consumePendingSideRoute() {
+        ephemeralState.update { it.copy(pendingSideRoute = null) }
     }
 
     private fun postLocalToolMessage(toolLabel: String, markdownBody: String) {
         viewModelScope.launch {
             val state = uiState.value
-            val threadId = state.activeThreadId ?: repository.createThread("R.I Session").also {
+            val threadId = state.activeThreadId ?: repository.createThread("Conversation").also {
                 activeThreadId.value = it
             }
             repository.insertMessage(
@@ -1060,7 +1043,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     threadId = threadId,
                     role = "assistant",
                     content = markdownBody,
-                    providerTag = "${RouteOrigin.TOOL_BRIDGE.label} ($toolLabel)",
+                    providerTag = toolLabel,
                     toolTrace = toolLabel
                 )
             )
@@ -1374,44 +1357,46 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { repository.deleteGguf(id) }
     }
 
-    // Memory & Rogue Workspace CRUD
+    // Personal Per-User Memory CRUD
     fun addMemoryFact(category: String, title: String, content: String) {
         if (title.isBlank() || content.isBlank()) return
+        val handle = uiState.value.activeAccount?.handle ?: "guest"
         viewModelScope.launch {
             repository.saveMemoryFact(
                 MemoryFactEntity(
+                    accountHandle = handle,
                     category = category,
                     title = title.trim(),
                     content = content.trim(),
                     isPinned = true
                 )
             )
-            DataSyncWorker.triggerImmediateSync(getApplication(), DataSyncWorker.REASON_CORE_MEMORY_UPDATED)
+            SoundEffectsEngine.playUiConfirm()
         }
     }
 
     fun togglePinMemoryFact(fact: MemoryFactEntity) {
         viewModelScope.launch {
             repository.updateMemoryFact(fact.copy(isPinned = !fact.isPinned, updatedAt = System.currentTimeMillis()))
-            DataSyncWorker.triggerImmediateSync(getApplication(), DataSyncWorker.REASON_CORE_MEMORY_UPDATED)
         }
     }
 
     fun deleteMemoryFact(id: Long) {
         viewModelScope.launch {
             repository.deleteMemoryFact(id)
-            DataSyncWorker.triggerImmediateSync(getApplication(), DataSyncWorker.REASON_CORE_MEMORY_UPDATED)
         }
     }
 
     fun addSessionMemory(memoryKey: String, summary: String, tags: String) {
         if (memoryKey.isBlank() || summary.isBlank()) return
         val state = uiState.value
+        val handle = state.activeAccount?.handle ?: "guest"
         val threadId = state.activeThreadId ?: state.threads.firstOrNull()?.id ?: 1L
-        val sessionTitle = state.threads.firstOrNull { it.id == threadId }?.title ?: "R.I Session"
+        val sessionTitle = state.threads.firstOrNull { it.id == threadId }?.title ?: "Conversation"
         viewModelScope.launch {
             repository.saveSessionMemory(
                 AiSessionMemoryEntity(
+                    accountHandle = handle,
                     threadId = threadId,
                     sessionTitle = sessionTitle,
                     memoryKey = memoryKey.trim(),
@@ -1421,56 +1406,85 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     isPinned = true
                 )
             )
-            DataSyncWorker.triggerImmediateSync(getApplication(), DataSyncWorker.REASON_CORE_MEMORY_UPDATED)
         }
     }
 
     fun togglePinSessionMemory(memory: AiSessionMemoryEntity) {
         viewModelScope.launch {
             repository.togglePinSessionMemory(memory.id, memory.isPinned)
-            DataSyncWorker.triggerImmediateSync(getApplication(), DataSyncWorker.REASON_CORE_MEMORY_UPDATED)
         }
     }
 
     fun deleteSessionMemory(id: Long) {
         viewModelScope.launch {
             repository.deleteSessionMemory(id)
-            DataSyncWorker.triggerImmediateSync(getApplication(), DataSyncWorker.REASON_CORE_MEMORY_UPDATED)
         }
     }
 
-    fun refreshRogueFiles() {
+    // Linux Terminal & Direct App Line
+    fun executeTerminalCommand(command: String) {
         viewModelScope.launch {
-            val files = rogueWorkspace.listFiles()
-            ephemeralState.update { it.copy(rogueFiles = files) }
+            linuxTerminalEngine.runCommand(command)
         }
     }
 
-    fun saveRogueFile(name: String, content: String) {
+    fun clearTerminalOutput() {
+        linuxTerminalEngine.clearOutput()
+    }
+
+    fun startTerminalDaemon(kind: DaemonKind) {
+        linuxTerminalEngine.startDaemon(kind)
+    }
+
+    fun stopTerminalDaemon(kind: DaemonKind) {
+        linuxTerminalEngine.stopDaemon(kind)
+    }
+
+    fun refreshTerminalPorts() {
+        linuxTerminalEngine.refreshDaemonPortsAsync()
+    }
+
+    fun bindTerminalOllama() {
         viewModelScope.launch {
-            rogueWorkspace.createOrUpdateFile(name, content)
-                .onSuccess { msg ->
-                    refreshRogueFiles()
-                    ephemeralState.update { it.copy(statusBanner = msg) }
-                }
-                .onFailure { err ->
-                    ephemeralState.update { it.copy(errorMessage = err.message) }
-                }
+            settingsStore.updateOllamaBaseUrl("http://127.0.0.1:11434")
+            settingsStore.setOllamaAutoConnect(true)
+            SoundEffectsEngine.playUiConfirm()
+            ephemeralState.update { it.copy(statusBanner = "App connected directly to terminal Ollama (127.0.0.1:11434)") }
+            scanOllamaModels()
         }
     }
 
-    suspend fun readRogueFile(name: String): Result<String> = rogueWorkspace.readFile(name)
-
-    fun deleteRogueFile(name: String) {
+    fun bindTerminalLlamaServer(port: Int = 8080) {
         viewModelScope.launch {
-            rogueWorkspace.deleteFile(name)
-                .onSuccess { msg ->
-                    refreshRogueFiles()
-                    ephemeralState.update { it.copy(statusBanner = msg) }
-                }
-                .onFailure { err ->
-                    ephemeralState.update { it.copy(errorMessage = err.message) }
-                }
+            val prefs = uiState.value.preferences
+            val llamaUrl = "http://127.0.0.1:$port/v1"
+            settingsStore.updateUniversalProviderConfig(
+                activeProvider = "custom",
+                googleAiStudioApiKey = prefs.googleAiStudioApiKey,
+                openAiApiKey = prefs.openAiApiKey,
+                claudeApiKey = prefs.claudeApiKey,
+                openCodeApiKey = prefs.openCodeApiKey,
+                mistralApiKey = prefs.mistralApiKey,
+                deepSeekApiKey = prefs.deepSeekApiKey,
+                huggingFaceApiKey = prefs.huggingFaceApiKey,
+                openRouterApiKey = prefs.openRouterApiKey,
+                customApiBaseUrl = llamaUrl,
+                customApiKey = prefs.customApiKey,
+                customApiModel = prefs.customApiModel.ifBlank { "local-gguf" }
+            )
+            SoundEffectsEngine.playUiConfirm()
+            ephemeralState.update { it.copy(statusBanner = "App routed to terminal llama-server ($llamaUrl)") }
+        }
+    }
+
+    fun askAiAboutTerminalOutput() {
+        val transcript = linuxTerminalEngine.latestTranscriptForAi()
+        if (transcript.isBlank()) return
+        ephemeralState.update {
+            it.copy(
+                composerText = "Analyze this Linux terminal session and tell me what to run next:\n```\n$transcript\n```",
+                pendingSideRoute = NavRoutes.CHAT
+            )
         }
     }
 
@@ -1553,6 +1567,89 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { repository.deleteConnector(id) }
     }
 
+    fun setSoundEffectsEnabled(enabled: Boolean) {
+        SoundEffectsEngine.isEnabled = enabled
+        if (enabled) SoundEffectsEngine.playUiConfirm(true)
+        viewModelScope.launch { settingsStore.setSoundEffectsEnabled(enabled) }
+    }
+
+    fun setLiveSubtitlesEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setLiveSubtitlesEnabled(enabled) }
+    }
+
+    fun setTorRouting(enabled: Boolean, port: Int = 9050) {
+        AppNetworkProxy.configure(enabled, port)
+        viewModelScope.launch {
+            settingsStore.setTorRouting(enabled, port)
+            SoundEffectsEngine.playUiConfirm()
+            ephemeralState.update {
+                it.copy(
+                    statusBanner = if (enabled) {
+                        "Tor SOCKS5 proxy active (127.0.0.1:$port)"
+                    } else {
+                        "Tor proxy disabled"
+                    }
+                )
+            }
+        }
+    }
+
+    fun saveUniversalProviderConfig(
+        activeProvider: String,
+        googleKey: String,
+        openAiKey: String,
+        claudeKey: String,
+        openCodeKey: String,
+        mistralKey: String,
+        deepSeekKey: String,
+        huggingFaceKey: String,
+        openRouterKey: String,
+        customBaseUrl: String,
+        customKey: String,
+        customModel: String
+    ) {
+        viewModelScope.launch {
+            settingsStore.updateUniversalProviderConfig(
+                activeProvider = activeProvider,
+                googleAiStudioApiKey = googleKey,
+                openAiApiKey = openAiKey,
+                claudeApiKey = claudeKey,
+                openCodeApiKey = openCodeKey,
+                mistralApiKey = mistralKey,
+                deepSeekApiKey = deepSeekKey,
+                huggingFaceApiKey = huggingFaceKey,
+                openRouterApiKey = openRouterKey,
+                customApiBaseUrl = customBaseUrl,
+                customApiKey = customKey,
+                customApiModel = customModel
+            )
+            SoundEffectsEngine.playUiSuccess()
+            ephemeralState.update { it.copy(statusBanner = "API provider configuration saved") }
+        }
+    }
+
+    fun addRecommendedMcpConnector(name: String, url: String, tools: String) {
+        viewModelScope.launch {
+            val exists = uiState.value.mcpConnectors.any {
+                it.endpointUrl.equals(url.trim(), ignoreCase = true)
+            }
+            if (!exists) {
+                repository.saveConnector(
+                    McpConnectorEntity(
+                        name = name.trim(),
+                        endpointUrl = url.trim(),
+                        connectorType = "MCP_HTTP",
+                        discoveredTools = tools,
+                        isEnabled = true,
+                        lastStatus = "Added from Recommendations"
+                    )
+                )
+            }
+            SoundEffectsEngine.playUiConfirm()
+            ephemeralState.update { it.copy(statusBanner = "Connected $name") }
+        }
+    }
+
     fun updateThemePreset(themeId: String) {
         viewModelScope.launch {
             settingsStore.updateThemePreset(themeId)
@@ -1617,7 +1714,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun testTtsVoice() {
         voiceEngine.speakMessageWithAndroidTts(
-            text = "Icynigma text to speech service is online and calibrated.",
+            text = "Icynigma voice output is ready.",
             messageId = -1L
         )
     }
@@ -1632,7 +1729,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun saveFreeCloudKeys(openRouterKey: String, groqKey: String) {
         viewModelScope.launch {
             settingsStore.updateFreeCloudKeys(openRouterKey, groqKey)
-            ephemeralState.update { it.copy(statusBanner = "Free Cloud LLM keys updated") }
+            ephemeralState.update { it.copy(statusBanner = "Cloud provider keys updated") }
         }
     }
 
@@ -1798,6 +1895,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         super.onCleared()
+        linuxTerminalEngine.close()
         voiceEngine.release()
     }
 }

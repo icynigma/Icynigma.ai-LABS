@@ -64,7 +64,7 @@ fun ModelsScreen(
     onPullOllamaModel: (String) -> Unit,
     onSelectPreferredCloudModel: (String) -> Unit,
     onSelectCrewLock: (CrewMember?) -> Unit,
-    onRunDoctor: () -> Unit,
+    onOpenTerminal: () -> Unit = {},
     onToggleGeminiFallback: (Boolean) -> Unit,
     onImportGguf: (Uri) -> Unit,
     onSetDefaultGguf: (Long) -> Unit,
@@ -307,7 +307,7 @@ fun ModelsScreen(
                 }
             }
 
-            // v2.1 FROSTBITE 5-Mind R.I Crew & Doctor
+            // Companion Focus & Linux Terminal Launcher
             item {
                 Row(
                     modifier = Modifier
@@ -317,18 +317,18 @@ fun ModelsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "v2.1 FROSTBITE — 5-MIND [R.I] CREW",
+                        text = "COMPANION MODES",
                         style = MaterialTheme.typography.labelSmall,
                         color = primaryColor
                     )
                     OutlinedButton(
-                        onClick = onRunDoctor,
+                        onClick = onOpenTerminal,
                         border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.6f)),
                         modifier = Modifier
                             .height(48.dp)
-                            .testTag("run_doctor_button")
+                            .testTag("models_open_terminal_button")
                     ) {
-                        Text("Run /doctor", color = primaryColor)
+                        Text("Linux Terminal", color = primaryColor)
                     }
                 }
             }

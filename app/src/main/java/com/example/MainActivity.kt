@@ -28,13 +28,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import com.example.codereddit.CodeRedditScreen
-import com.example.codereddit.CodeRedditViewModel
-import com.example.controlroom.ControlRoomScreen
-import com.example.controlroom.ControlRoomViewModel
 import com.example.domain.NavRoutes
 import com.example.firebase.configureAppCheck
-import com.example.sync.DataSyncWorker
 import com.example.ui.AppViewModel
 import com.example.ui.base.ObsidianNavDestination
 import com.example.ui.base.ObsidianShellScaffold
@@ -45,6 +40,7 @@ import com.example.ui.screens.LiveScreen
 import com.example.ui.screens.MemoryScreen
 import com.example.ui.screens.ModelsScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.TerminalScreen
 import com.example.ui.theme.IcynigmaTheme
 
 class MainActivity : ComponentActivity() {
@@ -52,7 +48,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // Configure Firebase App Check with launch intent before Compose UI or ViewModels
         configureAppCheck(this, intent)
-        DataSyncWorker.schedulePeriodic(applicationContext)
 
         enableEdgeToEdge()
         setContent {
@@ -86,6 +81,7 @@ fun IcynigmaAppShell(
     viewModel: AppViewModel = viewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val terminalState by viewModel.terminalState.collectAsStateWithLifecycle()
     val liveState by viewModel.voiceEngine.liveState.collectAsStateWithLifecycle()
     val rmsLevel by viewModel.voiceEngine.rmsLevel.collectAsStateWithLifecycle()
     val partialTranscript by viewModel.voiceEngine.partialTranscript.collectAsStateWithLifecycle()
@@ -137,6 +133,7 @@ fun IcynigmaAppShell(
     )
 
     fun navigateTo(route: String) {
+        viewModel.notifyRouteSelected()
         navController.navigate(route) {
             popUpTo(navController.graph.findStartDestination().id) {
                 saveState = true
@@ -150,8 +147,12 @@ fun IcynigmaAppShell(
         val target = state.pendingSideRoute
         if (!target.isNullOrBlank()) {
             viewModel.consumePendingSideRoute()
-            navController.navigate(target) {
-                launchSingleTop = true
+            if (target in listOf(NavRoutes.CHAT, NavRoutes.LIVE, NavRoutes.MODELS, NavRoutes.MEMORY, NavRoutes.SETTINGS)) {
+                navigateTo(target)
+            } else {
+                navController.navigate(target) {
+                    launchSingleTop = true
+                }
             }
         }
     }
@@ -192,6 +193,7 @@ fun IcynigmaAppShell(
                     onDeleteThread = viewModel::deleteThread,
                     onOpenImeAuth = viewModel::openImeAuthSheet,
                     onNavigateToLive = { navigateTo(NavRoutes.LIVE) },
+                    onOpenTerminal = { viewModel.openTerminal() },
                     onDismissBanner = viewModel::clearBanners
                 )
             }
@@ -216,6 +218,7 @@ fun IcynigmaAppShell(
                     onToggleHandsFreeBargeIn = viewModel::setHandsFreeBargeIn,
                     onUpdateCameraLuma = viewModel::updateDuplexCameraLuma,
                     onToggleAutoSpeak = viewModel::setVoiceAutoSpeak,
+                    onToggleLiveSubtitles = viewModel::setLiveSubtitlesEnabled,
                     onOpenFaceEvolution = viewModel::openFaceEvolutionSheet,
                     onOpenImeAuth = viewModel::openImeAuthSheet
                 )
@@ -232,10 +235,7 @@ fun IcynigmaAppShell(
                         viewModel.setCrewLock(crew)
                         navigateTo(NavRoutes.CHAT)
                     },
-                    onRunDoctor = {
-                        viewModel.runCrewDoctorToChat()
-                        navigateTo(NavRoutes.CHAT)
-                    },
+                    onOpenTerminal = { viewModel.openTerminal() },
                     onToggleGeminiFallback = viewModel::setGeminiFallbackEnabled,
                     onImportGguf = viewModel::registerLocalGguf,
                     onSetDefaultGguf = viewModel::setDefaultGguf,
@@ -256,10 +256,7 @@ fun IcynigmaAppShell(
                     onDeleteFact = viewModel::deleteMemoryFact,
                     onAddSessionMemory = viewModel::addSessionMemory,
                     onTogglePinSessionMemory = viewModel::togglePinSessionMemory,
-                    onDeleteSessionMemory = viewModel::deleteSessionMemory,
-                    onSaveRogueFile = viewModel::saveRogueFile,
-                    onReadRogueFile = viewModel::readRogueFile,
-                    onDeleteRogueFile = viewModel::deleteRogueFile
+                    onDeleteSessionMemory = viewModel::deleteSessionMemory
                 )
             }
 
@@ -290,47 +287,30 @@ fun IcynigmaAppShell(
                     },
                     onDeleteConnector = viewModel::deleteConnector,
                     onUpdateThemePreset = viewModel::updateThemePreset,
-                    onOpenControlRoom = {
-                        navController.navigate(NavRoutes.CONTROLROOM) {
-                            launchSingleTop = true
-                        }
-                    },
-                    onOpenCodeReddit = {
-                        navController.navigate(NavRoutes.CODEREDDIT) {
-                            launchSingleTop = true
-                        }
-                    }
+                    onToggleSoundEffects = viewModel::setSoundEffectsEnabled,
+                    onToggleLiveSubtitles = viewModel::setLiveSubtitlesEnabled,
+                    onToggleTorRouting = { enabled -> viewModel.setTorRouting(enabled, state.preferences.torSocksPort) },
+                    onSaveUniversalConfig = viewModel::saveUniversalProviderConfig,
+                    onAddRecommendedMcp = viewModel::addRecommendedMcpConnector,
+                    onOpenTerminal = { viewModel.openTerminal() }
                 )
             }
 
-            composable(NavRoutes.CONTROLROOM) {
-                val controlRoomVm: ControlRoomViewModel = viewModel()
-                val controlState by controlRoomVm.uiState.collectAsStateWithLifecycle()
-                ControlRoomScreen(
-                    state = controlState,
+            composable(NavRoutes.TERMINAL) {
+                TerminalScreen(
+                    terminalState = terminalState,
+                    torRoutingEnabled = state.preferences.torRoutingEnabled,
+                    torSocksPort = state.preferences.torSocksPort,
                     onBack = { navController.popBackStack() },
-                    onPromptChange = controlRoomVm::updateTaskPrompt,
-                    onExecuteTask = { cmd -> controlRoomVm.executeAutomationTask(cmd) },
-                    onToggleSimulator = controlRoomVm::toggleForceSimulator,
-                    onSimulateNodeClick = controlRoomVm::triggerSimulatedNodeClick,
-                    onSimulatorHome = controlRoomVm::simulatorHome,
-                    onSimulatorBack = controlRoomVm::simulatorBack,
-                    onAddMemory = { label, category -> controlRoomVm.addMemoryNode(label, category) },
-                    onDeleteMemory = controlRoomVm::deleteGraphNode,
-                    onSaveCheckpoint = controlRoomVm::saveControlRoomCheckpoint,
-                    onSyncGraph = controlRoomVm::syncGraphifyNow,
-                    onDismissBanner = controlRoomVm::clearBanner
-                )
-            }
-
-            composable(NavRoutes.CODEREDDIT) {
-                val codeRedditVm: CodeRedditViewModel = viewModel()
-                val redditState by codeRedditVm.uiState.collectAsStateWithLifecycle()
-                CodeRedditScreen(
-                    state = redditState,
-                    onBack = { navController.popBackStack() },
-                    onSelectSubreddit = codeRedditVm::loadSubreddit,
-                    onSelectPost = codeRedditVm::selectPost
+                    onRunCommand = viewModel::executeTerminalCommand,
+                    onClearOutput = viewModel::clearTerminalOutput,
+                    onStartDaemon = viewModel::startTerminalDaemon,
+                    onStopDaemon = viewModel::stopTerminalDaemon,
+                    onRefreshPorts = viewModel::refreshTerminalPorts,
+                    onBindOllama = viewModel::bindTerminalOllama,
+                    onBindLlamaServer = viewModel::bindTerminalLlamaServer,
+                    onToggleTorRouting = viewModel::setTorRouting,
+                    onSendOutputToAi = viewModel::askAiAboutTerminalOutput
                 )
             }
         }

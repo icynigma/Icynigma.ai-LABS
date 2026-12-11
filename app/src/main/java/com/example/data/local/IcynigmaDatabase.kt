@@ -20,7 +20,7 @@ import kotlinx.coroutines.launch
         GgufModelEntity::class,
         McpConnectorEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class IcynigmaDatabase : RoomDatabase() {
@@ -77,44 +77,24 @@ abstract class IcynigmaDatabase : RoomDatabase() {
                     GgufModelEntity(
                         name = "inomokgoko-icynigma.ai-q4_k_m.gguf",
                         fileUri = "loci://inomokgoko/icynigma.ai",
-                        sizeLabel = "2.1 GB (inomokgoko Default)",
+                        sizeLabel = "2.1 GB (Default Companion)",
                         quantization = "Q4_K_M",
                         isConfiguredDefault = true
                     )
                 )
                 ggufDao.insertModel(
                     GgufModelEntity(
-                        name = "inomokgoko-icynigma-ri-2.1-q4_k_m.gguf",
-                        fileUri = "loci://inomokgoko/icynigma-ri:2.1",
-                        sizeLabel = "2.1 GB (inomokgoko Crew)",
-                        quantization = "Q4_K_M",
-                        isConfiguredDefault = false
-                    )
-                )
-                ggufDao.insertModel(
-                    GgufModelEntity(
                         name = "Qwen2.5-7B-Instruct-Q4_K_M.gguf",
                         fileUri = "catalog://qwen2.5-7b-instruct-q4_k_m",
-                        sizeLabel = "4.68 GB (Secondary Fallback)",
+                        sizeLabel = "4.68 GB (Open-Weight)",
                         quantization = "Q4_K_M",
                         isConfiguredDefault = false
                     )
                 )
 
-                val initialThreadId = chatDao.insertThread(
+                chatDao.insertThread(
                     ChatThreadEntity(
-                        title = "R.I Command Session"
-                    )
-                )
-                sessionMemoryDao.insertOrUpdateMemory(
-                    AiSessionMemoryEntity(
-                        threadId = initialThreadId,
-                        sessionTitle = "R.I Command Session",
-                        memoryKey = "boot_context",
-                        summary = "Initialized R.I Command Session with inomokgoko/icynigma.ai primary routing and November 2026 temporal anchor.",
-                        contextTags = "boot,routing,2026",
-                        importanceScore = 4,
-                        isPinned = true
+                        title = "Welcome"
                     )
                 )
             }

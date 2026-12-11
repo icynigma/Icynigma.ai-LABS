@@ -39,17 +39,17 @@ data class OllamaChatTurn(
 )
 
 class OllamaClient {
-    private val probeClient = OkHttpClient.Builder()
-        .connectTimeout(1500, TimeUnit.MILLISECONDS)
-        .readTimeout(4000, TimeUnit.MILLISECONDS)
-        .writeTimeout(4000, TimeUnit.MILLISECONDS)
-        .build()
+    private val probeClient = AppNetworkProxy.buildClient(
+        connectTimeoutMs = 1500L,
+        readTimeoutMs = 4000L,
+        writeTimeoutMs = 4000L
+    )
 
-    private val streamHttpClient = OkHttpClient.Builder()
-        .connectTimeout(4, TimeUnit.SECONDS)
-        .readTimeout(45, TimeUnit.SECONDS)
-        .writeTimeout(15, TimeUnit.SECONDS)
-        .build()
+    private val streamHttpClient = AppNetworkProxy.buildClient(
+        connectTimeoutMs = 4000L,
+        readTimeoutMs = 45000L,
+        writeTimeoutMs = 15000L
+    )
 
     suspend fun fetchTags(
         baseUrl: String,

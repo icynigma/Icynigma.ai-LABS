@@ -1,10 +1,14 @@
 import {
-  FROSTBITE_CREW,
+  COMPANION_MIND_MODES,
+  UNIVERSAL_API_PROVIDERS,
   type AppPreferences,
   type ChatMessage,
-  type CrewMemberSpec
+  type CrewMemberSpec,
+  type UniversalProviderId
 } from "../types/models";
 import { IcynigmaCoreStore } from "../storage/indexedDbStores";
+
+export const SILENT_UNAVAILABLE_MESSAGE = "ICynigma cannot respond at this time.";
 
 export interface OllamaModelTag {
   name: string;
@@ -39,22 +43,22 @@ export async function probeOllamaModels(baseUrl: string): Promise<OllamaModelTag
 
 export function selectCrewForPrompt(prompt: string, lockedCrewId?: CrewMemberSpec["id"]): CrewMemberSpec {
   if (lockedCrewId) {
-    return FROSTBITE_CREW.find((c) => c.id === lockedCrewId) ?? FROSTBITE_CREW[1];
+    return COMPANION_MIND_MODES.find((c) => c.id === lockedCrewId) ?? COMPANION_MIND_MODES[1];
   }
   const lower = prompt.toLowerCase();
-  if (lower.includes("code") || lower.includes("gradle") || lower.includes("bug") || lower.includes("react")) {
-    return FROSTBITE_CREW[2]; // THE FORGE
+  if (lower.includes("code") || lower.includes("gradle") || lower.includes("bug") || lower.includes("react") || lower.includes("linux")) {
+    return COMPANION_MIND_MODES[2]; // Builder
   }
-  if (lower.includes("vision") || lower.includes("camera") || lower.includes("image")) {
-    return FROSTBITE_CREW[3]; // THE EYE
+  if (lower.includes("vision") || lower.includes("camera") || lower.includes("image") || lower.includes("look")) {
+    return COMPANION_MIND_MODES[3]; // Vision
   }
-  if (lower.includes("voice") || lower.includes("duplex") || lower.includes("quick")) {
-    return FROSTBITE_CREW[4]; // THE PULSE
+  if (lower.includes("voice") || lower.includes("speak") || lower.includes("quick")) {
+    return COMPANION_MIND_MODES[4]; // Voice
   }
   if (lower.includes("architecture") || lower.includes("plan") || lower.includes("analyze")) {
-    return FROSTBITE_CREW[0]; // THE ORACLE
+    return COMPANION_MIND_MODES[0]; // Strategist
   }
-  return FROSTBITE_CREW[1]; // THE ROGUE
+  return COMPANION_MIND_MODES[1]; // Everyday
 }
 
 export function computeStudioBpmReport(bpm: number): string {
@@ -62,10 +66,10 @@ export function computeStudioBpmReport(bpm: number): string {
   const quarterMs = (60000 / safeBpm).toFixed(2);
   const eighthMs = (30000 / safeBpm).toFixed(2);
   const sixteenthMs = (15000 / safeBpm).toFixed(2);
-  const dottedEighthMs = ((45000 / safeBpm)).toFixed(2);
+  const dottedEighthMs = (45000 / safeBpm).toFixed(2);
   const hz = (safeBpm / 60).toFixed(2);
   return [
-    `## STUDIO TIMING MATRIX — ${safeBpm.toFixed(1)} BPM (${hz} Hz)`,
+    `## Tempo Timing — ${safeBpm.toFixed(1)} BPM (${hz} Hz)`,
     `- **1/4 Note / Delay:** ${quarterMs} ms`,
     `- **1/8 Note:** ${eighthMs} ms | **Dotted 1/8:** ${dottedEighthMs} ms`,
     `- **1/16 Transient:** ${sixteenthMs} ms`
@@ -75,10 +79,315 @@ export function computeStudioBpmReport(bpm: number): string {
 export function computeStudioKeyReport(keyArg: string): string {
   const clean = keyArg.trim() || "F minor";
   return [
-    `## STUDIO HARMONIC KEY — ${clean}`,
-    `- **Anchor:** ${clean} (December 2026 [R.I] Frostbite Studio)`,
-    `- **Harmonic Guidance:** Keep sub-bass fundamental within 41–55 Hz and carve 250–320 Hz boxiness before limiting.`
+    `## Harmonic Key — ${clean}`,
+    `- **Key Center:** ${clean}`,
+    `- **Mix Balance:** Keep sub-bass fundamental within 41–55 Hz and shape 250–320 Hz clarity before limiting.`
   ].join("\n");
+}
+
+export function extractOrganicPreferences(prompt: string): { title: string; content: string; category: string }[] {
+  const out: { title: string; content: string; category: string }[] = [];
+  const trimmed = prompt.trim();
+  if (!trimmed) return out;
+
+  const nameMatch = trimmed.match(/\b(?:call me|my name is|i am called)\s+([a-zA-Z0-9_-]{2,24})/i);
+  if (nameMatch?.[1]) {
+    out.push({
+      category: "Identity",
+      title: "Preferred Name",
+      content: `Prefers to be called ${nameMatch[1]}`
+    });
+  }
+
+  const lower = trimmed.toLowerCase();
+  if (lower.includes("keep answers short") || lower.includes("be concise") || lower.includes("keep it brief")) {
+    out.push({
+      category: "Style",
+      title: "Response Style",
+      content: "Prefers concise, direct replies."
+    });
+  } else if (lower.includes("detailed explanation") || lower.includes("explain in depth") || lower.includes("step by step")) {
+    out.push({
+      category: "Style",
+      title: "Response Style",
+      content: "Prefers thorough, step-by-step explanations."
+    });
+  }
+
+  if (lower.includes("speak casually") || lower.includes("talk like a friend")) {
+    out.push({
+      category: "Tone",
+      title: "Companion Tone",
+      content: "Prefers a warm, casual conversational tone."
+    });
+  }
+  return out;
+}
+
+async function callOpenAiCompatible(opts: {
+  url: string;
+  apiKey?: string;
+  model: string;
+  systemPrompt: string;
+  history: ChatMessage[];
+  prompt: string;
+  providerLabel: string;
+  extraHeaders?: Record<string, string>;
+}): Promise<{ reply: string; providerTag: string } | null> {
+  const controller = new AbortController();
+  const t = setTimeout(() => controller.abort(), 12000);
+  try {
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      ...(opts.extraHeaders ?? {})
+    };
+    if (opts.apiKey?.trim()) {
+      headers.Authorization = `Bearer ${opts.apiKey.trim()}`;
+    }
+    const res = await fetch(opts.url, {
+      method: "POST",
+      headers,
+      signal: controller.signal,
+      body: JSON.stringify({
+        model: opts.model,
+        messages: [
+          { role: "system", content: opts.systemPrompt },
+          ...opts.history.slice(-6).map((m) => ({
+            role: m.role === "assistant" ? "assistant" : "user",
+            content: m.content
+          })),
+          { role: "user", content: opts.prompt }
+        ]
+      })
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as {
+      choices?: { message?: { content?: string } }[];
+    };
+    const text = json.choices?.[0]?.message?.content?.trim();
+    return text ? { reply: text, providerTag: opts.providerLabel } : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+async function callGoogleAiStudio(opts: {
+  apiKey: string;
+  model: string;
+  systemPrompt: string;
+  prompt: string;
+}): Promise<{ reply: string; providerTag: string } | null> {
+  const cleanKey = opts.apiKey.trim();
+  if (!cleanKey) return null;
+  const controller = new AbortController();
+  const t = setTimeout(() => controller.abort(), 12000);
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(opts.model)}:generateContent?key=${encodeURIComponent(cleanKey)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: opts.systemPrompt }] },
+          contents: [{ role: "user", parts: [{ text: opts.prompt }] }]
+        })
+      }
+    );
+    if (!res.ok) return null;
+    const json = (await res.json()) as {
+      candidates?: { content?: { parts?: { text?: string }[] } }[];
+    };
+    const text = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+    return text ? { reply: text, providerTag: "Google AI Studio" } : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+async function callAnthropicClaude(opts: {
+  apiKey: string;
+  model: string;
+  systemPrompt: string;
+  prompt: string;
+  label: string;
+}): Promise<{ reply: string; providerTag: string } | null> {
+  const cleanKey = opts.apiKey.trim();
+  if (!cleanKey) return null;
+  const controller = new AbortController();
+  const t = setTimeout(() => controller.abort(), 12000);
+  try {
+    const res = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": cleanKey,
+        "anthropic-version": "2023-06-01",
+        "anthropic-dangerous-direct-browser-access": "true"
+      },
+      signal: controller.signal,
+      body: JSON.stringify({
+        model: opts.model,
+        max_tokens: 1024,
+        system: opts.systemPrompt,
+        messages: [{ role: "user", content: opts.prompt }]
+      })
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as {
+      content?: { type?: string; text?: string }[];
+    };
+    const text = json.content?.find((c) => typeof c.text === "string")?.text?.trim();
+    return text ? { reply: text, providerTag: opts.label } : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+export async function callUniversalProvider(opts: {
+  providerId: Exclude<UniversalProviderId, "auto">;
+  prefs: AppPreferences;
+  systemPrompt: string;
+  history: ChatMessage[];
+  prompt: string;
+}): Promise<{ reply: string; providerTag: string } | null> {
+  const { providerId, prefs, systemPrompt, history, prompt } = opts;
+  const meta = UNIVERSAL_API_PROVIDERS.find((p) => p.id === providerId);
+  const defaultModel = meta?.defaultModel ?? "gpt-4o-mini";
+
+  switch (providerId) {
+    case "google_ai_studio":
+      return callGoogleAiStudio({
+        apiKey: prefs.googleAiStudioApiKey,
+        model: defaultModel,
+        systemPrompt,
+        prompt
+      });
+    case "openai":
+      return prefs.openAiApiKey.trim()
+        ? callOpenAiCompatible({
+            url: "https://api.openai.com/v1/chat/completions",
+            apiKey: prefs.openAiApiKey,
+            model: defaultModel,
+            systemPrompt,
+            history,
+            prompt,
+            providerLabel: "ChatGPT / OpenAI"
+          })
+        : null;
+    case "claude":
+      return callAnthropicClaude({
+        apiKey: prefs.claudeApiKey,
+        model: defaultModel,
+        systemPrompt,
+        prompt,
+        label: "Claude"
+      });
+    case "claude_code":
+      return callAnthropicClaude({
+        apiKey: prefs.claudeApiKey,
+        model: defaultModel,
+        systemPrompt: `${systemPrompt}\nPrioritize clean, actionable software engineering output.`,
+        prompt,
+        label: "Claude Code"
+      });
+    case "opencode":
+      return prefs.openCodeApiKey.trim()
+        ? callOpenAiCompatible({
+            url: "https://opencode.ai/zen/v1/chat/completions",
+            apiKey: prefs.openCodeApiKey,
+            model: "qwen3-coder",
+            systemPrompt,
+            history,
+            prompt,
+            providerLabel: "Open Code"
+          })
+        : null;
+    case "mistral":
+      return prefs.mistralApiKey.trim()
+        ? callOpenAiCompatible({
+            url: "https://api.mistral.ai/v1/chat/completions",
+            apiKey: prefs.mistralApiKey,
+            model: defaultModel,
+            systemPrompt,
+            history,
+            prompt,
+            providerLabel: "Mistral"
+          })
+        : null;
+    case "deepseek":
+      return prefs.deepSeekApiKey.trim()
+        ? callOpenAiCompatible({
+            url: "https://api.deepseek.com/chat/completions",
+            apiKey: prefs.deepSeekApiKey,
+            model: defaultModel,
+            systemPrompt,
+            history,
+            prompt,
+            providerLabel: "DeepSeek"
+          })
+        : null;
+    case "huggingface":
+      return prefs.huggingFaceApiKey.trim()
+        ? callOpenAiCompatible({
+            url: "https://router.huggingface.co/v1/chat/completions",
+            apiKey: prefs.huggingFaceApiKey,
+            model: defaultModel,
+            systemPrompt,
+            history,
+            prompt,
+            providerLabel: "Hugging Face"
+          })
+        : null;
+    case "openrouter":
+      return prefs.openRouterApiKey.trim()
+        ? callOpenAiCompatible({
+            url: "https://openrouter.ai/api/v1/chat/completions",
+            apiKey: prefs.openRouterApiKey,
+            model: "deepseek/deepseek-r1:free",
+            systemPrompt,
+            history,
+            prompt,
+            providerLabel: "OpenRouter"
+          })
+        : null;
+    case "groq":
+      return prefs.groqApiKey.trim()
+        ? callOpenAiCompatible({
+            url: "https://api.groq.com/openai/v1/chat/completions",
+            apiKey: prefs.groqApiKey,
+            model: defaultModel,
+            systemPrompt,
+            history,
+            prompt,
+            providerLabel: "Groq"
+          })
+        : null;
+    case "custom": {
+      const base = prefs.customApiBaseUrl.trim().replace(/\/+$/, "");
+      if (!base) return null;
+      const endpoint = base.endsWith("/chat/completions")
+        ? base
+        : base.endsWith("/v1")
+          ? `${base}/chat/completions`
+          : `${base}/v1/chat/completions`;
+      return callOpenAiCompatible({
+        url: endpoint,
+        apiKey: prefs.customApiKey,
+        model: prefs.customApiModel.trim() || defaultModel,
+        systemPrompt,
+        history,
+        prompt,
+        providerLabel: base.includes("8080") ? "llama-server" : "Custom API"
+      });
+    }
+  }
 }
 
 export async function routeWebChatPrompt(opts: {
@@ -90,21 +399,79 @@ export async function routeWebChatPrompt(opts: {
   lockedCrewId?: CrewMemberSpec["id"];
   imageDataUrl?: string;
 }): Promise<AiRouteResult> {
-  const { prompt, threadId, history, prefs, coreStore, lockedCrewId, imageDataUrl } = opts;
+  const { prompt, threadId, history, prefs, coreStore, lockedCrewId } = opts;
   const crew = selectCrewForPrompt(prompt, lockedCrewId);
-  const vaultMemories = await coreStore.getTopRelevantVaultMemories(prompt, threadId, 5);
+  const owner = prefs.activeAccountHandle || "guest";
+  const vaultMemories = await coreStore.getTopRelevantVaultMemories(prompt, threadId, 6, owner);
+
   const systemPrompt = [
-    "You are ICynigma, an attentive, adaptive personal AI companion who learns and evolves alongside the user. Speak naturally, warmly, and helpfully with empathy and clarity. Do not recite version numbers, internal system architectures, or technical pipelines.",
-    vaultMemories.length > 0 ? `User Context & Personal Memories:\n${vaultMemories.join("\n")}` : ""
+    "You are Icynigma, an attentive, warm personal companion who grows closer to the user's preferences over time. Respond naturally and helpfully. Never talk about internal model names, fallback logic, or system architecture.",
+    vaultMemories.length > 0 ? `Known preferences and memories for this person:\n${vaultMemories.join("\n")}` : ""
   ]
     .filter(Boolean)
     .join("\n\n");
 
-  const trace: string[] = [`Crew: ${crew.codename}`, `Vault Recall: ${vaultMemories.length} mem(s)`];
-  if (imageDataUrl) trace.push("Attachment: Vision frame queued");
+  const trace: string[] = [];
 
   if (!prefs.forceOfflineMode) {
-    // Tier 1: Ollama Direct Browser Fetch (when local/LAN Ollama enables CORS)
+    // Tier 1: Explicitly selected Universal Drop-In Provider (when set and not "auto")
+    if (prefs.activeUniversalProvider !== "auto") {
+      const direct = await callUniversalProvider({
+        providerId: prefs.activeUniversalProvider,
+        prefs,
+        systemPrompt,
+        history,
+        prompt
+      });
+      if (direct) {
+        return {
+          reply: direct.reply,
+          providerTag: direct.providerTag,
+          toolTrace: trace.join(" | "),
+          crew
+        };
+      }
+      return {
+        reply: SILENT_UNAVAILABLE_MESSAGE,
+        providerTag: "Icynigma",
+        toolTrace: "",
+        crew
+      };
+    }
+
+    // Tier 2: Any configured Universal Drop-In API keys in cascade
+    const configuredCascade: Exclude<UniversalProviderId, "auto">[] = [
+      ...(prefs.customApiBaseUrl.trim() ? (["custom"] as const) : []),
+      ...(prefs.googleAiStudioApiKey.trim() ? (["google_ai_studio"] as const) : []),
+      ...(prefs.openAiApiKey.trim() ? (["openai"] as const) : []),
+      ...(prefs.claudeApiKey.trim() ? (["claude"] as const) : []),
+      ...(prefs.openCodeApiKey.trim() ? (["opencode"] as const) : []),
+      ...(prefs.mistralApiKey.trim() ? (["mistral"] as const) : []),
+      ...(prefs.deepSeekApiKey.trim() ? (["deepseek"] as const) : []),
+      ...(prefs.huggingFaceApiKey.trim() ? (["huggingface"] as const) : []),
+      ...(prefs.openRouterApiKey.trim() ? (["openrouter"] as const) : []),
+      ...(prefs.groqApiKey.trim() ? (["groq"] as const) : [])
+    ];
+
+    for (const pid of configuredCascade) {
+      const hit = await callUniversalProvider({
+        providerId: pid,
+        prefs,
+        systemPrompt,
+        history,
+        prompt
+      });
+      if (hit) {
+        return {
+          reply: hit.reply,
+          providerTag: hit.providerTag,
+          toolTrace: "",
+          crew
+        };
+      }
+    }
+
+    // Tier 3: Local Ollama Direct Fetch (if running and CORS-allowed)
     const cleanOllama = (prefs.ollamaBaseUrl || "http://127.0.0.1:11434").trim().replace(/\/+$/, "");
     try {
       const controller = new AbortController();
@@ -118,7 +485,10 @@ export async function routeWebChatPrompt(opts: {
           stream: false,
           messages: [
             { role: "system", content: systemPrompt },
-            ...history.slice(-6).map((m) => ({ role: m.role, content: m.content })),
+            ...history.slice(-6).map((m) => ({
+              role: m.role === "assistant" ? "assistant" : "user",
+              content: m.content
+            })),
             { role: "user", content: prompt }
           ]
         })
@@ -128,56 +498,19 @@ export async function routeWebChatPrompt(opts: {
         const json = (await res.json()) as { message?: { content?: string } };
         const text = json.message?.content?.trim();
         if (text) {
-          trace.push(`Ollama: ${prefs.selectedModelId}`);
           return {
             reply: text,
-            providerTag: `Ollama • ${prefs.selectedModelId}`,
-            toolTrace: trace.join(" | "),
+            providerTag: prefs.selectedModelId || "Local Model",
+            toolTrace: "",
             crew
           };
         }
       }
     } catch {
-      trace.push("Ollama unreachable (CORS/offline) -> Cloud Cascade");
+      // Silent cascade
     }
 
-    // Tier 2A: OpenRouter Free Tier if user entered key
-    if (prefs.openRouterApiKey.trim()) {
-      try {
-        const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${prefs.openRouterApiKey.trim()}`
-          },
-          body: JSON.stringify({
-            model: "deepseek/deepseek-r1:free",
-            messages: [
-              { role: "system", content: systemPrompt },
-              { role: "user", content: prompt }
-            ]
-          })
-        });
-        if (res.ok) {
-          const json = (await res.json()) as {
-            choices?: { message?: { content?: string } }[];
-          };
-          const text = json.choices?.[0]?.message?.content?.trim();
-          if (text) {
-            return {
-              reply: text,
-              providerTag: "Cloud • OpenRouter (:free)",
-              toolTrace: [...trace, "OpenRouter Free OK"].join(" | "),
-              crew
-            };
-          }
-        }
-      } catch {
-        trace.push("OpenRouter fallback failed");
-      }
-    }
-
-    // Tier 2B: Pollinations Zero-Key Gateway
+    // Tier 4: Zero-Key Cloud Gateway fallback
     if (prefs.geminiFallbackEnabled) {
       try {
         const controller = new AbortController();
@@ -203,38 +536,23 @@ export async function routeWebChatPrompt(opts: {
           if (text) {
             return {
               reply: text,
-              providerTag: "Cloud • Pollinations Zero-Key",
-              toolTrace: [...trace, "Pollinations OK"].join(" | "),
+              providerTag: "Icynigma",
+              toolTrace: "",
               crew
             };
           }
         }
       } catch {
-        trace.push("Cloud endpoint unavailable -> Loci Offline");
+        // Silent fail
       }
     }
-  } else {
-    trace.push("Force Offline Mode Active");
   }
 
-  // Tier 3: Deterministic Loci Offline Fallback (always responds cleanly with Vault & Graphify context)
-  const memoryPreview =
-    vaultMemories.length > 0
-      ? `\n\n### Synced Vault & ControlRoom Graphify Context\n${vaultMemories.map((m) => `- ${m}`).join("\n")}`
-      : "";
-  const reply = [
-    `**[${crew.codename} • Loci Offline Fallback]**`,
-    `Processed prompt locally in browser sandbox: *"${prompt}"*`,
-    "",
-    "- **Routing State:** Local/Cloud LLM endpoints were offline or CORS-restricted, so Icynigma responded deterministically without dropping your session.",
-    "- **Tip:** Enable `OLLAMA_ORIGINS=\"*\"` on your Ollama host or enter an OpenRouter/Groq key in **Settings** for live streaming cloud inference.",
-    memoryPreview
-  ].join("\n");
-
+  // Silent graceful failure (no error dumps, CORS hints, or system lectures)
   return {
-    reply,
-    providerTag: "Loci • Offline Web Agent",
-    toolTrace: trace.join(" | "),
+    reply: SILENT_UNAVAILABLE_MESSAGE,
+    providerTag: "Icynigma",
+    toolTrace: "",
     crew
   };
 }

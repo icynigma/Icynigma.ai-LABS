@@ -36,7 +36,8 @@ data class ChatMessageEntity(
 @Entity(tableName = "memory_facts")
 data class MemoryFactEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
-    val category: String, // "Profile", "2026 Context", "R.I System", "User Memory"
+    val accountHandle: String = "guest",
+    val category: String, // "Preference", "Profile", "Knowledge", "User Memory"
     val title: String,
     val content: String,
     val isPinned: Boolean = true,
@@ -46,6 +47,7 @@ data class MemoryFactEntity(
 @Entity(tableName = "ai_session_memories")
 data class AiSessionMemoryEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val accountHandle: String = "guest",
     val threadId: Long,
     val sessionTitle: String,
     val memoryKey: String,

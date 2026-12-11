@@ -2,31 +2,31 @@ import React, { useState } from "react";
 import {
   Activity,
   CheckCircle2,
-  Code2,
   Cpu,
   Database,
-  FileText,
+  KeyRound,
   Palette,
   Pin,
   Play,
   Plus,
-  Radio,
   RefreshCw,
   Shield,
   Sliders,
+  Sparkles,
   Terminal,
-  Trash2,
-  Zap
+  Trash2
 } from "lucide-react";
 import {
+  RECOMMENDED_CONNECTORS,
   THEME_PRESETS,
+  UNIVERSAL_API_PROVIDERS,
   type AiSessionMemory,
   type AppPreferences,
   type McpConnector,
   type MemoryFact,
   type NavRoute,
-  type RogueWorkspaceFile,
-  type ThemePresetId
+  type ThemePresetId,
+  type UniversalProviderId
 } from "../types/models";
 import type { OllamaModelTag } from "../services/aiRouter";
 
@@ -38,20 +38,24 @@ export const ModelsView: React.FC<{
   onSelectModel: (name: string) => void;
   onToggleOffline: (offline: boolean) => void;
   onUpdatePrefs: (patch: Partial<AppPreferences>) => void;
-}> = ({ prefs, discoveredModels, isScanning, onScanOllama, onSelectModel, onToggleOffline, onUpdatePrefs }) => {
+  onOpenTerminal: () => void;
+}> = ({
+  prefs,
+  discoveredModels,
+  isScanning,
+  onScanOllama,
+  onSelectModel,
+  onToggleOffline,
+  onUpdatePrefs,
+  onOpenTerminal
+}) => {
   const defaultCatalog = [
-    "inomokgoko/icynigma.ai",
-    "inomokgoko/icynigma-ri:2.1",
-    "inomokgoko/icynigma-ri-coder:2.1",
-    "inomokgoko/icynigma-ri-vision",
-    "inomokgoko/icynigma-ri-pulse",
-    "llama3.2:latest",
-    "llama3:latest",
-    "mistral:latest",
     "qwen2.5:latest",
-    "phi3:latest",
+    "llama3.2:latest",
+    "mistral:latest",
     "deepseek-r1:latest",
     "llama3.1:latest",
+    "phi3:latest",
     "pollinations/openai",
     "deepseek/deepseek-r1:free"
   ];
@@ -62,22 +66,32 @@ export const ModelsView: React.FC<{
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-bold" style={{ color: "var(--text-primary)" }}>
-              Hybrid AI Switchboard & Ollama Discovery
+              AI Models & Local Server Connection
             </h2>
             <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-              Cascade: Local Ollama → Free Cloud Open LLMs → Loci Offline Deterministic Agent
+              Connect your local Ollama server, llama-server, or drop-in API provider.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onScanOllama}
-            disabled={isScanning}
-            className="px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 min-h-[44px]"
-            style={{ background: "var(--primary)", color: "var(--primary-fg)" }}
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isScanning ? "animate-spin" : ""}`} />
-            {isScanning ? "Scanning..." : "Scan Ollama Host"}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onOpenTerminal}
+              className="px-3.5 py-2 rounded-xl text-xs font-semibold border flex items-center gap-1.5 min-h-[44px]"
+              style={{ borderColor: "var(--border)", color: "var(--primary)", background: "var(--surface-elevated)" }}
+            >
+              <Terminal className="w-3.5 h-3.5" /> Terminal
+            </button>
+            <button
+              type="button"
+              onClick={onScanOllama}
+              disabled={isScanning}
+              className="px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 min-h-[44px]"
+              style={{ background: "var(--primary)", color: "var(--primary-fg)" }}
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isScanning ? "animate-spin" : ""}`} />
+              {isScanning ? "Scanning..." : "Scan Host"}
+            </button>
+          </div>
         </div>
 
         <div className="flex flex-col sm:flex-row gap-2">
@@ -99,19 +113,19 @@ export const ModelsView: React.FC<{
               background: "var(--surface-elevated)"
             }}
           >
-            {prefs.forceOfflineMode ? "Loci Offline Locked" : "Hybrid Online Ready"}
+            {prefs.forceOfflineMode ? "Offline Only" : "Online Auto-Route"}
           </button>
         </div>
       </div>
 
       <div className="obsidian-glass-panel rounded-2xl p-4 space-y-2.5">
         <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: "var(--primary)" }}>
-          Available Models ({discoveredModels.length > 0 ? `${discoveredModels.length} live` : "Catalog + Cloud Presets"})
+          Available Models ({discoveredModels.length > 0 ? `${discoveredModels.length} live` : "Presets"})
         </h3>
         <div className="grid sm:grid-cols-2 gap-2.5">
           {(discoveredModels.length > 0
             ? discoveredModels
-            : defaultCatalog.map((name) => ({ name, sizeLabel: "Catalog Preset" }))
+            : defaultCatalog.map((name) => ({ name, sizeLabel: "Preset" }))
           ).map((m) => {
             const active = prefs.selectedModelId === m.name;
             return (
@@ -150,38 +164,34 @@ export const ModelsView: React.FC<{
 export const MemoryView: React.FC<{
   facts: MemoryFact[];
   sessions: AiSessionMemory[];
-  rogueFiles: RogueWorkspaceFile[];
   onAddFact: (category: string, title: string, content: string) => void;
   onTogglePinFact: (fact: MemoryFact) => void;
   onDeleteFact: (id: number) => void;
   onDeleteSession: (id: number) => void;
-  onSaveRogueFile: (name: string, content: string) => void;
-  onDeleteRogueFile: (name: string) => void;
 }> = ({
   facts,
   sessions,
-  rogueFiles,
   onAddFact,
   onTogglePinFact,
   onDeleteFact,
-  onDeleteSession,
-  onSaveRogueFile,
-  onDeleteRogueFile
+  onDeleteSession
 }) => {
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
-  const [fileName, setFileName] = useState("notes.md");
-  const [fileBody, setFileBody] = useState("");
 
   return (
     <div className="max-w-4xl mx-auto w-full p-4 space-y-4 overflow-y-auto h-full">
-      {/* The Vault (includes synced ControlRoom nodes!) */}
       <div className="obsidian-glass-panel rounded-2xl p-4 space-y-3">
         <div className="flex items-center gap-2">
           <Database className="w-4 h-4" style={{ color: "var(--primary)" }} />
-          <h2 className="text-base font-bold" style={{ color: "var(--text-primary)" }}>
-            The Vault ({facts.length} Pinned Facts & ControlRoom Syncs)
-          </h2>
+          <div>
+            <h2 className="text-base font-bold" style={{ color: "var(--text-primary)" }}>
+              Personal Memory & Knowledge ({facts.length})
+            </h2>
+            <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+              Isolated per profile — starts as a clean slate and grows organically from your conversations.
+            </p>
+          </div>
         </div>
 
         <form
@@ -198,7 +208,7 @@ export const MemoryView: React.FC<{
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="Fact title"
+            placeholder="Title or topic"
             className="rounded-xl px-3 py-2 text-sm border bg-transparent min-h-[44px]"
             style={{ borderColor: "var(--border)", color: "var(--text-primary)" }}
           />
@@ -206,7 +216,7 @@ export const MemoryView: React.FC<{
             type="text"
             value={content}
             onChange={(e) => setContent(e.target.value)}
-            placeholder="Fact content..."
+            placeholder="What should Icynigma remember?"
             className="rounded-xl px-3 py-2 text-sm border bg-transparent min-h-[44px]"
             style={{ borderColor: "var(--border)", color: "var(--text-primary)" }}
           />
@@ -215,83 +225,103 @@ export const MemoryView: React.FC<{
             className="rounded-xl px-4 py-2 text-sm font-semibold flex items-center justify-center gap-1 min-h-[44px]"
             style={{ background: "var(--primary)", color: "var(--primary-fg)" }}
           >
-            <Plus className="w-4 h-4" /> Store & Sync
+            <Plus className="w-4 h-4" /> Remember
           </button>
         </form>
 
-        <div className="space-y-2">
-          {facts.map((f) => (
+        {facts.length === 0 ? (
+          <div
+            className="p-4 rounded-xl border text-center space-y-1"
+            style={{ background: "var(--surface-elevated)", borderColor: "var(--border)" }}
+          >
+            <p className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>
+              Clean Slate Memory
+            </p>
+            <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+              No pre-loaded memories yet. Chat naturally or add preferences above so Icynigma can adapt to you.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {facts.map((f) => (
+              <div
+                key={f.id}
+                className="p-3 rounded-xl border flex items-start justify-between gap-3"
+                style={{ background: "var(--surface-elevated)", borderColor: "var(--border)" }}
+              >
+                <div className="min-w-0">
+                  <span className="text-[11px] font-bold uppercase" style={{ color: "var(--tertiary)" }}>
+                    {f.category}
+                  </span>
+                  <p className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>
+                    {f.title}
+                  </p>
+                  <p className="text-xs mt-0.5 break-words" style={{ color: "var(--text-secondary)" }}>
+                    {f.content}
+                  </p>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onTogglePinFact(f)}
+                    aria-label="Toggle pin"
+                    className="p-2 rounded-lg"
+                    style={{ color: f.isPinned ? "var(--primary)" : "var(--text-muted)" }}
+                  >
+                    <Pin className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDeleteFact(f.id)}
+                    aria-label="Delete fact"
+                    className="p-2 rounded-lg"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Learned Session Memories */}
+      <div className="obsidian-glass-panel rounded-2xl p-4 space-y-2.5">
+        <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: "var(--primary)" }}>
+          Conversation Context Memories ({sessions.length})
+        </h3>
+        {sessions.length === 0 ? (
+          <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+            Session insights appear automatically as you talk with Icynigma.
+          </p>
+        ) : (
+          sessions.map((s) => (
             <div
-              key={f.id}
+              key={s.id}
               className="p-3 rounded-xl border flex items-start justify-between gap-3"
               style={{ background: "var(--surface-elevated)", borderColor: "var(--border)" }}
             >
-              <div className="min-w-0">
-                <span className="text-[11px] font-bold uppercase" style={{ color: "var(--tertiary)" }}>
-                  {f.category}
-                </span>
-                <p className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>
-                  {f.title}
+              <div>
+                <p className="text-xs font-mono" style={{ color: "var(--primary)" }}>
+                  {s.memoryKey}
                 </p>
-                <p className="text-xs mt-0.5 break-words" style={{ color: "var(--text-secondary)" }}>
-                  {f.content}
+                <p className="text-xs mt-1" style={{ color: "var(--text-primary)" }}>
+                  {s.summary}
                 </p>
               </div>
-              <div className="flex items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => onTogglePinFact(f)}
-                  aria-label="Toggle pin"
-                  className="p-2 rounded-lg"
-                  style={{ color: f.isPinned ? "var(--primary)" : "var(--text-muted)" }}
-                >
-                  <Pin className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onDeleteFact(f.id)}
-                  aria-label="Delete fact"
-                  className="p-2 rounded-lg"
-                  style={{ color: "var(--text-muted)" }}
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => onDeleteSession(s.id)}
+                aria-label="Delete session memory"
+                className="p-2 rounded-lg"
+                style={{ color: "var(--text-muted)" }}
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
             </div>
-          ))}
-        </div>
-      </div>
-
-      {/* AI Session Memories */}
-      <div className="obsidian-glass-panel rounded-2xl p-4 space-y-2.5">
-        <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: "var(--primary)" }}>
-          AI Session & Graphify Sync Digests ({sessions.length})
-        </h3>
-        {sessions.map((s) => (
-          <div
-            key={s.id}
-            className="p-3 rounded-xl border flex items-start justify-between gap-3"
-            style={{ background: "var(--surface-elevated)", borderColor: "var(--border)" }}
-          >
-            <div>
-              <p className="text-xs font-mono" style={{ color: "var(--primary)" }}>
-                {s.memoryKey} • weight {s.importanceScore}/5
-              </p>
-              <p className="text-xs mt-1" style={{ color: "var(--text-primary)" }}>
-                {s.summary}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onDeleteSession(s.id)}
-              aria-label="Delete session memory"
-              className="p-2 rounded-lg"
-              style={{ color: "var(--text-muted)" }}
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
-          </div>
-        ))}
+          ))
+        )}
       </div>
     </div>
   );
@@ -323,38 +353,10 @@ export const SettingsView: React.FC<{
   const [isTestingMcp, setIsTestingMcp] = useState(false);
   const [activeMcpLatency, setActiveMcpLatency] = useState<number>(28);
   const [mcpInspectorLogs, setMcpInspectorLogs] = useState<string[]>([
-    "[08:24:00 SSE-INIT] Initialized Model Context Protocol telemetry client v2024-11-05.",
-    "[08:24:01 SSE-READY] Active connectors streaming telemetry frames (heartbeat: 60s).",
-    "[08:24:02 MCP-PROBE] JSON-RPC 2.0 handshake established."
+    "MCP client ready."
   ]);
-  const [discoveredMcpTools] = useState<
-    { name: string; description: string; category: string; params: string }[]
-  >([
-    {
-      name: "graphify_memory_query",
-      description: "Query indexed SQLite/IndexedDB graph memory nodes & edges",
-      category: "Memory",
-      params: '{"query": "string", "limit": 5}'
-    },
-    {
-      name: "device_automation_action",
-      description: "Dispatch Open-Jarvis UI automation gestures & simulator events",
-      category: "ControlRoom",
-      params: '{"action": "click|scroll|key", "target": "string"}'
-    },
-    {
-      name: "vault_fact_sync",
-      description: "Bidirectional sync between Core Vault facts and ControlRoom graph",
-      category: "Sync",
-      params: '{"reason": "manual|event"}'
-    },
-    {
-      name: "ollama_model_probe",
-      description: "Inspect local/LAN Ollama context window, quantization & active models",
-      category: "Models",
-      params: '{"host": "string"}'
-    }
-  ]);
+
+  const [profileInput, setProfileInput] = useState(prefs.activeAccountHandle || "guest");
 
   const activeSelectedMcp =
     connectors.find((c) => c.id === selectedMcpId) ??
@@ -364,70 +366,97 @@ export const SettingsView: React.FC<{
   const handleTestMcp = async (conn: McpConnector) => {
     setIsTestingMcp(true);
     const ts = new Date().toLocaleTimeString();
-    setMcpInspectorLogs((prev) => [
-      ...prev.slice(-25),
-      `[${ts} JSON-RPC 2.0] >>> {"method":"tools/list","params":{},"id":${Date.now()}}`,
-      `[${ts} PROBE] Sending diagnostic ping to: ${conn.endpointUrl}...`
-    ]);
-
     const startTime = performance.now();
+    let reachable = false;
     try {
       const controller = new AbortController();
-      const t = setTimeout(() => controller.abort(), 1500);
-      await fetch(conn.endpointUrl, { method: "HEAD", signal: controller.signal }).catch(() => {});
+      const t = setTimeout(() => controller.abort(), 1800);
+      const res = await fetch(conn.endpointUrl, { method: "HEAD", signal: controller.signal });
       clearTimeout(t);
+      reachable = res.ok;
     } catch {
-      // ignore
+      reachable = false;
     }
-    const elapsed = Math.max(18, Math.round(performance.now() - startTime));
+    const elapsed = Math.max(12, Math.round(performance.now() - startTime));
     setActiveMcpLatency(elapsed);
 
     setMcpInspectorLogs((prev) => [
-      ...prev.slice(-22),
-      `[${ts} SSE-ACK] <<< HTTP 200 OK | Round-trip: ${elapsed}ms`,
-      `[${ts} SCHEMA] Discovered ${discoveredMcpTools.length} tools: [${discoveredMcpTools.map((t) => t.name).join(", ")}]`,
-      `[${ts} TELEMETRY] Real-time stream active. Connector status: ${conn.isEnabled ? "Streaming" : "Standby"}`
+      ...prev.slice(-20),
+      reachable
+        ? `[${ts}] ${conn.name}: Connected (${elapsed}ms)`
+        : `[${ts}] ${conn.name}: ICynigma cannot reach this endpoint right now.`
     ]);
     setIsTestingMcp(false);
   };
 
-  const handleRunToolCall = (toolName: string) => {
-    const ts = new Date().toLocaleTimeString();
-    setMcpInspectorLogs((prev) => [
-      ...prev.slice(-22),
-      `[${ts} CALL] >>> {"jsonrpc":"2.0","method":"tools/call","params":{"name":"${toolName}","arguments":{"telemetry_check":true}},"id":${Date.now()}}`,
-      `[${ts} EXEC] <<< {"jsonrpc":"2.0","result":{"status":"success","connector":"${activeSelectedMcp?.name ?? "MCP Gateway"}","latency_ms":${activeMcpLatency}}}`,
-      `[${ts} TELEMETRY] Telemetry frame acknowledged.`
-    ]);
+  const handleApplyRecommendation = (rec: (typeof RECOMMENDED_CONNECTORS)[number]) => {
+    if (rec.endpointUrl.includes("11434")) {
+      onUpdatePrefs({ ollamaBaseUrl: "http://127.0.0.1:11434" });
+    } else if (rec.endpointUrl.includes("8080")) {
+      onUpdatePrefs({
+        activeUniversalProvider: "custom",
+        customApiBaseUrl: rec.endpointUrl,
+        customApiModel: "local-gguf"
+      });
+    } else {
+      onAddConnector(rec.name, rec.endpointUrl);
+    }
   };
 
   return (
     <div className="max-w-4xl mx-auto w-full p-4 space-y-4 overflow-y-auto h-full">
-      {/* Main Site & Deployment Link */}
-      <div className="obsidian-glass-panel rounded-2xl p-4 space-y-2">
-        <h3 className="text-sm font-bold" style={{ color: "var(--primary)" }}>
-          Main Live Deployment URL
-        </h3>
-        <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-          Access and share the primary hosted instance of Icynigma.ai [R.I] v2.1 FROSTBITE:
-        </p>
-        <a
-          href="https://ais-pre-hoblx3wafvkhb62bdu7yz7-775577789517.europe-west2.run.app"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-2 text-xs font-mono underline p-2.5 rounded-xl border w-full truncate"
-          style={{ background: "var(--surface-elevated)", borderColor: "var(--border)", color: "var(--primary)" }}
+      {/* Personal Profile Switch (Clean Slate Per User) */}
+      <div className="obsidian-glass-panel rounded-2xl p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-bold" style={{ color: "var(--text-primary)" }}>
+              Personal Profile & Workspace
+            </h2>
+            <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+              Each profile keeps its own private memory, preferences, and conversations.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onOpenSideModule("terminal")}
+            className="px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 min-h-[40px]"
+            style={{ background: "var(--primary)", color: "var(--primary-fg)" }}
+          >
+            <Terminal className="w-3.5 h-3.5" /> Linux Terminal
+          </button>
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            onUpdatePrefs({ activeAccountHandle: profileInput.trim().toLowerCase() || "guest" });
+          }}
+          className="flex gap-2"
         >
-          https://ais-pre-hoblx3wafvkhb62bdu7yz7-775577789517.europe-west2.run.app
-        </a>
+          <input
+            type="text"
+            value={profileInput}
+            onChange={(e) => setProfileInput(e.target.value)}
+            placeholder="Profile name (e.g. guest, alex)"
+            className="flex-1 rounded-xl px-3 py-2 text-sm border bg-transparent min-h-[44px]"
+            style={{ borderColor: "var(--border)", color: "var(--text-primary)" }}
+          />
+          <button
+            type="submit"
+            className="px-4 py-2 rounded-xl text-xs font-semibold border min-h-[44px]"
+            style={{ borderColor: "var(--border-bright)", color: "var(--primary)", background: "var(--surface-elevated)" }}
+          >
+            Switch Profile
+          </button>
+        </form>
       </div>
 
-      {/* Universal 4-Theme Liquid Glass 3D Selector */}
+      {/* Appearance & Themes */}
       <div className="obsidian-glass-panel rounded-2xl p-4 space-y-3">
         <div className="flex items-center gap-2">
           <Palette className="w-4 h-4" style={{ color: "var(--primary)" }} />
           <h2 className="text-base font-bold" style={{ color: "var(--text-primary)" }}>
-            Liquid Glass 3D Theme Engine (Applies Whole App)
+            Appearance & Glass Themes
           </h2>
         </div>
         <div className="grid sm:grid-cols-2 gap-2.5">
@@ -462,34 +491,269 @@ export const SettingsView: React.FC<{
         </div>
       </div>
 
-      {/* Cloud Keys & MCP Connectors */}
+      {/* Live Voice, Subtitles & Privacy Toggles */}
+      <div className="obsidian-glass-panel rounded-2xl p-4 space-y-3">
+        <h3 className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>
+          Voice, Subtitles & Network Preferences
+        </h3>
+        <div className="grid sm:grid-cols-2 gap-2.5">
+          <label
+            className="p-3 rounded-xl border flex items-center justify-between gap-3 cursor-pointer"
+            style={{ background: "var(--surface-elevated)", borderColor: "var(--border)" }}
+          >
+            <div>
+              <p className="text-xs font-semibold" style={{ color: "var(--text-primary)" }}>
+                Live Chat Subtitles
+              </p>
+              <p className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
+                Off by default for natural spoken conversation
+              </p>
+            </div>
+            <input
+              type="checkbox"
+              checked={prefs.liveSubtitlesEnabled}
+              onChange={(e) => onUpdatePrefs({ liveSubtitlesEnabled: e.target.checked })}
+            />
+          </label>
+
+          <label
+            className="p-3 rounded-xl border flex items-center justify-between gap-3 cursor-pointer"
+            style={{ background: "var(--surface-elevated)", borderColor: "var(--border)" }}
+          >
+            <div>
+              <p className="text-xs font-semibold" style={{ color: "var(--text-primary)" }}>
+                UI Sound Effects
+              </p>
+              <p className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
+                Subtle chimes when switching views
+              </p>
+            </div>
+            <input
+              type="checkbox"
+              checked={prefs.soundEffectsEnabled}
+              onChange={(e) => onUpdatePrefs({ soundEffectsEnabled: e.target.checked })}
+            />
+          </label>
+
+          <label
+            className="p-3 rounded-xl border flex items-center justify-between gap-3 cursor-pointer"
+            style={{ background: "var(--surface-elevated)", borderColor: "var(--border)" }}
+          >
+            <div className="flex items-center gap-2">
+              <Shield className="w-4 h-4 shrink-0" style={{ color: prefs.torRoutingEnabled ? "var(--positive)" : "var(--text-muted)" }} />
+              <div>
+                <p className="text-xs font-semibold" style={{ color: "var(--text-primary)" }}>
+                  Tor SOCKS5 Routing
+                </p>
+                <p className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
+                  Route via local Tor proxy when active in Terminal
+                </p>
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={prefs.torRoutingEnabled}
+              onChange={(e) => onUpdatePrefs({ torRoutingEnabled: e.target.checked })}
+            />
+          </label>
+        </div>
+      </div>
+
+      {/* Universal Drop-In API Hub */}
       <div className="obsidian-glass-panel rounded-2xl p-4 space-y-3">
         <div className="flex items-center gap-2">
-          <Sliders className="w-4 h-4" style={{ color: "var(--primary)" }} />
-          <h3 className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>
-            Cloud API Keys & MCP Connectors
-          </h3>
+          <KeyRound className="w-4 h-4" style={{ color: "var(--primary)" }} />
+          <div>
+            <h3 className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>
+              Drop-In API Provider Hub
+            </h3>
+            <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+              Drop in your key from Google AI Studio, ChatGPT, Claude, Claude Code, Open Code, Mistral, DeepSeek, Hugging Face, OpenRouter, or any custom endpoint.
+            </p>
+          </div>
         </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {(["auto", ...UNIVERSAL_API_PROVIDERS.map((p) => p.id)] as UniversalProviderId[]).map((pid) => {
+            const active = prefs.activeUniversalProvider === pid;
+            const label = pid === "auto" ? "Auto Cascade" : UNIVERSAL_API_PROVIDERS.find((p) => p.id === pid)?.label ?? pid;
+            return (
+              <button
+                key={pid}
+                type="button"
+                onClick={() => onUpdatePrefs({ activeUniversalProvider: pid })}
+                className="px-3 py-1.5 rounded-full text-xs font-semibold border"
+                style={{
+                  background: active ? "var(--primary)" : "var(--surface)",
+                  color: active ? "var(--primary-fg)" : "var(--text-primary)",
+                  borderColor: active ? "var(--primary)" : "var(--border)"
+                }}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+
         <div className="grid sm:grid-cols-2 gap-2.5">
+          <input
+            type="password"
+            value={prefs.googleAiStudioApiKey}
+            onChange={(e) => onUpdatePrefs({ googleAiStudioApiKey: e.target.value })}
+            placeholder="Google AI Studio / Gemini API Key"
+            className="rounded-xl px-3 py-2 text-xs border bg-transparent min-h-[42px]"
+            style={{ borderColor: "var(--border)", color: "var(--text-primary)" }}
+          />
+          <input
+            type="password"
+            value={prefs.openAiApiKey}
+            onChange={(e) => onUpdatePrefs({ openAiApiKey: e.target.value })}
+            placeholder="ChatGPT / OpenAI API Key"
+            className="rounded-xl px-3 py-2 text-xs border bg-transparent min-h-[42px]"
+            style={{ borderColor: "var(--border)", color: "var(--text-primary)" }}
+          />
+          <input
+            type="password"
+            value={prefs.claudeApiKey}
+            onChange={(e) => onUpdatePrefs({ claudeApiKey: e.target.value })}
+            placeholder="Claude & Claude Code API Key"
+            className="rounded-xl px-3 py-2 text-xs border bg-transparent min-h-[42px]"
+            style={{ borderColor: "var(--border)", color: "var(--text-primary)" }}
+          />
+          <input
+            type="password"
+            value={prefs.openCodeApiKey}
+            onChange={(e) => onUpdatePrefs({ openCodeApiKey: e.target.value })}
+            placeholder="Open Code API Key"
+            className="rounded-xl px-3 py-2 text-xs border bg-transparent min-h-[42px]"
+            style={{ borderColor: "var(--border)", color: "var(--text-primary)" }}
+          />
+          <input
+            type="password"
+            value={prefs.mistralApiKey}
+            onChange={(e) => onUpdatePrefs({ mistralApiKey: e.target.value })}
+            placeholder="Mistral API Key"
+            className="rounded-xl px-3 py-2 text-xs border bg-transparent min-h-[42px]"
+            style={{ borderColor: "var(--border)", color: "var(--text-primary)" }}
+          />
+          <input
+            type="password"
+            value={prefs.deepSeekApiKey}
+            onChange={(e) => onUpdatePrefs({ deepSeekApiKey: e.target.value })}
+            placeholder="DeepSeek API Key"
+            className="rounded-xl px-3 py-2 text-xs border bg-transparent min-h-[42px]"
+            style={{ borderColor: "var(--border)", color: "var(--text-primary)" }}
+          />
+          <input
+            type="password"
+            value={prefs.huggingFaceApiKey}
+            onChange={(e) => onUpdatePrefs({ huggingFaceApiKey: e.target.value })}
+            placeholder="Hugging Face Token"
+            className="rounded-xl px-3 py-2 text-xs border bg-transparent min-h-[42px]"
+            style={{ borderColor: "var(--border)", color: "var(--text-primary)" }}
+          />
           <input
             type="password"
             value={prefs.openRouterApiKey}
             onChange={(e) => onUpdatePrefs({ openRouterApiKey: e.target.value })}
-            placeholder="Optional OpenRouter (:free) API Key"
-            className="rounded-xl px-3 py-2 text-sm border bg-transparent min-h-[44px]"
+            placeholder="OpenRouter API Key (workers & :free)"
+            className="rounded-xl px-3 py-2 text-xs border bg-transparent min-h-[42px]"
             style={{ borderColor: "var(--border)", color: "var(--text-primary)" }}
           />
           <input
             type="password"
             value={prefs.groqApiKey}
             onChange={(e) => onUpdatePrefs({ groqApiKey: e.target.value })}
-            placeholder="Optional Groq API Key"
-            className="rounded-xl px-3 py-2 text-sm border bg-transparent min-h-[44px]"
+            placeholder="Groq Cloud API Key"
+            className="rounded-xl px-3 py-2 text-xs border bg-transparent min-h-[42px]"
+            style={{ borderColor: "var(--border)", color: "var(--text-primary)" }}
+          />
+          <input
+            type="text"
+            value={prefs.customApiBaseUrl}
+            onChange={(e) => onUpdatePrefs({ customApiBaseUrl: e.target.value })}
+            placeholder="Custom API / llama-server Base URL (e.g. http://127.0.0.1:8080/v1)"
+            className="rounded-xl px-3 py-2 text-xs border bg-transparent min-h-[42px]"
+            style={{ borderColor: "var(--border)", color: "var(--text-primary)" }}
+          />
+          <input
+            type="password"
+            value={prefs.customApiKey}
+            onChange={(e) => onUpdatePrefs({ customApiKey: e.target.value })}
+            placeholder="Custom API Bearer Key (optional)"
+            className="rounded-xl px-3 py-2 text-xs border bg-transparent min-h-[42px]"
+            style={{ borderColor: "var(--border)", color: "var(--text-primary)" }}
+          />
+          <input
+            type="text"
+            value={prefs.customApiModel}
+            onChange={(e) => onUpdatePrefs({ customApiModel: e.target.value })}
+            placeholder="Custom Model ID (optional)"
+            className="rounded-xl px-3 py-2 text-xs border bg-transparent min-h-[42px]"
             style={{ borderColor: "var(--border)", color: "var(--text-primary)" }}
           />
         </div>
+      </div>
 
-        <div className="flex flex-col sm:flex-row gap-2 pt-2">
+      {/* Recommended APIs, MCPs, Skills & Tools */}
+      <div className="obsidian-glass-panel rounded-2xl p-4 space-y-3">
+        <div className="flex items-center gap-2">
+          <Sparkles className="w-4 h-4" style={{ color: "var(--primary)" }} />
+          <div>
+            <h3 className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>
+              Recommended APIs, MCPs, Skills & Tools
+            </h3>
+            <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+              One-tap presets to give your companion web search, local inference, documentation lookup, and structured reasoning.
+            </p>
+          </div>
+        </div>
+        <div className="grid sm:grid-cols-2 gap-2.5">
+          {RECOMMENDED_CONNECTORS.map((rec) => (
+            <div
+              key={rec.name}
+              className="p-3 rounded-xl border flex flex-col justify-between gap-2"
+              style={{ background: "var(--surface-elevated)", borderColor: "var(--border)" }}
+            >
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-bold" style={{ color: "var(--text-primary)" }}>
+                    {rec.name}
+                  </p>
+                  <span
+                    className="text-[10px] font-mono px-1.5 py-0.5 rounded"
+                    style={{ background: "var(--surface)", color: "var(--primary)" }}
+                  >
+                    {rec.category}
+                  </span>
+                </div>
+                <p className="text-[11px] mt-1" style={{ color: "var(--text-secondary)" }}>
+                  {rec.description}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleApplyRecommendation(rec)}
+                className="self-start px-3 py-1 rounded-lg text-xs font-semibold border"
+                style={{ borderColor: "var(--border-bright)", color: "var(--primary)" }}
+              >
+                + Connect {rec.category}
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* MCP Connectors & Telemetry */}
+      <div className="obsidian-glass-panel rounded-2xl p-4 space-y-3">
+        <div className="flex items-center gap-2">
+          <Sliders className="w-4 h-4" style={{ color: "var(--primary)" }} />
+          <h3 className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>
+            Custom MCP & Tool Connectors
+          </h3>
+        </div>
+
+        <div className="flex flex-col sm:flex-row gap-2 pt-1">
           <input
             type="text"
             value={connName}
@@ -521,7 +785,6 @@ export const SettingsView: React.FC<{
           </button>
         </div>
 
-        {/* Connectors List with Pulsing Glowing Indicator Dots */}
         <div className="space-y-2 pt-1">
           {connectors.map((c) => {
             const isSelected = activeSelectedMcp?.id === c.id;
@@ -536,53 +799,23 @@ export const SettingsView: React.FC<{
                 }}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  {/* Pulsing glowing indicator dot showing real-time telemetry streaming */}
-                  <div className="relative flex h-3 w-3 shrink-0" title={c.isEnabled ? "Streaming real-time telemetry" : "Standby"}>
-                    {c.isEnabled ? (
-                      <>
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                        <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.95)]"></span>
-                      </>
-                    ) : (
-                      <span className="relative inline-flex rounded-full h-3 w-3 bg-slate-500 opacity-50"></span>
-                    )}
+                  <div className="relative flex h-3 w-3 shrink-0">
+                    <span
+                      className="relative inline-flex rounded-full h-3 w-3"
+                      style={{ background: c.isEnabled ? "#10B981" : "#64748B" }}
+                    />
                   </div>
-
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <p className="text-xs font-semibold" style={{ color: "var(--text-primary)" }}>
                         {c.name}
                       </p>
                       <span
-                        className="text-[10px] font-mono px-1.5 py-0.2 rounded border"
+                        className="text-[10px] font-mono px-1.5 rounded border"
                         style={{ borderColor: "var(--border)", color: "var(--primary)" }}
                       >
                         {c.connectorType}
                       </span>
-                      {c.isEnabled ? (
-                        <span
-                          className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold"
-                          style={{
-                            background: "rgba(16, 185, 129, 0.15)",
-                            color: "#10B981",
-                            border: "1px solid rgba(16, 185, 129, 0.35)"
-                          }}
-                        >
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                          STREAMING TELEMETRY (120ms)
-                        </span>
-                      ) : (
-                        <span
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono"
-                          style={{
-                            background: "var(--surface)",
-                            color: "var(--text-muted)",
-                            border: "1px solid var(--border)"
-                          }}
-                        >
-                          STANDBY
-                        </span>
-                      )}
                     </div>
                     <p className="text-[11px] font-mono truncate mt-0.5" style={{ color: "var(--text-secondary)" }}>
                       {c.endpointUrl}
@@ -601,19 +834,7 @@ export const SettingsView: React.FC<{
                       background: "var(--surface)"
                     }}
                   >
-                    {c.isEnabled ? "Pause" : "Activate"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedMcpId(c.id)}
-                    className="px-2.5 py-1 rounded-lg text-xs font-semibold border min-h-[32px]"
-                    style={{
-                      borderColor: isSelected ? "var(--primary)" : "var(--border)",
-                      color: isSelected ? "var(--primary-fg)" : "var(--text-primary)",
-                      background: isSelected ? "var(--primary)" : "var(--surface)"
-                    }}
-                  >
-                    {isSelected ? "Inspecting" : "Inspect"}
+                    {c.isEnabled ? "Pause" : "Enable"}
                   </button>
                   <button
                     type="button"
@@ -630,135 +851,40 @@ export const SettingsView: React.FC<{
           })}
         </div>
 
-        {/* Interactive MCP Tool Inspector & Live Telemetry Card */}
         {activeSelectedMcp && (
           <div
-            className="p-4 rounded-xl border space-y-3 mt-3"
-            style={{ background: "var(--surface-elevated)", borderColor: "var(--primary)" }}
+            className="p-3.5 rounded-xl border space-y-2.5"
+            style={{ background: "var(--surface-elevated)", borderColor: "var(--border-bright)" }}
           >
-            <div
-              className="flex flex-wrap items-center justify-between gap-2 border-b pb-3"
-              style={{ borderColor: "var(--border)" }}
-            >
-              <div className="flex items-center gap-2.5">
-                <div className="relative flex h-3 w-3 shrink-0">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.95)]"></span>
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <Activity className="w-4 h-4" style={{ color: "var(--primary)" }} />
-                    <h4 className="text-xs font-bold uppercase tracking-wider" style={{ color: "var(--text-primary)" }}>
-                      MCP Tool Inspector: {activeSelectedMcp.name}
-                    </h4>
-                  </div>
-                  <p className="text-[11px] font-mono" style={{ color: "var(--text-secondary)" }}>
-                    SSE Endpoint: {activeSelectedMcp.endpointUrl} • Protocol: MCP v2024-11-05
-                  </p>
-                </div>
-              </div>
-
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span
-                  className="text-[11px] font-mono px-2.5 py-1 rounded-lg border font-semibold"
-                  style={{ borderColor: "var(--border)", color: "var(--positive)", background: "var(--surface)" }}
-                >
-                  RTT: {activeMcpLatency}ms
+                <Activity className="w-4 h-4" style={{ color: "var(--primary)" }} />
+                <span className="text-xs font-bold" style={{ color: "var(--text-primary)" }}>
+                  {activeSelectedMcp.name}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-mono" style={{ color: "var(--text-secondary)" }}>
+                  {activeMcpLatency}ms
                 </span>
                 <button
                   type="button"
                   onClick={() => void handleTestMcp(activeSelectedMcp)}
                   disabled={isTestingMcp}
-                  className="px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 min-h-[36px]"
+                  className="px-3 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5"
                   style={{ background: "var(--primary)", color: "var(--primary-fg)" }}
                 >
-                  <RefreshCw className={`w-3.5 h-3.5 ${isTestingMcp ? "animate-spin" : ""}`} />
-                  {isTestingMcp ? "Probing..." : "Test Ping / Discover Tools"}
+                  <Play className="w-3 h-3" /> {isTestingMcp ? "Checking..." : "Test Connection"}
                 </button>
               </div>
             </div>
-
-            {/* Discovered Tools Grid */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <p className="text-[11px] font-bold tracking-wider uppercase" style={{ color: "var(--primary)" }}>
-                  Discovered Schema Tools ({discoveredMcpTools.length})
-                </p>
-                <span className="text-[10px] font-mono" style={{ color: "var(--text-muted)" }}>
-                  Active JSON-RPC Handlers
-                </span>
-              </div>
-              <div className="grid sm:grid-cols-2 gap-2">
-                {discoveredMcpTools.map((tool) => (
-                  <div
-                    key={tool.name}
-                    className="p-2.5 rounded-xl border flex items-center justify-between gap-2"
-                    style={{ background: "var(--surface)", borderColor: "var(--border)" }}
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[11px] font-mono font-bold" style={{ color: "var(--primary)" }}>
-                          {tool.name}
-                        </span>
-                        <span
-                          className="text-[9px] px-1 rounded font-mono"
-                          style={{ background: "var(--surface-elevated)", color: "var(--tertiary)" }}
-                        >
-                          {tool.category}
-                        </span>
-                      </div>
-                      <p className="text-[11px] truncate mt-0.5" style={{ color: "var(--text-secondary)" }}>
-                        {tool.description}
-                      </p>
-                      <p className="text-[10px] font-mono truncate" style={{ color: "var(--text-muted)" }}>
-                        {tool.params}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleRunToolCall(tool.name)}
-                      className="px-2.5 py-1.5 rounded-lg text-xs font-semibold shrink-0 flex items-center gap-1 min-h-[32px]"
-                      style={{
-                        background: "var(--surface-elevated)",
-                        border: "1px solid var(--border-bright)",
-                        color: "var(--primary)"
-                      }}
-                    >
-                      <Play className="w-3 h-3" /> Call
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Real-Time Telemetry Terminal Console */}
-            <div className="space-y-1 pt-1">
-              <div className="flex items-center justify-between text-[11px] font-mono" style={{ color: "var(--text-secondary)" }}>
-                <span className="flex items-center gap-1.5">
-                  <Terminal className="w-3.5 h-3.5" style={{ color: "var(--primary)" }} />
-                  Live SSE & JSON-RPC Telemetry Stream
-                </span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setMcpInspectorLogs([`[${new Date().toLocaleTimeString()} RESET] Stream console cleared.`])
-                  }
-                  className="hover:underline text-[10px]"
-                >
-                  Clear Stream
-                </button>
-              </div>
-              <div
-                className="p-3 rounded-xl border font-mono text-[11px] h-32 overflow-y-auto space-y-1 leading-relaxed shadow-inner"
-                style={{ background: "#06080D", borderColor: "var(--border)", color: "#34D399" }}
-              >
-                {mcpInspectorLogs.map((log, i) => (
-                  <div key={i} className="break-all flex items-start gap-1">
-                    <span className="text-emerald-500 opacity-60 shrink-0">›</span>
-                    <span>{log}</span>
-                  </div>
-                ))}
-              </div>
+            <div
+              className="p-2.5 rounded-lg font-mono text-[11px] h-20 overflow-y-auto space-y-0.5"
+              style={{ background: "#06080D", color: "#34D399" }}
+            >
+              {mcpInspectorLogs.map((log, i) => (
+                <div key={i}>{log}</div>
+              ))}
             </div>
           </div>
         )}
