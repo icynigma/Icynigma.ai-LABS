@@ -112,17 +112,52 @@ object UniversalCatalog {
         )
     )
 
+    private fun resolveGoogleKey(prefs: AppPreferences): String =
+        prefs.googleAiStudioApiKey.ifBlank {
+            runCatching { com.example.BuildConfig.GOOGLE_AI_STUDIO_API_KEY }.getOrDefault("")
+        }
+
+    private fun resolveOpenAiKey(prefs: AppPreferences): String =
+        prefs.openAiApiKey.ifBlank { runCatching { com.example.BuildConfig.OPENAI_API_KEY }.getOrDefault("") }
+
+    private fun resolveClaudeKey(prefs: AppPreferences): String =
+        prefs.claudeApiKey.ifBlank { runCatching { com.example.BuildConfig.CLAUDE_API_KEY }.getOrDefault("") }
+
+    private fun resolveOpenCodeKey(prefs: AppPreferences): String =
+        prefs.openCodeApiKey.ifBlank { runCatching { com.example.BuildConfig.OPENCODE_API_KEY }.getOrDefault("") }
+
+    private fun resolveMistralKey(prefs: AppPreferences): String =
+        prefs.mistralApiKey.ifBlank { runCatching { com.example.BuildConfig.MISTRAL_API_KEY }.getOrDefault("") }
+
+    private fun resolveDeepSeekKey(prefs: AppPreferences): String =
+        prefs.deepSeekApiKey.ifBlank { runCatching { com.example.BuildConfig.DEEPSEEK_API_KEY }.getOrDefault("") }
+
+    private fun resolveHuggingFaceKey(prefs: AppPreferences): String =
+        prefs.huggingFaceApiKey.ifBlank { runCatching { com.example.BuildConfig.HUGGINGFACE_API_KEY }.getOrDefault("") }
+
+    private fun resolveOpenRouterKey(prefs: AppPreferences): String =
+        prefs.openRouterApiKey.ifBlank { runCatching { com.example.BuildConfig.OPENROUTER_API_KEY }.getOrDefault("") }
+
+    private fun resolveGroqKey(prefs: AppPreferences): String =
+        prefs.groqApiKey.ifBlank { runCatching { com.example.BuildConfig.GROQ_API_KEY }.getOrDefault("") }
+
+    private fun resolveCustomKey(prefs: AppPreferences): String =
+        prefs.customApiKey.ifBlank { runCatching { com.example.BuildConfig.CUSTOM_API_KEY }.getOrDefault("") }
+
+    private fun resolveCustomBaseUrl(prefs: AppPreferences): String =
+        prefs.customApiBaseUrl.ifBlank { runCatching { com.example.BuildConfig.CUSTOM_API_BASE_URL }.getOrDefault("") }
+
     fun hasAnyDropInCredentials(prefs: AppPreferences): Boolean {
-        return prefs.googleAiStudioApiKey.isNotBlank() ||
-            prefs.openAiApiKey.isNotBlank() ||
-            prefs.claudeApiKey.isNotBlank() ||
-            prefs.openCodeApiKey.isNotBlank() ||
-            prefs.mistralApiKey.isNotBlank() ||
-            prefs.deepSeekApiKey.isNotBlank() ||
-            prefs.huggingFaceApiKey.isNotBlank() ||
-            prefs.openRouterApiKey.isNotBlank() ||
-            prefs.groqApiKey.isNotBlank() ||
-            prefs.customApiBaseUrl.isNotBlank()
+        return resolveGoogleKey(prefs).isNotBlank() ||
+            resolveOpenAiKey(prefs).isNotBlank() ||
+            resolveClaudeKey(prefs).isNotBlank() ||
+            resolveOpenCodeKey(prefs).isNotBlank() ||
+            resolveMistralKey(prefs).isNotBlank() ||
+            resolveDeepSeekKey(prefs).isNotBlank() ||
+            resolveHuggingFaceKey(prefs).isNotBlank() ||
+            resolveOpenRouterKey(prefs).isNotBlank() ||
+            resolveGroqKey(prefs).isNotBlank() ||
+            resolveCustomBaseUrl(prefs).isNotBlank()
     }
 }
 
@@ -144,6 +179,41 @@ class UniversalLlmClient {
         val displayLabel: String
     )
 
+    private fun resolveGoogleKey(prefs: AppPreferences): String =
+        prefs.googleAiStudioApiKey.ifBlank {
+            runCatching { com.example.BuildConfig.GOOGLE_AI_STUDIO_API_KEY }.getOrDefault("")
+        }
+
+    private fun resolveOpenAiKey(prefs: AppPreferences): String =
+        prefs.openAiApiKey.ifBlank { runCatching { com.example.BuildConfig.OPENAI_API_KEY }.getOrDefault("") }
+
+    private fun resolveClaudeKey(prefs: AppPreferences): String =
+        prefs.claudeApiKey.ifBlank { runCatching { com.example.BuildConfig.CLAUDE_API_KEY }.getOrDefault("") }
+
+    private fun resolveOpenCodeKey(prefs: AppPreferences): String =
+        prefs.openCodeApiKey.ifBlank { runCatching { com.example.BuildConfig.OPENCODE_API_KEY }.getOrDefault("") }
+
+    private fun resolveMistralKey(prefs: AppPreferences): String =
+        prefs.mistralApiKey.ifBlank { runCatching { com.example.BuildConfig.MISTRAL_API_KEY }.getOrDefault("") }
+
+    private fun resolveDeepSeekKey(prefs: AppPreferences): String =
+        prefs.deepSeekApiKey.ifBlank { runCatching { com.example.BuildConfig.DEEPSEEK_API_KEY }.getOrDefault("") }
+
+    private fun resolveHuggingFaceKey(prefs: AppPreferences): String =
+        prefs.huggingFaceApiKey.ifBlank { runCatching { com.example.BuildConfig.HUGGINGFACE_API_KEY }.getOrDefault("") }
+
+    private fun resolveOpenRouterKey(prefs: AppPreferences): String =
+        prefs.openRouterApiKey.ifBlank { runCatching { com.example.BuildConfig.OPENROUTER_API_KEY }.getOrDefault("") }
+
+    private fun resolveGroqKey(prefs: AppPreferences): String =
+        prefs.groqApiKey.ifBlank { runCatching { com.example.BuildConfig.GROQ_API_KEY }.getOrDefault("") }
+
+    private fun resolveCustomKey(prefs: AppPreferences): String =
+        prefs.customApiKey.ifBlank { runCatching { com.example.BuildConfig.CUSTOM_API_KEY }.getOrDefault("") }
+
+    private fun resolveCustomBaseUrl(prefs: AppPreferences): String =
+        prefs.customApiBaseUrl.ifBlank { runCatching { com.example.BuildConfig.CUSTOM_API_BASE_URL }.getOrDefault("") }
+
     fun resolveActiveTarget(prefs: AppPreferences): ResolvedTarget? {
         val selected = prefs.activeUniversalProvider.trim().lowercase(Locale.US)
         if (selected != "auto" && selected.isNotBlank()) {
@@ -155,7 +225,6 @@ class UniversalLlmClient {
             }
         }
 
-        // In auto mode, check if user dropped in a custom endpoint/key explicitly
         val priorityOrder = listOf(
             "custom",
             "google_ai_studio",
@@ -178,16 +247,16 @@ class UniversalLlmClient {
 
     fun hasCredentialsForProvider(providerId: String, prefs: AppPreferences): Boolean {
         return when (providerId.lowercase(Locale.US)) {
-            "google_ai_studio" -> prefs.googleAiStudioApiKey.isNotBlank()
-            "openai" -> prefs.openAiApiKey.isNotBlank()
-            "claude", "claude_code" -> prefs.claudeApiKey.isNotBlank()
-            "opencode" -> prefs.openCodeApiKey.isNotBlank()
-            "mistral" -> prefs.mistralApiKey.isNotBlank()
-            "deepseek" -> prefs.deepSeekApiKey.isNotBlank()
-            "huggingface" -> prefs.huggingFaceApiKey.isNotBlank()
-            "openrouter" -> prefs.openRouterApiKey.isNotBlank()
-            "groq" -> prefs.groqApiKey.isNotBlank()
-            "custom" -> prefs.customApiBaseUrl.isNotBlank()
+            "google_ai_studio" -> resolveGoogleKey(prefs).isNotBlank()
+            "openai" -> resolveOpenAiKey(prefs).isNotBlank()
+            "claude", "claude_code" -> resolveClaudeKey(prefs).isNotBlank()
+            "opencode" -> resolveOpenCodeKey(prefs).isNotBlank()
+            "mistral" -> resolveMistralKey(prefs).isNotBlank()
+            "deepseek" -> resolveDeepSeekKey(prefs).isNotBlank()
+            "huggingface" -> resolveHuggingFaceKey(prefs).isNotBlank()
+            "openrouter" -> resolveOpenRouterKey(prefs).isNotBlank()
+            "groq" -> resolveGroqKey(prefs).isNotBlank()
+            "custom" -> resolveCustomBaseUrl(prefs).isNotBlank()
             else -> false
         }
     }
@@ -202,7 +271,7 @@ class UniversalLlmClient {
         when (providerId.lowercase(Locale.US)) {
             "google_ai_studio" -> {
                 val model = preferredModelOverride.ifBlank { "gemini-2.5-flash" }
-                streamGoogleAiStudio(prefs.googleAiStudioApiKey, model, systemPrompt, turns).collect { emit(it) }
+                streamGoogleAiStudio(resolveGoogleKey(prefs), model, systemPrompt, turns).collect { emit(it) }
             }
             "claude", "claude_code" -> {
                 val model = preferredModelOverride.ifBlank { "claude-sonnet-4-20250514" }
@@ -211,41 +280,41 @@ class UniversalLlmClient {
                 } else {
                     systemPrompt
                 }
-                streamAnthropicClaude(prefs.claudeApiKey, model, effectiveSys, turns).collect { emit(it) }
+                streamAnthropicClaude(resolveClaudeKey(prefs), model, effectiveSys, turns).collect { emit(it) }
             }
             "openai" -> streamOpenAiCompatible(
                 endpointUrl = "https://api.openai.com/v1/chat/completions",
-                apiKey = prefs.openAiApiKey,
+                apiKey = resolveOpenAiKey(prefs),
                 modelId = preferredModelOverride.ifBlank { "gpt-4o-mini" },
                 turns = turns
             ).collect { emit(it) }
             "opencode" -> streamOpenAiCompatible(
                 endpointUrl = "https://opencode.ai/zen/v1/chat/completions",
-                apiKey = prefs.openCodeApiKey,
+                apiKey = resolveOpenCodeKey(prefs),
                 modelId = preferredModelOverride.ifBlank { "claude-sonnet-4" },
                 turns = turns
             ).collect { emit(it) }
             "mistral" -> streamOpenAiCompatible(
                 endpointUrl = "https://api.mistral.ai/v1/chat/completions",
-                apiKey = prefs.mistralApiKey,
+                apiKey = resolveMistralKey(prefs),
                 modelId = preferredModelOverride.ifBlank { "mistral-small-latest" },
                 turns = turns
             ).collect { emit(it) }
             "deepseek" -> streamOpenAiCompatible(
                 endpointUrl = "https://api.deepseek.com/chat/completions",
-                apiKey = prefs.deepSeekApiKey,
+                apiKey = resolveDeepSeekKey(prefs),
                 modelId = preferredModelOverride.ifBlank { "deepseek-chat" },
                 turns = turns
             ).collect { emit(it) }
             "huggingface" -> streamOpenAiCompatible(
                 endpointUrl = "https://router.huggingface.co/v1/chat/completions",
-                apiKey = prefs.huggingFaceApiKey,
+                apiKey = resolveHuggingFaceKey(prefs),
                 modelId = preferredModelOverride.ifBlank { "Qwen/Qwen2.5-72B-Instruct" },
                 turns = turns
             ).collect { emit(it) }
             "openrouter" -> streamOpenAiCompatible(
                 endpointUrl = "https://openrouter.ai/api/v1/chat/completions",
-                apiKey = prefs.openRouterApiKey,
+                apiKey = resolveOpenRouterKey(prefs),
                 modelId = preferredModelOverride.ifBlank { "deepseek/deepseek-r1:free" },
                 turns = turns,
                 extraHeaders = mapOf(
@@ -255,16 +324,16 @@ class UniversalLlmClient {
             ).collect { emit(it) }
             "groq" -> streamOpenAiCompatible(
                 endpointUrl = "https://api.groq.com/openai/v1/chat/completions",
-                apiKey = prefs.groqApiKey,
+                apiKey = resolveGroqKey(prefs),
                 modelId = preferredModelOverride.ifBlank { "llama-3.3-70b-versatile" },
                 turns = turns
             ).collect { emit(it) }
             "custom" -> {
-                val base = normalizeOpenAiEndpoint(prefs.customApiBaseUrl)
+                val base = normalizeOpenAiEndpoint(resolveCustomBaseUrl(prefs))
                 val model = prefs.customApiModel.ifBlank { "local-gguf" }
                 streamOpenAiCompatible(
                     endpointUrl = base,
-                    apiKey = prefs.customApiKey,
+                    apiKey = resolveCustomKey(prefs),
                     modelId = model,
                     turns = turns
                 ).collect { emit(it) }
