@@ -35,6 +35,8 @@ import com.example.data.remote.OllamaClient
 import com.example.data.remote.UniversalLlmClient
 import com.example.data.remote.WebSearchAndMcpClient
 import com.example.domain.CrewMember
+import com.example.domain.CustomCrewPersona
+import com.example.domain.CustomCrewPersonaCodec
 import com.example.domain.DuplexTelemetry
 import com.example.domain.FaceEvolutionEngine
 import com.example.domain.FaceGenUiState
@@ -50,6 +52,8 @@ import com.example.domain.OllamaModelInfo
 import com.example.domain.PendingAttachment
 import com.example.domain.RouteOrigin
 import com.example.domain.StreamRoutingEvent
+import com.example.domain.WorkspaceExportBundle
+import com.example.domain.WorkspaceExportSerializer
 import com.example.terminal.DaemonKind
 import com.example.terminal.LinuxTerminalEngine
 import com.example.terminal.TerminalUiState
@@ -133,6 +137,8 @@ data class AppUiState(
     val isImeSignedIn: Boolean get() = activeAccount != null
     val guestCharsRemaining: Int get() = (IcynigmaDefaults.MAX_GUEST_CHARS - composerText.length).coerceAtLeast(0)
     val isGuestOverLimit: Boolean get() = !isImeSignedIn && composerText.length > IcynigmaDefaults.MAX_GUEST_CHARS
+    val customPersonas: List<CustomCrewPersona> get() = CustomCrewPersonaCodec.decodeList(preferences.customCrewPersonasJson)
+    val activeCustomPersona: CustomCrewPersona? get() = customPersonas.firstOrNull { it.id == preferences.activeCustomPersonaId }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -347,9 +353,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             settingsStore.preferences.collect { prefs ->
                 SoundEffectsEngine.isEnabled = prefs.soundEffectsEnabled
+                SoundEffectsEngine.masterVolume = prefs.sfxMasterVolume
+                SoundEffectsEngine.sendMessageEnabled = prefs.sfxSendMessageEnabled
+                SoundEffectsEngine.toolEventsEnabled = prefs.sfxToolEventsEnabled
+                SoundEffectsEngine.routeSwitchEnabled = prefs.sfxRouteSwitchEnabled
                 AppNetworkProxy.configure(prefs.torRoutingEnabled, prefs.torSocksPort)
                 voiceEngine.androidTtsService.setSpeechRate(prefs.ttsSpeechRate)
                 voiceEngine.androidTtsService.setPitch(prefs.ttsPitch)
+                voiceEngine.androidTtsService.setVolume(prefs.ttsVolume)
                 voiceEngine.androidTtsService.setVoice(prefs.ttsVoiceName)
                 repository.syncPreferencesFromAppPrefs(
                     prefs = prefs,
@@ -709,6 +720,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setCrewLock(crew: CrewMember?) {
+        viewModelScope.launch {
+            settingsStore.setActiveCustomPersonaId("")
+        }
         ephemeralState.update {
             it.copy(
                 lockedCrew = crew,
@@ -719,6 +733,82 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     "Switchboard locked to ${crew.codename}"
                 }
             )
+        }
+    }
+
+    fun selectCustomPersona(personaId: String?) {
+        val cleanId = personaId?.trim().orEmpty()
+        val chosen = if (cleanId.isEmpty()) null else uiState.value.customPersonas.firstOrNull { it.id == cleanId }
+        viewModelScope.launch {
+            settingsStore.setActiveCustomPersonaId(chosen?.id.orEmpty())
+            SoundEffectsEngine.playUiConfirm()
+        }
+        ephemeralState.update {
+            it.copy(
+                lockedCrew = null,
+                statusBanner = if (chosen == null) {
+                    "Custom persona released — Auto-Routing restored"
+                } else {
+                    "Active custom agent: ${chosen.codename} (${chosen.model})"
+                }
+            )
+        }
+    }
+
+    fun saveCustomPersona(persona: CustomCrewPersona) {
+        viewModelScope.launch {
+            val current = uiState.value.customPersonas.toMutableList()
+            val idx = current.indexOfFirst { it.id == persona.id }
+            if (idx >= 0) current[idx] = persona else current.add(0, persona)
+            settingsStore.saveCustomCrewPersonasJson(CustomCrewPersonaCodec.encodeList(current))
+            SoundEffectsEngine.playUiSuccess()
+            ephemeralState.update {
+                it.copy(statusBanner = "Saved custom persona \"${persona.codename}\"")
+            }
+        }
+    }
+
+    fun deleteCustomPersona(personaId: String) {
+        viewModelScope.launch {
+            val current = uiState.value.customPersonas.filterNot { it.id == personaId }
+            settingsStore.saveCustomCrewPersonasJson(CustomCrewPersonaCodec.encodeList(current))
+            if (uiState.value.preferences.activeCustomPersonaId == personaId) {
+                settingsStore.setActiveCustomPersonaId("")
+            }
+            SoundEffectsEngine.playUiConfirm()
+            ephemeralState.update { it.copy(statusBanner = "Removed custom persona") }
+        }
+    }
+
+    suspend fun buildWorkspaceExportJson(): String = withContext(Dispatchers.IO) {
+        val state = uiState.value
+        val allThreads = repository.threads.first()
+        val messagesMap = allThreads.associate { thread ->
+            thread.id to repository.getMessagesSnapshot(thread.id)
+        }
+        val facts = repository.memoryFacts.first()
+        val sessions = state.sessionMemories
+        val templates = state.promptTemplates
+        val connectors = state.mcpConnectors
+        val bundle = WorkspaceExportBundle(
+            accountHandle = state.activeAccount?.handle ?: "guest",
+            threads = allThreads,
+            messagesByThread = messagesMap,
+            memoryFacts = facts,
+            sessionMemories = sessions,
+            promptTemplates = templates,
+            mcpConnectors = connectors,
+            customPersonas = state.customPersonas,
+            preferences = state.preferences
+        )
+        WorkspaceExportSerializer.toJsonString(bundle)
+    }
+
+    fun notifyWorkspaceExported(success: Boolean, message: String) {
+        if (success) SoundEffectsEngine.playToolEvent(true) else SoundEffectsEngine.playUiError()
+        ephemeralState.update {
+            if (success) it.copy(statusBanner = message, errorMessage = null)
+            else it.copy(errorMessage = message)
         }
     }
 
@@ -966,13 +1056,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             )
             // Advance prompt counter so the idle prompt bar rotates to a fresh mini-scene every 5th prompt
             settingsStore.incrementUserPromptCount()
+            SoundEffectsEngine.playMessageSent()
 
             val assistantMsgId = repository.insertMessage(
                 ChatMessageEntity(
                     threadId = threadId,
                     role = "assistant",
                     content = "",
-                    providerTag = if (useCouncil) "Council" else "Icynigma"
+                    providerTag = if (useCouncil) "Council" else (state.activeCustomPersona?.codename ?: "Icynigma")
                 )
             )
 
@@ -984,9 +1075,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             val accumulated = StringBuilder()
-            var currentTag = state.preferences.selectedModelId
+            var currentTag = state.activeCustomPersona?.model ?: state.preferences.selectedModelId
             var currentTrace: String? = null
-            var chosenCrewCodename = (effectiveLockedCrew ?: state.activeCrew).codename
+            var chosenCrewCodename = state.activeCustomPersona?.codename ?: (effectiveLockedCrew ?: state.activeCrew).codename
 
             try {
                 val flow = if (useCouncil) {
@@ -1012,6 +1103,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         preferGeminiVision = preferGeminiVision,
                         lockedCrew = effectiveLockedCrew,
                         stickyCrew = state.activeCrew,
+                        customPersona = state.activeCustomPersona,
                         isFullDuplexVoiceMode = isFullDuplexTurn,
                         forceOfflineMode = state.forceOfflineMode
                     )
@@ -1790,6 +1882,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     // Linux Terminal & Direct App Line
     fun executeTerminalCommand(command: String) {
         viewModelScope.launch {
+            SoundEffectsEngine.playToolEvent(true)
             linuxTerminalEngine.runCommand(command)
         }
     }
@@ -1937,6 +2030,40 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         SoundEffectsEngine.isEnabled = enabled
         if (enabled) SoundEffectsEngine.playUiConfirm(true)
         viewModelScope.launch { settingsStore.setSoundEffectsEnabled(enabled) }
+    }
+
+    fun setSfxMasterVolume(volume: Float) {
+        val clamped = SoundEffectsEngine.clampVolume(volume)
+        SoundEffectsEngine.masterVolume = clamped
+        viewModelScope.launch { settingsStore.setSfxMasterVolume(clamped) }
+    }
+
+    fun setSfxSendMessageEnabled(enabled: Boolean) {
+        SoundEffectsEngine.sendMessageEnabled = enabled
+        if (enabled) SoundEffectsEngine.playMessageSent(true)
+        viewModelScope.launch { settingsStore.setSfxSendMessageEnabled(enabled) }
+    }
+
+    fun setSfxToolEventsEnabled(enabled: Boolean) {
+        SoundEffectsEngine.toolEventsEnabled = enabled
+        if (enabled) SoundEffectsEngine.playToolEvent(true, true)
+        viewModelScope.launch { settingsStore.setSfxToolEventsEnabled(enabled) }
+    }
+
+    fun setSfxRouteSwitchEnabled(enabled: Boolean) {
+        SoundEffectsEngine.routeSwitchEnabled = enabled
+        if (enabled) SoundEffectsEngine.playRouteSwitch(true)
+        viewModelScope.launch { settingsStore.setSfxRouteSwitchEnabled(enabled) }
+    }
+
+    fun setTtsVolume(volume: Float) {
+        val clamped = volume.coerceIn(0f, 1f)
+        voiceEngine.androidTtsService.setVolume(clamped)
+        viewModelScope.launch { settingsStore.setTtsVolume(clamped) }
+    }
+
+    fun previewSoundEffect() {
+        SoundEffectsEngine.playToolEvent(success = true, enabledOverride = true)
     }
 
     fun setLiveSubtitlesEnabled(enabled: Boolean) {
@@ -2127,11 +2254,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun resetTtsSettings() {
         voiceEngine.androidTtsService.setSpeechRate(1.0f)
         voiceEngine.androidTtsService.setPitch(1.0f)
+        voiceEngine.androidTtsService.setVolume(1.0f)
         voiceEngine.androidTtsService.setVoice("")
         viewModelScope.launch {
             settingsStore.resetTtsSettings()
             SoundEffectsEngine.playUiConfirm()
-            ephemeralState.update { it.copy(statusBanner = "Speech rate, pitch & voice reset to 1.0x default") }
+            ephemeralState.update { it.copy(statusBanner = "Speech rate, pitch, volume & voice reset to default") }
         }
     }
 

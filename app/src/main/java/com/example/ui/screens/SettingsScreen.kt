@@ -97,8 +97,12 @@ import com.example.ui.base.adaptiveGridItems
 import com.example.ui.base.adaptiveItemPair
 import com.example.ui.components.AvatarStatesContainer
 import com.example.ui.components.CyberAvatarPortrait
+import com.example.domain.CustomCrewPersona
 import com.example.domain.NigmaLiveState
+import com.example.ui.components.AudioSettingsPanel
+import com.example.ui.components.CustomPersonaBuilderPanel
 import com.example.ui.components.Living3DIcynigmaPortrait
+import com.example.ui.components.WorkspaceExportPanel
 import com.example.firebase.GoogleAuthManager
 import com.example.ui.theme.LocalIcynigmaGlassTokens
 import com.example.voice.TtsPlaybackState
@@ -133,6 +137,16 @@ fun SettingsScreen(
     onDeleteConnector: (Long) -> Unit,
     onUpdateThemePreset: (String) -> Unit,
     onToggleSoundEffects: (Boolean) -> Unit = {},
+    onUpdateSfxVolume: (Float) -> Unit = {},
+    onUpdateTtsVolume: (Float) -> Unit = {},
+    onToggleSendMessageSfx: (Boolean) -> Unit = {},
+    onToggleToolEventsSfx: (Boolean) -> Unit = {},
+    onToggleRouteSwitchSfx: (Boolean) -> Unit = {},
+    onPreviewSfx: () -> Unit = {},
+    onSaveCustomPersona: (CustomCrewPersona) -> Unit = {},
+    onDeleteCustomPersona: (String) -> Unit = {},
+    onSelectCustomPersona: (String?) -> Unit = {},
+    onExportWorkspaceJson: () -> Unit = {},
     onToggleLiveSubtitles: (Boolean) -> Unit = {},
     onToggleTorRouting: (Boolean) -> Unit = {},
     onSaveUniversalConfig: (
@@ -1384,6 +1398,46 @@ fun SettingsScreen(
                     }
                 }
             )
+
+            // Audio & Sound Effects Panel
+            item(key = "audio_settings_panel") {
+                AudioSettingsPanel(
+                    preferences = state.preferences,
+                    panelMaxWidth = panelMaxWidth,
+                    onToggleSoundEffects = onToggleSoundEffects,
+                    onUpdateSfxVolume = onUpdateSfxVolume,
+                    onUpdateTtsVolume = onUpdateTtsVolume,
+                    onToggleSendMessageSfx = onToggleSendMessageSfx,
+                    onToggleToolEventsSfx = onToggleToolEventsSfx,
+                    onToggleRouteSwitchSfx = onToggleRouteSwitchSfx,
+                    onPreviewSfx = onPreviewSfx
+                )
+            }
+
+            // Custom Crew Persona Builder
+            item(key = "custom_persona_builder_panel") {
+                CustomPersonaBuilderPanel(
+                    personas = state.customPersonas,
+                    activePersonaId = state.preferences.activeCustomPersonaId,
+                    availableModels = state.discoveredOllamaModels.map { it.name },
+                    panelMaxWidth = panelMaxWidth,
+                    onSavePersona = onSaveCustomPersona,
+                    onDeletePersona = onDeleteCustomPersona,
+                    onSelectPersona = onSelectCustomPersona
+                )
+            }
+
+            // Workspace Backup & JSON Export
+            item(key = "workspace_export_panel") {
+                WorkspaceExportPanel(
+                    threadsCount = state.threads.size,
+                    memoriesCount = state.memoryFacts.size + state.sessionMemories.size,
+                    promptsCount = state.promptTemplates.size,
+                    personasCount = state.customPersonas.size,
+                    panelMaxWidth = panelMaxWidth,
+                    onExportJson = onExportWorkspaceJson
+                )
+            }
 
             // Optional ElevenLabs Configuration
             item {

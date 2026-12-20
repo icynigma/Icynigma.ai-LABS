@@ -21,8 +21,23 @@ object SoundEffectsEngine {
     @Volatile
     var isEnabled: Boolean = true
 
-    fun playRouteSwitch(enabledOverride: Boolean = isEnabled) {
-        if (!enabledOverride) return
+    @Volatile
+    var masterVolume: Float = 0.75f
+
+    @Volatile
+    var sendMessageEnabled: Boolean = true
+
+    @Volatile
+    var toolEventsEnabled: Boolean = true
+
+    @Volatile
+    var routeSwitchEnabled: Boolean = true
+
+    fun clampVolume(volume: Float): Float =
+        if (volume.isNaN()) 0.75f else volume.coerceIn(0f, 1f)
+
+    fun playRouteSwitch(enabledOverride: Boolean = isEnabled && routeSwitchEnabled) {
+        if (!enabledOverride || clampVolume(masterVolume) <= 0.001f) return
         playSequenceAsync(
             listOf(
                 ToneNote(freqHz = 587.33, durationMs = 42, gain = 0.22),
@@ -31,8 +46,38 @@ object SoundEffectsEngine {
         )
     }
 
+    fun playMessageSent(enabledOverride: Boolean = isEnabled && sendMessageEnabled) {
+        if (!enabledOverride || clampVolume(masterVolume) <= 0.001f) return
+        playSequenceAsync(
+            listOf(
+                ToneNote(freqHz = 493.88, durationMs = 36, gain = 0.20),
+                ToneNote(freqHz = 739.99, durationMs = 52, gain = 0.24)
+            )
+        )
+    }
+
+    fun playToolEvent(success: Boolean = true, enabledOverride: Boolean = isEnabled && toolEventsEnabled) {
+        if (!enabledOverride || clampVolume(masterVolume) <= 0.001f) return
+        if (success) {
+            playSequenceAsync(
+                listOf(
+                    ToneNote(freqHz = 587.33, durationMs = 38, gain = 0.18),
+                    ToneNote(freqHz = 783.99, durationMs = 42, gain = 0.20),
+                    ToneNote(freqHz = 1046.50, durationMs = 68, gain = 0.22)
+                )
+            )
+        } else {
+            playSequenceAsync(
+                listOf(
+                    ToneNote(freqHz = 349.23, durationMs = 55, gain = 0.20),
+                    ToneNote(freqHz = 261.63, durationMs = 95, gain = 0.18)
+                )
+            )
+        }
+    }
+
     fun playUiConfirm(enabledOverride: Boolean = isEnabled) {
-        if (!enabledOverride) return
+        if (!enabledOverride || clampVolume(masterVolume) <= 0.001f) return
         playSequenceAsync(
             listOf(
                 ToneNote(freqHz = 659.25, durationMs = 45, gain = 0.24),
@@ -42,7 +87,7 @@ object SoundEffectsEngine {
     }
 
     fun playUiSuccess(enabledOverride: Boolean = isEnabled) {
-        if (!enabledOverride) return
+        if (!enabledOverride || clampVolume(masterVolume) <= 0.001f) return
         playSequenceAsync(
             listOf(
                 ToneNote(freqHz = 523.25, durationMs = 50, gain = 0.24),
@@ -53,7 +98,7 @@ object SoundEffectsEngine {
     }
 
     fun playUiError(enabledOverride: Boolean = isEnabled) {
-        if (!enabledOverride) return
+        if (!enabledOverride || clampVolume(masterVolume) <= 0.001f) return
         playSequenceAsync(
             listOf(
                 ToneNote(freqHz = 329.63, durationMs = 70, gain = 0.24),
@@ -82,6 +127,7 @@ object SoundEffectsEngine {
             val totalSamples = notes.sumOf { (SAMPLE_RATE * it.durationMs) / 1000 }
             if (totalSamples <= 0) return
 
+            val volumeScale = clampVolume(masterVolume).toDouble()
             val pcm = ShortArray(totalSamples)
             var offset = 0
             for (note in notes) {
@@ -94,7 +140,7 @@ object SoundEffectsEngine {
                         else -> 1.0
                     }
                     val angle = 2.0 * PI * i * note.freqHz / SAMPLE_RATE
-                    val sample = (sin(angle) * env * note.gain * Short.MAX_VALUE).toInt()
+                    val sample = (sin(angle) * env * note.gain * volumeScale * Short.MAX_VALUE).toInt()
                     pcm[offset + i] = sample.coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
                 }
                 offset += count

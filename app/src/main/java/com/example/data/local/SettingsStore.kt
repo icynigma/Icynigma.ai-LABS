@@ -26,11 +26,16 @@ data class AppPreferences(
     val voiceAutoSpeak: Boolean = true,
     val chatAutoSpeak: Boolean = false,
     val soundEffectsEnabled: Boolean = true,
+    val sfxMasterVolume: Float = 0.75f,
+    val sfxSendMessageEnabled: Boolean = true,
+    val sfxToolEventsEnabled: Boolean = true,
+    val sfxRouteSwitchEnabled: Boolean = true,
     val liveSubtitlesEnabled: Boolean = false,
     val torRoutingEnabled: Boolean = false,
     val torSocksPort: Int = 9050,
     val ttsSpeechRate: Float = 1.0f,
     val ttsPitch: Float = 1.0f,
+    val ttsVolume: Float = 1.0f,
     val ttsVoiceName: String = "",
     val elevenLabsApiKey: String = "",
     val elevenLabsVoiceId: String = IcynigmaDefaults.DEFAULT_ELEVENLABS_VOICE,
@@ -56,7 +61,9 @@ data class AppPreferences(
     // Auto-enabled when Hacker Mode is unlocked via the 5-tap title Easter egg; toggleable in Settings
     val hackerThemeEnabled: Boolean = false,
     // Tracks total user prompts sent so the idle prompt animation rotates to a fresh scene every 5th prompt
-    val userPromptCount: Int = 0
+    val userPromptCount: Int = 0,
+    val customCrewPersonasJson: String = "[]",
+    val activeCustomPersonaId: String = ""
 )
 
 class SettingsStore(private val context: Context) {
@@ -71,11 +78,16 @@ class SettingsStore(private val context: Context) {
         val VOICE_AUTO_SPEAK = booleanPreferencesKey("voice_auto_speak")
         val CHAT_AUTO_SPEAK = booleanPreferencesKey("chat_auto_speak")
         val SOUND_EFFECTS_ENABLED = booleanPreferencesKey("sound_effects_enabled")
+        val SFX_MASTER_VOLUME = floatPreferencesKey("sfx_master_volume")
+        val SFX_SEND_MESSAGE_ENABLED = booleanPreferencesKey("sfx_send_message_enabled")
+        val SFX_TOOL_EVENTS_ENABLED = booleanPreferencesKey("sfx_tool_events_enabled")
+        val SFX_ROUTE_SWITCH_ENABLED = booleanPreferencesKey("sfx_route_switch_enabled")
         val LIVE_SUBTITLES_ENABLED = booleanPreferencesKey("live_subtitles_enabled")
         val TOR_ROUTING_ENABLED = booleanPreferencesKey("tor_routing_enabled")
         val TOR_SOCKS_PORT = intPreferencesKey("tor_socks_port")
         val TTS_SPEECH_RATE = floatPreferencesKey("tts_speech_rate")
         val TTS_PITCH = floatPreferencesKey("tts_pitch")
+        val TTS_VOLUME = floatPreferencesKey("tts_volume")
         val TTS_VOICE_NAME = stringPreferencesKey("tts_voice_name")
         val ELEVENLABS_API_KEY = stringPreferencesKey("elevenlabs_api_key")
         val ELEVENLABS_VOICE_ID = stringPreferencesKey("elevenlabs_voice_id")
@@ -100,6 +112,8 @@ class SettingsStore(private val context: Context) {
         val IS_DEVELOPER_UNLOCKED = booleanPreferencesKey("is_developer_unlocked")
         val HACKER_THEME_ENABLED = booleanPreferencesKey("hacker_theme_enabled")
         val USER_PROMPT_COUNT = intPreferencesKey("user_prompt_count")
+        val CUSTOM_CREW_PERSONAS_JSON = stringPreferencesKey("custom_crew_personas_json")
+        val ACTIVE_CUSTOM_PERSONA_ID = stringPreferencesKey("active_custom_persona_id")
     }
 
     val preferences: Flow<AppPreferences> = context.dataStore.data.map { prefs ->
@@ -117,11 +131,16 @@ class SettingsStore(private val context: Context) {
             voiceAutoSpeak = prefs[Keys.VOICE_AUTO_SPEAK] ?: true,
             chatAutoSpeak = prefs[Keys.CHAT_AUTO_SPEAK] ?: false,
             soundEffectsEnabled = prefs[Keys.SOUND_EFFECTS_ENABLED] ?: true,
+            sfxMasterVolume = (prefs[Keys.SFX_MASTER_VOLUME] ?: 0.75f).coerceIn(0f, 1f),
+            sfxSendMessageEnabled = prefs[Keys.SFX_SEND_MESSAGE_ENABLED] ?: true,
+            sfxToolEventsEnabled = prefs[Keys.SFX_TOOL_EVENTS_ENABLED] ?: true,
+            sfxRouteSwitchEnabled = prefs[Keys.SFX_ROUTE_SWITCH_ENABLED] ?: true,
             liveSubtitlesEnabled = prefs[Keys.LIVE_SUBTITLES_ENABLED] ?: false,
             torRoutingEnabled = prefs[Keys.TOR_ROUTING_ENABLED] ?: false,
             torSocksPort = prefs[Keys.TOR_SOCKS_PORT] ?: 9050,
             ttsSpeechRate = prefs[Keys.TTS_SPEECH_RATE] ?: 1.0f,
             ttsPitch = prefs[Keys.TTS_PITCH] ?: 1.0f,
+            ttsVolume = (prefs[Keys.TTS_VOLUME] ?: 1.0f).coerceIn(0f, 1f),
             ttsVoiceName = prefs[Keys.TTS_VOICE_NAME] ?: "",
             elevenLabsApiKey = prefs[Keys.ELEVENLABS_API_KEY] ?: "",
             elevenLabsVoiceId = prefs[Keys.ELEVENLABS_VOICE_ID]
@@ -146,7 +165,9 @@ class SettingsStore(private val context: Context) {
             themePresetId = prefs[Keys.THEME_PRESET_ID] ?: "void_obsidian",
             isDeveloperUnlocked = prefs[Keys.IS_DEVELOPER_UNLOCKED] ?: false,
             hackerThemeEnabled = prefs[Keys.HACKER_THEME_ENABLED] ?: false,
-            userPromptCount = (prefs[Keys.USER_PROMPT_COUNT] ?: 0).coerceAtLeast(0)
+            userPromptCount = (prefs[Keys.USER_PROMPT_COUNT] ?: 0).coerceAtLeast(0),
+            customCrewPersonasJson = prefs[Keys.CUSTOM_CREW_PERSONAS_JSON] ?: "[]",
+            activeCustomPersonaId = prefs[Keys.ACTIVE_CUSTOM_PERSONA_ID] ?: ""
         )
     }
 
@@ -212,6 +233,34 @@ class SettingsStore(private val context: Context) {
         context.dataStore.edit { it[Keys.SOUND_EFFECTS_ENABLED] = enabled }
     }
 
+    suspend fun setSfxMasterVolume(volume: Float) {
+        context.dataStore.edit { it[Keys.SFX_MASTER_VOLUME] = volume.coerceIn(0f, 1f) }
+    }
+
+    suspend fun setSfxSendMessageEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.SFX_SEND_MESSAGE_ENABLED] = enabled }
+    }
+
+    suspend fun setSfxToolEventsEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.SFX_TOOL_EVENTS_ENABLED] = enabled }
+    }
+
+    suspend fun setSfxRouteSwitchEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.SFX_ROUTE_SWITCH_ENABLED] = enabled }
+    }
+
+    suspend fun setTtsVolume(volume: Float) {
+        context.dataStore.edit { it[Keys.TTS_VOLUME] = volume.coerceIn(0f, 1f) }
+    }
+
+    suspend fun saveCustomCrewPersonasJson(json: String) {
+        context.dataStore.edit { it[Keys.CUSTOM_CREW_PERSONAS_JSON] = json }
+    }
+
+    suspend fun setActiveCustomPersonaId(personaId: String) {
+        context.dataStore.edit { it[Keys.ACTIVE_CUSTOM_PERSONA_ID] = personaId.trim() }
+    }
+
     suspend fun setLiveSubtitlesEnabled(enabled: Boolean) {
         context.dataStore.edit { it[Keys.LIVE_SUBTITLES_ENABLED] = enabled }
     }
@@ -240,6 +289,7 @@ class SettingsStore(private val context: Context) {
         context.dataStore.edit {
             it[Keys.TTS_SPEECH_RATE] = 1.0f
             it[Keys.TTS_PITCH] = 1.0f
+            it[Keys.TTS_VOLUME] = 1.0f
             it[Keys.TTS_VOICE_NAME] = ""
         }
     }

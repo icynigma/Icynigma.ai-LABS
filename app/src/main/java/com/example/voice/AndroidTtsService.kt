@@ -32,6 +32,7 @@ data class TtsPlaybackState(
     val activeMessageId: Long? = null,
     val speechRate: Float = 1.0f,
     val pitch: Float = 1.0f,
+    val volume: Float = 1.0f,
     val availableVoices: List<TtsVoiceOption> = emptyList(),
     val selectedVoiceName: String = "",
     val statusLabel: String = "Initializing Android TTS...",
@@ -166,6 +167,11 @@ class AndroidTtsService(context: Context) {
         _state.update { it.copy(speechRate = clamped) }
     }
 
+    fun setVolume(volume: Float) {
+        val clamped = if (volume.isNaN()) 1.0f else volume.coerceIn(0f, 1f)
+        _state.update { it.copy(volume = clamped) }
+    }
+
     fun setPitch(pitch: Float) {
         val clamped = pitch.coerceIn(0.7f, 1.4f)
         tts?.setPitch(clamped)
@@ -261,7 +267,11 @@ class AndroidTtsService(context: Context) {
 
         val maxLen = TextToSpeech.getMaxSpeechInputLength().coerceIn(500, 3_600)
         val chunks = splitIntoSpeechChunks(cleanText, maxLen)
-        val batchParams = Bundle()
+        val batchParams = Bundle().apply {
+            putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, _state.value.volume.coerceIn(0f, 1f))
+        }.apply {
+            putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, _state.value.volume.coerceIn(0f, 1f))
+        }
 
         _state.update {
             it.copy(

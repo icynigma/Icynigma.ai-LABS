@@ -69,6 +69,7 @@ class HybridAiRouter(
         preferGeminiVision: Boolean = false,
         lockedCrew: CrewMember? = null,
         stickyCrew: CrewMember? = null,
+        customPersona: CustomCrewPersona? = null,
         isFullDuplexVoiceMode: Boolean = false,
         forceOfflineMode: Boolean = false
     ): Flow<StreamRoutingEvent> = flow {
@@ -155,6 +156,7 @@ class HybridAiRouter(
             vaultMemories = vaultMemories,
             toolContext = toolNotes.joinToString("\n\n"),
             attachmentSnippet = attachment?.textSnippet,
+            customPersona = customPersona,
             isFullDuplexVoiceMode = isFullDuplexVoiceMode
         )
 
@@ -187,7 +189,8 @@ class HybridAiRouter(
             }
         }
 
-        val cloudPresetSelected = findCloudPreset(prefs.selectedModelId)
+        val effectiveModelId = customPersona?.model?.trim()?.takeIf { it.isNotEmpty() } ?: prefs.selectedModelId
+        val cloudPresetSelected = findCloudPreset(effectiveModelId)
         var streamedAnyToken = false
 
         // 7. User-Selected Universal Drop-In API (explicit provider or custom endpoint e.g. llama-server)
@@ -278,7 +281,8 @@ class HybridAiRouter(
                     decision = decision,
                     prefs = prefs,
                     installedTags = installedTags,
-                    hasImage = decodedBitmap != null
+                    hasImage = decodedBitmap != null,
+                    preferredModelOverride = customPersona?.model
                 )
 
                 val triedModels = mutableSetOf<String>()
@@ -693,14 +697,15 @@ class HybridAiRouter(
         decision: SwitchboardRouteDecision,
         prefs: AppPreferences,
         installedTags: List<OllamaModelInfo>,
-        hasImage: Boolean
+        hasImage: Boolean,
+        preferredModelOverride: String? = null
     ): List<String> {
         val crewFallbackChain = FrostbiteSwitchboard.fallbackChainFor(decision.crew)
         val installedNames = installedTags.map { it.name }
         val candidates = mutableListOf<String>()
 
-        // If user selected a specific local Ollama model explicitly (not default primary), try it first
-        val customPrimary = prefs.selectedModelId
+        // If user selected a specific local Ollama model explicitly (or via custom persona), try it first
+        val customPrimary = preferredModelOverride?.trim()?.takeIf { it.isNotEmpty() } ?: prefs.selectedModelId
         if (customPrimary.isNotBlank() &&
             !customPrimary.equals(IcynigmaDefaults.DEFAULT_PRIMARY_MODEL, true) &&
             findCloudPreset(customPrimary) == null
@@ -786,6 +791,7 @@ class HybridAiRouter(
         vaultMemories: List<String>,
         toolContext: String,
         attachmentSnippet: String?,
+        customPersona: CustomCrewPersona? = null,
         isFullDuplexVoiceMode: Boolean = false
     ): String {
         val utcFormat = SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss 'UTC'", Locale.US).apply {
@@ -796,7 +802,14 @@ class HybridAiRouter(
             // Unified iEnigma AI identity always comes first regardless of underlying model/API
             appendLine(IcynigmaDefaults.IENIGMA_SYSTEM_PROMPT)
             appendLine()
-            appendLine(crew.systemPersona)
+            if (customPersona != null) {
+                appendLine("ACTIVE CUSTOM CREW PERSONA: ${customPersona.codename} (${customPersona.role})")
+                if (customPersona.systemPrompt.isNotBlank()) {
+                    appendLine(customPersona.systemPrompt)
+                }
+            } else {
+                appendLine(crew.systemPersona)
+            }
             appendLine()
             appendLine(FrostbiteSwitchboard.coreGroundRules)
             appendLine()

@@ -74,6 +74,101 @@ export const COMPANION_MIND_MODES: CrewMemberSpec[] = [
   { id: "pulse", codename: "Voice", model: "llama3.2:latest", role: "Fast Spoken Conversation", slash: "/pulse" }
 ];
 
+export interface CustomCrewPersona {
+  id: string;
+  codename: string;
+  role: string;
+  systemPrompt: string;
+  model: string;
+  colorHex: string;
+  createdAt: number;
+}
+
+export const PERSONA_COLOR_TAGS: { label: string; hex: string }[] = [
+  { label: "Cyan", hex: "#00F0FF" },
+  { label: "Emerald", hex: "#10B981" },
+  { label: "Amber", hex: "#F59E0B" },
+  { label: "Crimson", hex: "#FF2A6D" },
+  { label: "Violet", hex: "#8B5CF6" },
+  { label: "Sky", hex: "#38BDF8" },
+  { label: "Coral", hex: "#FB7185" },
+  { label: "Gold", hex: "#D4AF37" }
+];
+
+export interface FreeOpenModelSpec {
+  id: string;
+  title: string;
+  provider: "pollinations" | "openrouter" | "ollama";
+  badge: string;
+  requiresKey: boolean;
+}
+
+export const FREE_OPEN_MODELS: FreeOpenModelSpec[] = [
+  {
+    id: "pollinations/mistral",
+    title: "Mistral (Zero-Key Free)",
+    provider: "pollinations",
+    badge: "Zero-Key • Open Weights • Unfiltered",
+    requiresKey: false
+  },
+  {
+    id: "pollinations/openai",
+    title: "iEnigma Auto (Zero-Key Free)",
+    provider: "pollinations",
+    badge: "Zero-Key • Always-On",
+    requiresKey: false
+  },
+  {
+    id: "cognitivecomputations/dolphin-mistral-24b-venice-edition:free",
+    title: "Dolphin Mistral 24B Venice",
+    provider: "openrouter",
+    badge: "Free • Uncensored • 32K Ctx",
+    requiresKey: true
+  },
+  {
+    id: "nousresearch/hermes-3-llama-3.1-405b:free",
+    title: "Hermes 3 Llama 3.1 405B",
+    provider: "openrouter",
+    badge: "Free • Unrestricted • Open Weights",
+    requiresKey: true
+  },
+  {
+    id: "deepseek/deepseek-r1:free",
+    title: "DeepSeek R1",
+    provider: "openrouter",
+    badge: "Free • Open Reasoning",
+    requiresKey: true
+  },
+  {
+    id: "meta-llama/meta-llama-3-8b-instruct:free",
+    title: "Llama 3 8B Instruct",
+    provider: "openrouter",
+    badge: "Free • Open Weights",
+    requiresKey: true
+  },
+  {
+    id: "dolphin-mistral:latest",
+    title: "Dolphin Mistral (Ollama)",
+    provider: "ollama",
+    badge: "Local • Uncensored",
+    requiresKey: false
+  },
+  {
+    id: "dolphin-llama3:latest",
+    title: "Dolphin Llama 3 (Ollama)",
+    provider: "ollama",
+    badge: "Local • Uncensored",
+    requiresKey: false
+  },
+  {
+    id: "nous-hermes2:latest",
+    title: "Nous Hermes 2 (Ollama)",
+    provider: "ollama",
+    badge: "Local • Unfiltered",
+    requiresKey: false
+  }
+];
+
 export interface ImeAccount {
   id: number;
   handle: string;
@@ -229,8 +324,13 @@ export interface AppPreferences {
   chatAutoSpeak: boolean;
   ttsSpeechRate: number;
   ttsPitch: number;
+  ttsVolume: number;
   ttsVoiceURI: string;
   soundEffectsEnabled: boolean;
+  sfxMasterVolume: number;
+  sfxSendMessageEnabled: boolean;
+  sfxToolEventsEnabled: boolean;
+  sfxRouteSwitchEnabled: boolean;
   liveSubtitlesEnabled: boolean;
   torRoutingEnabled: boolean;
   torSocksPort: number;
@@ -249,6 +349,8 @@ export interface AppPreferences {
   customApiKey: string;
   customApiModel: string;
   forceOfflineMode: boolean;
+  customCrewPersonas: CustomCrewPersona[];
+  activeCustomPersonaId: string;
 }
 
 export const DEFAULT_PREFERENCES: AppPreferences = {
@@ -265,8 +367,13 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   chatAutoSpeak: false,
   ttsSpeechRate: 1.0,
   ttsPitch: 1.0,
+  ttsVolume: 1.0,
   ttsVoiceURI: "",
   soundEffectsEnabled: true,
+  sfxMasterVolume: 0.75,
+  sfxSendMessageEnabled: true,
+  sfxToolEventsEnabled: true,
+  sfxRouteSwitchEnabled: true,
   liveSubtitlesEnabled: false,
   torRoutingEnabled: false,
   torSocksPort: 9050,
@@ -284,7 +391,9 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   customApiBaseUrl: "",
   customApiKey: "",
   customApiModel: "",
-  forceOfflineMode: false
+  forceOfflineMode: false,
+  customCrewPersonas: [],
+  activeCustomPersonaId: ""
 };
 
 export interface CyberAvatar {

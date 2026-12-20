@@ -19,11 +19,13 @@ import {
   Volume2
 } from "lucide-react";
 import {
+  FREE_OPEN_MODELS,
   RECOMMENDED_CONNECTORS,
   THEME_PRESETS,
   UNIVERSAL_API_PROVIDERS,
   type AiSessionMemory,
   type AppPreferences,
+  type CustomCrewPersona,
   type McpConnector,
   type MemoryFact,
   type NavRoute,
@@ -32,6 +34,11 @@ import {
 } from "../types/models";
 import type { OllamaModelTag } from "../services/aiRouter";
 import type { BrowserVoiceOption } from "../services/webSpeechAndCam";
+import {
+  AudioSettingsCard,
+  CustomPersonaBuilderCard,
+  WorkspaceExportCard
+} from "./WorkspacePanels";
 
 export const ModelsView: React.FC<{
   prefs: AppPreferences;
@@ -59,8 +66,9 @@ export const ModelsView: React.FC<{
     "deepseek-r1:latest",
     "llama3.1:latest",
     "phi3:latest",
-    "pollinations/openai",
-    "deepseek/deepseek-r1:free"
+    "dolphin-mistral:latest",
+    "dolphin-llama3:latest",
+    "nous-hermes2:latest"
   ];
 
   return (
@@ -118,6 +126,48 @@ export const ModelsView: React.FC<{
           >
             {prefs.forceOfflineMode ? "Offline Only" : "Online Auto-Route"}
           </button>
+        </div>
+      </div>
+
+      <div className="obsidian-glass-panel rounded-2xl p-4 space-y-2.5">
+        <div>
+          <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: "var(--primary)" }}>
+            Free Uncensored & Open-Weight Cloud Models
+          </h3>
+          <p className="text-[11px] mt-0.5" style={{ color: "var(--text-secondary)" }}>
+            Every model runs wrapped with our unified iEnigma AI System Instructions prompt. Zero-key models work immediately; OpenRouter :free models use your optional free OpenRouter key.
+          </p>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+          {FREE_OPEN_MODELS.map((m) => {
+            const active = prefs.selectedModelId === m.id;
+            return (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => onSelectModel(m.id)}
+                className="p-3 rounded-xl border text-left flex items-center justify-between gap-2 min-h-[52px]"
+                style={{
+                  background: active ? "var(--surface-elevated)" : "var(--surface)",
+                  borderColor: active ? "var(--primary)" : "var(--border)"
+                }}
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold truncate" style={{ color: "var(--text-primary)" }}>
+                    {m.title}
+                  </p>
+                  <p className="text-[11px] truncate" style={{ color: "var(--text-secondary)" }}>
+                    {m.badge}
+                  </p>
+                </div>
+                {active ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: "var(--positive)" }} />
+                ) : (
+                  <Sparkles className="w-4 h-4 shrink-0" style={{ color: "var(--primary)" }} />
+                )}
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -348,6 +398,14 @@ export const SettingsView: React.FC<{
   onToggleConnector?: (connector: McpConnector) => void;
   onUpdateConnector?: (connector: McpConnector) => void;
   onOpenSideModule: (route: NavRoute) => void;
+  onPreviewSfx?: () => void;
+  onSaveCustomPersona?: (persona: CustomCrewPersona) => void;
+  onDeleteCustomPersona?: (id: string) => void;
+  onSelectCustomPersona?: (id?: string) => void;
+  onExportWorkspaceJson?: () => void;
+  threadsCount?: number;
+  memoriesCount?: number;
+  lastExportStatus?: string | null;
 }> = ({
   prefs,
   connectors,
@@ -360,7 +418,15 @@ export const SettingsView: React.FC<{
   onAddConnector,
   onDeleteConnector,
   onToggleConnector,
-  onOpenSideModule
+  onOpenSideModule,
+  onPreviewSfx,
+  onSaveCustomPersona,
+  onDeleteCustomPersona,
+  onSelectCustomPersona,
+  onExportWorkspaceJson,
+  threadsCount = 0,
+  memoriesCount = 0,
+  lastExportStatus = null
 }) => {
   const [connName, setConnName] = useState("");
   const [connUrl, setConnUrl] = useState("");
@@ -723,6 +789,32 @@ export const SettingsView: React.FC<{
           </div>
         </div>
       </div>
+
+      {/* Audio & Sound Effects Panel */}
+      <AudioSettingsCard
+        prefs={prefs}
+        onUpdatePrefs={onUpdatePrefs}
+        onPreviewSfx={() => onPreviewSfx?.()}
+      />
+
+      {/* Custom Crew Persona Builder */}
+      <CustomPersonaBuilderCard
+        personas={prefs.customCrewPersonas}
+        activePersonaId={prefs.activeCustomPersonaId}
+        onSavePersona={(persona) => onSaveCustomPersona?.(persona)}
+        onDeletePersona={(id) => onDeleteCustomPersona?.(id)}
+        onSelectPersona={(id) => onSelectCustomPersona?.(id)}
+      />
+
+      {/* Workspace Backup & Export */}
+      <WorkspaceExportCard
+        threadsCount={threadsCount}
+        memoriesCount={memoriesCount}
+        personasCount={prefs.customCrewPersonas.length}
+        connectorsCount={connectors.length}
+        lastExportStatus={lastExportStatus}
+        onExportJson={() => onExportWorkspaceJson?.()}
+      />
 
       {/* Universal Drop-In API Hub */}
       <div className="obsidian-glass-panel rounded-2xl p-4 space-y-3">

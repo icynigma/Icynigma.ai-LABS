@@ -179,6 +179,7 @@ export interface BrowserVoiceOption {
 export interface BrowserSpeechOptions {
   rate?: number;
   pitch?: number;
+  volume?: number;
   voiceURI?: string;
   onStart?: () => void;
   onEnd?: () => void;
@@ -192,6 +193,11 @@ export function clampTtsRate(rate?: number): number {
 export function clampTtsPitch(pitch?: number): number {
   if (typeof pitch !== "number" || !Number.isFinite(pitch)) return 1.0;
   return Math.min(1.4, Math.max(0.7, Math.round(pitch * 100) / 100));
+}
+
+export function clampTtsVolume(volume?: number): number {
+  if (typeof volume !== "number" || !Number.isFinite(volume)) return 1.0;
+  return Math.min(1.0, Math.max(0.0, Math.round(volume * 100) / 100));
 }
 
 export function isWebSpeechSynthesisSupported(): boolean {
@@ -256,6 +262,7 @@ export function speakBrowserText(
     const utter = new SpeechSynthesisUtterance(clean);
     utter.rate = clampTtsRate(options.rate);
     utter.pitch = clampTtsPitch(options.pitch);
+    utter.volume = clampTtsVolume(options.volume);
     if (options.voiceURI) {
       const match = window.speechSynthesis.getVoices().find((v) => v.voiceURI === options.voiceURI);
       if (match) {

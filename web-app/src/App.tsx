@@ -13,6 +13,7 @@ import {
   type ChatMessage,
   type ChatThread,
   type CrewMemberSpec,
+  type CustomCrewPersona,
   type McpConnector,
   type MemoryFact,
   type NavRoute,
@@ -33,7 +34,12 @@ import {
   subscribeBrowserVoices,
   type BrowserVoiceOption
 } from "./services/webSpeechAndCam";
-import { playWebRouteSwitch } from "./services/webSoundEffects";
+import {
+  playWebMessageSent,
+  playWebRouteSwitch,
+  playWebToolEvent
+} from "./services/webSoundEffects";
+import { downloadWorkspaceJson } from "./services/workspaceExport";
 import { ChatView, LiveView } from "./components/ChatAndLiveViews";
 import { MemoryView, ModelsView, SettingsView } from "./components/ModelsMemorySettingsViews";
 import { TerminalView } from "./components/TerminalView";
@@ -68,8 +74,13 @@ export const App: React.FC = () => {
   const [isScanningOllama, setIsScanningOllama] = useState(false);
   const [availableVoices, setAvailableVoices] = useState<BrowserVoiceOption[]>([]);
   const [isSpeakingTts, setIsSpeakingTts] = useState(false);
+  const [lastExportStatus, setLastExportStatus] = useState<string | null>(null);
 
   const activeHandle = prefs.activeAccountHandle || "guest";
+  const activeCustomPersona = useMemo(
+    () => prefs.customCrewPersonas.find((p) => p.id === prefs.activeCustomPersonaId),
+    [prefs.customCrewPersonas, prefs.activeCustomPersonaId]
+  );
 
   const refreshAllState = async (threadIdOverride?: number, handleOverride?: string) => {
     const owner = handleOverride ?? activeHandle;
@@ -134,7 +145,7 @@ export const App: React.FC = () => {
 
   const navigateTo = (target: NavRoute) => {
     if (target !== route) {
-      playWebRouteSwitch(prefs.soundEffectsEnabled);
+      playWebRouteSwitch(prefs.soundEffectsEnabled && prefs.sfxRouteSwitchEnabled, prefs.sfxMasterVolume);
     }
     setRoute(target);
   };
@@ -164,6 +175,7 @@ export const App: React.FC = () => {
       imageDataUrl,
       createdAt: Date.now()
     });
+    playWebMessageSent(prefs.soundEffectsEnabled && prefs.sfxSendMessageEnabled, prefs.sfxMasterVolume);
     await refreshAllState(tid);
 
     if (trimmed.startsWith("!")) {
@@ -254,6 +266,7 @@ export const App: React.FC = () => {
         prefs,
         coreStore,
         lockedCrewId,
+        customPersona: activeCustomPersona,
         imageDataUrl
       });
       await coreStore.addMessage({
@@ -269,6 +282,7 @@ export const App: React.FC = () => {
         speakBrowserText(res.reply, {
           rate: prefs.ttsSpeechRate,
           pitch: prefs.ttsPitch,
+          volume: prefs.ttsVolume,
           voiceURI: prefs.ttsVoiceURI
         });
       }
@@ -329,6 +343,8 @@ export const App: React.FC = () => {
             activeThreadId={activeThreadId}
             messages={messages}
             lockedCrewId={lockedCrewId}
+            customPersonas={prefs.customCrewPersonas}
+            activeCustomPersonaId={prefs.activeCustomPersonaId}
             isGenerating={isGenerating}
             isOffline={prefs.forceOfflineMode}
             onSelectThread={(id) => void refreshAllState(id)}
@@ -340,12 +356,20 @@ export const App: React.FC = () => {
               await coreStore.deleteThread(id);
               await refreshAllState();
             }}
-            onSelectCrew={setLockedCrewId}
+            onSelectCrew={(id) => {
+              setLockedCrewId(id);
+              updatePrefs({ activeCustomPersonaId: "" });
+            }}
+            onSelectCustomPersona={(id) => {
+              setLockedCrewId(undefined);
+              updatePrefs({ activeCustomPersonaId: id ?? "" });
+            }}
             onSendPrompt={(text, img) => void handleSendChat(text, img)}
             onSpeakText={(txt) =>
               speakBrowserText(txt, {
                 rate: prefs.ttsSpeechRate,
                 pitch: prefs.ttsPitch,
+                volume: prefs.ttsVolume,
                 voiceURI: prefs.ttsVoiceURI
               })
             }
@@ -392,6 +416,7 @@ export const App: React.FC = () => {
               speakBrowserText(txt, {
                 rate: prefs.ttsSpeechRate,
                 pitch: prefs.ttsPitch,
+                volume: prefs.ttsVolume,
                 voiceURI: prefs.ttsVoiceURI,
                 onEnd: done
               });
@@ -462,6 +487,7 @@ export const App: React.FC = () => {
                 {
                   rate: prefs.ttsSpeechRate,
                   pitch: prefs.ttsPitch,
+                  volume: prefs.ttsVolume,
                   voiceURI: prefs.ttsVoiceURI,
                   onStart: () => setIsSpeakingTts(true),
                   onEnd: () => setIsSpeakingTts(false)
@@ -499,6 +525,48 @@ export const App: React.FC = () => {
               await refreshAllState();
             }}
             onOpenSideModule={(r) => navigateTo(r)}
+            onPreviewSfx={() => playWebToolEvent(true, prefs.soundEffectsEnabled, prefs.sfxMasterVolume)}
+            onSaveCustomPersona={(persona: CustomCrewPersona) => {
+              const exists = prefs.customCrewPersonas.some((p) => p.id === persona.id);
+              const next = exists
+                ? prefs.customCrewPersonas.map((p) => (p.id === persona.id ? persona : p))
+                : [persona, ...prefs.customCrewPersonas];
+              updatePrefs({ customCrewPersonas: next });
+              playWebToolEvent(true, prefs.soundEffectsEnabled && prefs.sfxToolEventsEnabled, prefs.sfxMasterVolume);
+            }}
+            onDeleteCustomPersona={(id) => {
+              const next = prefs.customCrewPersonas.filter((p) => p.id !== id);
+              updatePrefs({
+                customCrewPersonas: next,
+                activeCustomPersonaId: prefs.activeCustomPersonaId === id ? "" : prefs.activeCustomPersonaId
+              });
+            }}
+            onSelectCustomPersona={(id) => {
+              setLockedCrewId(undefined);
+              updatePrefs({ activeCustomPersonaId: id ?? "" });
+            }}
+            onExportWorkspaceJson={async () => {
+              const allThreads = await coreStore.getThreads(activeHandle);
+              const messagesByThread: Record<number, ChatMessage[]> = {};
+              for (const t of allThreads) {
+                messagesByThread[t.id] = await coreStore.getMessages(t.id);
+              }
+              const result = downloadWorkspaceJson({
+                accountHandle: activeHandle,
+                threads: allThreads,
+                messagesByThread,
+                memoryFacts: await coreStore.getAllFacts(activeHandle),
+                sessionMemories: await coreStore.getAllSessionMemories(activeHandle),
+                mcpConnectors: await coreStore.getMcpConnectors(),
+                customPersonas: prefs.customCrewPersonas,
+                prefs
+              });
+              setLastExportStatus(`Downloaded ${result.filename} (${result.bytes.toLocaleString()} bytes)`);
+              playWebToolEvent(true, prefs.soundEffectsEnabled && prefs.sfxToolEventsEnabled, prefs.sfxMasterVolume);
+            }}
+            threadsCount={threads.length}
+            memoriesCount={facts.length + sessions.length}
+            lastExportStatus={lastExportStatus}
           />
         )}
 

@@ -210,49 +210,84 @@ object IcynigmaDefaults {
         "llama3.2:3b",
         "gemma3:4b",
         "mistral:latest",
-        "phi4:latest"
+        "phi4:latest",
+        "dolphin-mistral:latest",
+        "dolphin-llama3:latest",
+        "nous-hermes2:latest"
     )
 
     val topFreeCloudModels = listOf(
         FreeLlmPreset(
+            id = "pollinations/mistral",
+            title = "Mistral (Zero-Key Free)",
+            provider = CloudLlmProvider.POLLINATIONS_FREE,
+            tierBadge = "Zero-Key • Open Weights • Unfiltered",
+            supportsVision = false,
+            requiresOptionalKey = false
+        ),
+        FreeLlmPreset(
+            id = "pollinations/openai",
+            title = "iEnigma Auto (Zero-Key Free)",
+            provider = CloudLlmProvider.POLLINATIONS_FREE,
+            tierBadge = "Zero-Key • Always-On",
+            supportsVision = false,
+            requiresOptionalKey = false
+        ),
+        FreeLlmPreset(
+            id = "cognitivecomputations/dolphin-mistral-24b-venice-edition:free",
+            title = "Dolphin Mistral 24B Venice",
+            provider = CloudLlmProvider.OPENROUTER_FREE,
+            tierBadge = "Free • Uncensored • 32K Ctx",
+            supportsVision = false,
+            requiresOptionalKey = true
+        ),
+        FreeLlmPreset(
+            id = "nousresearch/hermes-3-llama-3.1-405b:free",
+            title = "Hermes 3 Llama 3.1 405B",
+            provider = CloudLlmProvider.OPENROUTER_FREE,
+            tierBadge = "Free • Unrestricted • Open Weights",
+            supportsVision = false,
+            requiresOptionalKey = true
+        ),
+        FreeLlmPreset(
             id = "meta-llama/meta-llama-3-8b-instruct:free",
             title = "Llama 3 8B Instruct",
             provider = CloudLlmProvider.OPENROUTER_FREE,
-            tierBadge = "Apache 2.0 • Public & Uncensored",
+            tierBadge = "Free • OpenRouter Open Weights",
             supportsVision = false,
-            requiresOptionalKey = false
+            requiresOptionalKey = true
         ),
         FreeLlmPreset(
             id = "mistralai/mistral-7b-instruct-v0.3:free",
             title = "Mistral 7B Instruct v0.3",
             provider = CloudLlmProvider.OPENROUTER_FREE,
-            tierBadge = "Apache 2.0 • Open Source",
+            tierBadge = "Free • Apache 2.0",
             supportsVision = false,
-            requiresOptionalKey = false
+            requiresOptionalKey = true
         ),
         FreeLlmPreset(
             id = "qwen/qwen-2.5-7b-instruct:free",
             title = "Qwen 2.5 7B Instruct",
             provider = CloudLlmProvider.OPENROUTER_FREE,
-            tierBadge = "Apache 2.0 • Multilingual & Code",
+            tierBadge = "Free • Multilingual & Code",
             supportsVision = false,
-            requiresOptionalKey = false
+            requiresOptionalKey = true
         ),
         FreeLlmPreset(
             id = "google/gemma-2-9b-instruct:free",
             title = "Gemma 2 9B Instruct",
             provider = CloudLlmProvider.OPENROUTER_FREE,
-            tierBadge = "Apache 2.0 • Google Open Weights",
+            tierBadge = "Free • Google Open Weights",
             supportsVision = false,
-            requiresOptionalKey = false
+            requiresOptionalKey = true
         ),
         FreeLlmPreset(
             id = "deepseek/deepseek-r1:free",
-            title = "DeepSeek R1 Distill Qwen 7B",
+            title = "DeepSeek R1",
             provider = CloudLlmProvider.OPENROUTER_FREE,
-            tierBadge = "MIT / Apache 2.0 • Open Reasoning",
+            tierBadge = "Free • Open Reasoning",
             supportsVision = false,
-            requiresOptionalKey = false
+            requiresOptionalKey = true
         )
     )
 }

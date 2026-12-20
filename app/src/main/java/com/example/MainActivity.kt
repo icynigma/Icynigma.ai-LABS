@@ -4,8 +4,10 @@ import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.GraphicEq
@@ -31,6 +33,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.domain.NavRoutes
+import com.example.domain.WorkspaceExportSerializer
 import com.example.firebase.GoogleAuthManager
 import com.example.firebase.configureAppCheck
 import com.example.ui.AppViewModel
@@ -45,6 +48,7 @@ import com.example.ui.screens.ModelsScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.TerminalScreen
 import com.example.ui.theme.IcynigmaTheme
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -101,6 +105,24 @@ fun IcynigmaAppShell(
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val exportWorkspaceLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                runCatching {
+                    val json = viewModel.buildWorkspaceExportJson()
+                    context.contentResolver.openOutputStream(uri)?.use { stream ->
+                        stream.write(json.toByteArray(Charsets.UTF_8))
+                    } ?: error("Could not open destination file")
+                }.onSuccess {
+                    viewModel.notifyWorkspaceExported(true, "Workspace JSON backup saved successfully")
+                }.onFailure { err ->
+                    viewModel.notifyWorkspaceExported(false, "Export failed: ${err.message ?: "unknown error"}")
+                }
+            }
+        }
+    }
     LaunchedEffect(Unit) {
         GoogleAuthManager.attemptAutoSignIn(
             context = context,
@@ -195,6 +217,7 @@ fun IcynigmaAppShell(
                     onToggleWebSearch = viewModel::toggleWebSearchForNextPrompt,
                     onToggleCouncil = viewModel::toggleCouncilNextPrompt,
                     onSelectCrewLock = viewModel::setCrewLock,
+                    onSelectCustomPersona = viewModel::selectCustomPersona,
                     onOpenTapTempo = viewModel::openTapTempoDialog,
                     onRecordTap = viewModel::recordStudioTap,
                     onResetTaps = viewModel::resetStudioTaps,
@@ -316,6 +339,18 @@ fun IcynigmaAppShell(
                     onDeleteConnector = viewModel::deleteConnector,
                     onUpdateThemePreset = viewModel::updateThemePreset,
                     onToggleSoundEffects = viewModel::setSoundEffectsEnabled,
+                    onUpdateSfxVolume = viewModel::setSfxMasterVolume,
+                    onUpdateTtsVolume = viewModel::setTtsVolume,
+                    onToggleSendMessageSfx = viewModel::setSfxSendMessageEnabled,
+                    onToggleToolEventsSfx = viewModel::setSfxToolEventsEnabled,
+                    onToggleRouteSwitchSfx = viewModel::setSfxRouteSwitchEnabled,
+                    onPreviewSfx = viewModel::previewSoundEffect,
+                    onSaveCustomPersona = viewModel::saveCustomPersona,
+                    onDeleteCustomPersona = viewModel::deleteCustomPersona,
+                    onSelectCustomPersona = viewModel::selectCustomPersona,
+                    onExportWorkspaceJson = {
+                        exportWorkspaceLauncher.launch(WorkspaceExportSerializer.suggestedFileName())
+                    },
                     onToggleLiveSubtitles = viewModel::setLiveSubtitlesEnabled,
                     onToggleTorRouting = { enabled -> viewModel.setTorRouting(enabled, state.preferences.torSocksPort) },
                     onSaveUniversalConfig = viewModel::saveUniversalProviderConfig,

@@ -20,7 +20,8 @@ import {
   type AppPreferences,
   type ChatMessage,
   type ChatThread,
-  type CrewMemberSpec
+  type CrewMemberSpec,
+  type CustomCrewPersona
 } from "../types/models";
 import { Living3DPortrait, type LivePhase } from "./Living3DPortrait";
 import {
@@ -38,12 +39,15 @@ export const ChatView: React.FC<{
   activeThreadId: number;
   messages: ChatMessage[];
   lockedCrewId?: CrewMemberSpec["id"];
+  customPersonas?: CustomCrewPersona[];
+  activeCustomPersonaId?: string;
   isGenerating: boolean;
   isOffline: boolean;
   onSelectThread: (id: number) => void;
   onNewThread: () => void;
   onDeleteThread: (id: number) => void;
   onSelectCrew: (id?: CrewMemberSpec["id"]) => void;
+  onSelectCustomPersona?: (id?: string) => void;
   onSendPrompt: (text: string, imageDataUrl?: string) => void;
   onSpeakText: (text: string) => void;
   onOpenTerminal: () => void;
@@ -52,12 +56,15 @@ export const ChatView: React.FC<{
   activeThreadId,
   messages,
   lockedCrewId,
+  customPersonas = [],
+  activeCustomPersonaId = "",
   isGenerating,
   isOffline,
   onSelectThread,
   onNewThread,
   onDeleteThread,
   onSelectCrew,
+  onSelectCustomPersona,
   onSendPrompt,
   onSpeakText,
   onOpenTerminal
@@ -260,15 +267,15 @@ export const ChatView: React.FC<{
           onClick={() => onSelectCrew(undefined)}
           className="px-3 py-1.5 rounded-full text-xs font-semibold border whitespace-nowrap"
           style={{
-            background: !lockedCrewId ? "var(--primary)" : "var(--surface)",
-            color: !lockedCrewId ? "var(--primary-fg)" : "var(--text-secondary)",
-            borderColor: !lockedCrewId ? "var(--primary)" : "var(--border)"
+            background: !lockedCrewId && !activeCustomPersonaId ? "var(--primary)" : "var(--surface)",
+            color: !lockedCrewId && !activeCustomPersonaId ? "var(--primary-fg)" : "var(--text-secondary)",
+            borderColor: !lockedCrewId && !activeCustomPersonaId ? "var(--primary)" : "var(--border)"
           }}
         >
           Auto
         </button>
         {COMPANION_MIND_MODES.map((c) => {
-          const active = lockedCrewId === c.id;
+          const active = lockedCrewId === c.id && !activeCustomPersonaId;
           return (
             <button
               key={c.id}
@@ -282,6 +289,25 @@ export const ChatView: React.FC<{
               }}
             >
               {c.codename}
+            </button>
+          );
+        })}
+        {customPersonas.map((p) => {
+          const active = activeCustomPersonaId === p.id;
+          return (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => onSelectCustomPersona?.(active ? undefined : p.id)}
+              className="px-3 py-1.5 rounded-full text-xs font-semibold border whitespace-nowrap flex items-center gap-1.5"
+              style={{
+                background: active ? `${p.colorHex}33` : "var(--surface)",
+                color: "var(--text-primary)",
+                borderColor: active ? p.colorHex : `${p.colorHex}80`
+              }}
+            >
+              <span className="w-2 h-2 rounded-full" style={{ background: p.colorHex }} />
+              {p.codename}
             </button>
           );
         })}

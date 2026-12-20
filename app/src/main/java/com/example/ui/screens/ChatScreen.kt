@@ -107,6 +107,7 @@ import com.example.data.local.ChatMessageEntity
 import com.example.data.local.PromptTemplateEntity
 import com.example.domain.CrewMember
 import com.example.domain.IcynigmaDefaults
+import com.example.domain.PersonaColorTags
 import com.example.domain.RouteOrigin
 import com.example.ui.AppUiState
 import com.example.ui.components.AdaptiveIdlePromptStage
@@ -128,6 +129,7 @@ fun ChatScreen(
     onToggleWebSearch: () -> Unit,
     onToggleCouncil: () -> Unit,
     onSelectCrewLock: (CrewMember?) -> Unit,
+    onSelectCustomPersona: (String?) -> Unit = {},
     onOpenTapTempo: () -> Unit,
     onRecordTap: () -> Unit,
     onResetTaps: () -> Unit,
@@ -428,7 +430,7 @@ fun ChatScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         FilterChip(
-                            selected = state.lockedCrew == null,
+                            selected = state.lockedCrew == null && state.activeCustomPersona == null,
                             onClick = { onSelectCrewLock(null) },
                             label = { Text("Auto (${state.activeCrew.codename.removePrefix("THE ")})") },
                             colors = FilterChipDefaults.filterChipColors(
@@ -439,14 +441,14 @@ fun ChatScreen(
                             ),
                             border = FilterChipDefaults.filterChipBorder(
                                 enabled = true,
-                                selected = state.lockedCrew == null,
+                                selected = state.lockedCrew == null && state.activeCustomPersona == null,
                                 borderColor = outlineColor,
                                 selectedBorderColor = primaryColor.copy(alpha = 0.75f)
                             ),
                             modifier = Modifier.testTag("crew_chip_auto")
                         )
                         CrewMember.entries.forEach { member ->
-                            val isLocked = state.lockedCrew == member
+                            val isLocked = state.lockedCrew == member && state.activeCustomPersona == null
                             FilterChip(
                                 selected = isLocked,
                                 onClick = { onSelectCrewLock(if (isLocked) null else member) },
@@ -464,6 +466,36 @@ fun ChatScreen(
                                     selectedBorderColor = primaryColor.copy(alpha = 0.75f)
                                 ),
                                 modifier = Modifier.testTag("crew_chip_${member.id}")
+                            )
+                        }
+                        state.customPersonas.forEach { persona ->
+                            val isSelected = state.activeCustomPersona?.id == persona.id
+                            val tagColor = Color(PersonaColorTags.toColorLong(persona.colorHex))
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = { onSelectCustomPersona(if (isSelected) null else persona.id) },
+                                label = { Text(persona.codename) },
+                                leadingIcon = {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(tagColor)
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = surfaceVariantColor.copy(alpha = 0.72f),
+                                    labelColor = onSurfaceVariantColor,
+                                    selectedContainerColor = tagColor.copy(alpha = 0.22f),
+                                    selectedLabelColor = onSurfaceColor
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = isSelected,
+                                    borderColor = tagColor.copy(alpha = 0.45f),
+                                    selectedBorderColor = tagColor
+                                ),
+                                modifier = Modifier.testTag("custom_persona_chip_${persona.id}")
                             )
                         }
                     }
