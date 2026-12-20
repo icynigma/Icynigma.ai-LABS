@@ -232,3 +232,30 @@ interface McpDao {
     @Query("DELETE FROM mcp_connectors WHERE id = :id")
     suspend fun deleteConnector(id: Long)
 }
+
+@Dao
+interface PromptTemplateDao {
+    @Query("SELECT * FROM prompt_templates ORDER BY isPreset ASC, updatedAt DESC, id DESC")
+    fun observeTemplates(): Flow<List<PromptTemplateEntity>>
+
+    @Query("SELECT COUNT(*) FROM prompt_templates")
+    suspend fun countTemplates(): Int
+
+    @Query("SELECT COUNT(*) FROM prompt_templates WHERE isPreset = 1")
+    suspend fun countPresets(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTemplate(template: PromptTemplateEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTemplates(templates: List<PromptTemplateEntity>)
+
+    @Update
+    suspend fun updateTemplate(template: PromptTemplateEntity)
+
+    @Query("DELETE FROM prompt_templates WHERE id = :id")
+    suspend fun deleteTemplateById(id: Long)
+
+    @Query("DELETE FROM prompt_templates WHERE isPreset = 1")
+    suspend fun deleteAllPresets()
+}

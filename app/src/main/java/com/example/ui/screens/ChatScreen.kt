@@ -94,6 +94,7 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.camera.CapturedCameraFrame
 import com.example.data.local.ChatMessageEntity
+import com.example.data.local.PromptTemplateEntity
 import com.example.domain.CrewMember
 import com.example.domain.IcynigmaDefaults
 import com.example.domain.RouteOrigin
@@ -102,6 +103,7 @@ import com.example.ui.components.AdaptiveIdlePromptStage
 import com.example.ui.components.CameraXVisionDialog
 import com.example.ui.components.CyberAvatarPortrait
 import com.example.ui.components.IcynigmaLogoMark
+import com.example.ui.components.SavedPromptTemplatesSheet
 import com.example.ui.theme.LocalIcynigmaGlassTokens
 import com.example.voice.TtsPlaybackState
 
@@ -135,6 +137,11 @@ fun ChatScreen(
     onNavigateToLive: () -> Unit,
     onOpenTerminal: () -> Unit = {},
     onSelectStarterModel: (String) -> Unit = {},
+    onApplyTemplate: (PromptTemplateEntity) -> Unit = { tpl -> onComposerChange(tpl.content) },
+    onSaveTemplate: (String, String, String) -> Unit = { _, _, _ -> },
+    onUpdateTemplate: (PromptTemplateEntity, String, String, String) -> Unit = { _, _, _, _ -> },
+    onDeleteTemplate: (PromptTemplateEntity) -> Unit = {},
+    onRestoreTemplatePresets: () -> Unit = {},
     onDismissBanner: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -152,6 +159,7 @@ fun ChatScreen(
     val errorColor = MaterialTheme.colorScheme.error
     var showThreadsSheet by remember { mutableStateOf(false) }
     var showCameraXDialog by remember { mutableStateOf(false) }
+    var showTemplatesSheet by remember { mutableStateOf(false) }
 
     val listState = rememberLazyListState()
     LaunchedEffect(state.messages.size, state.messages.lastOrNull()?.content?.length) {
@@ -447,6 +455,33 @@ fun ChatScreen(
                                 modifier = Modifier.testTag("toggle_council_chip")
                             )
                             FilterChip(
+                                selected = showTemplatesSheet,
+                                onClick = { showTemplatesSheet = true },
+                                label = { Text("Templates") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.AutoAwesome,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = surfaceVariantColor.copy(alpha = 0.72f),
+                                    labelColor = onSurfaceVariantColor,
+                                    iconColor = primaryColor,
+                                    selectedContainerColor = primaryColor.copy(alpha = 0.18f),
+                                    selectedLabelColor = primaryColor,
+                                    selectedLeadingIconColor = primaryColor
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = showTemplatesSheet,
+                                    borderColor = outlineColor,
+                                    selectedBorderColor = primaryColor.copy(alpha = 0.75f)
+                                ),
+                                modifier = Modifier.testTag("open_prompt_templates_chip")
+                            )
+                            FilterChip(
                                 selected = false,
                                 onClick = onOpenTapTempo,
                                 label = { Text("Tap BPM") },
@@ -690,6 +725,22 @@ fun ChatScreen(
                 }
             }
         }
+    }
+
+    if (showTemplatesSheet) {
+        SavedPromptTemplatesSheet(
+            templates = state.promptTemplates,
+            onSelectTemplate = { template ->
+                onApplyTemplate(template)
+                showTemplatesSheet = false
+            },
+            onSaveNewTemplate = onSaveTemplate,
+            onUpdateTemplate = onUpdateTemplate,
+            onDeleteTemplate = onDeleteTemplate,
+            onRestorePresets = onRestoreTemplatePresets,
+            onDismiss = { showTemplatesSheet = false },
+            isCloudSignedIn = state.isCloudSignedIn
+        )
     }
 
     if (showThreadsSheet) {

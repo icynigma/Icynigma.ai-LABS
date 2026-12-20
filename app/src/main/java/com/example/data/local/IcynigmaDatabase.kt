@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,9 +19,10 @@ import kotlinx.coroutines.launch
         AiSessionMemoryEntity::class,
         UserPreferencesEntity::class,
         GgufModelEntity::class,
-        McpConnectorEntity::class
+        McpConnectorEntity::class,
+        PromptTemplateEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class IcynigmaDatabase : RoomDatabase() {
@@ -31,10 +33,29 @@ abstract class IcynigmaDatabase : RoomDatabase() {
     abstract fun userPreferencesDao(): UserPreferencesDao
     abstract fun ggufDao(): GgufDao
     abstract fun mcpDao(): McpDao
+    abstract fun promptTemplateDao(): PromptTemplateDao
 
     companion object {
         @Volatile
         private var INSTANCE: IcynigmaDatabase? = null
+
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `prompt_templates` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `content` TEXT NOT NULL,
+                        `isPreset` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
 
         fun getInstance(context: Context): IcynigmaDatabase {
             return INSTANCE ?: synchronized(this) {
@@ -43,6 +64,7 @@ abstract class IcynigmaDatabase : RoomDatabase() {
                     IcynigmaDatabase::class.java,
                     "icynigma_core.db"
                 )
+                    .addMigrations(MIGRATION_4_5)
                     .fallbackToDestructiveMigration(true)
                     .addCallback(SeedCallback())
                     .build()
@@ -97,6 +119,11 @@ abstract class IcynigmaDatabase : RoomDatabase() {
                         title = "Welcome"
                     )
                 )
+
+                val promptTemplateDao = instance.promptTemplateDao()
+                if (promptTemplateDao.countTemplates() == 0) {
+                    promptTemplateDao.insertTemplates(IcynigmaRepository.defaultPromptTemplates())
+                }
             }
         }
     }

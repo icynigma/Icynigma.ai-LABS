@@ -20,6 +20,8 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -29,6 +31,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.domain.NavRoutes
+import com.example.firebase.GoogleAuthManager
 import com.example.firebase.configureAppCheck
 import com.example.ui.AppViewModel
 import com.example.ui.base.ObsidianNavDestination
@@ -95,6 +98,16 @@ fun IcynigmaAppShell(
     val voiceError by viewModel.voiceEngine.voiceError.collectAsStateWithLifecycle()
     val ttsState by viewModel.ttsState.collectAsStateWithLifecycle()
     val duplexTelemetry by viewModel.duplexTelemetry.collectAsStateWithLifecycle()
+
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) {
+        GoogleAuthManager.attemptAutoSignIn(
+            context = context,
+            scope = scope,
+            onAuthSuccess = viewModel::onGoogleAuthSuccess
+        )
+    }
 
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -201,6 +214,11 @@ fun IcynigmaAppShell(
                     onNavigateToLive = { navigateTo(NavRoutes.LIVE) },
                     onOpenTerminal = { viewModel.openTerminal() },
                     onSelectStarterModel = viewModel::selectStarterModel,
+                    onApplyTemplate = viewModel::applyPromptTemplate,
+                    onSaveTemplate = viewModel::savePromptTemplate,
+                    onUpdateTemplate = viewModel::updatePromptTemplate,
+                    onDeleteTemplate = viewModel::deletePromptTemplate,
+                    onRestoreTemplatePresets = viewModel::restoreStarterPromptTemplates,
                     onDismissBanner = viewModel::clearBanners
                 )
             }
@@ -301,7 +319,11 @@ fun IcynigmaAppShell(
                     onAddRecommendedMcp = viewModel::addRecommendedMcpConnector,
                     onOpenTerminal = { viewModel.openTerminal() },
                     onSetDeveloperUnlocked = viewModel::setDeveloperUnlocked,
-                    onToggleHackerTheme = viewModel::setHackerThemeEnabled
+                    onToggleHackerTheme = viewModel::setHackerThemeEnabled,
+                    onGoogleAuthSuccess = viewModel::onGoogleAuthSuccess,
+                    onGoogleAuthError = viewModel::onGoogleAuthError,
+                    onGoogleSignedOut = viewModel::onGoogleSignedOut,
+                    onSyncFirebaseCloud = viewModel::syncAllToFirebaseCloud
                 )
             }
 

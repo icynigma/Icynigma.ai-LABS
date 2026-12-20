@@ -96,3 +96,14 @@ data class McpConnectorEntity(
     val lastStatus: String = "Not tested",
     val lastCheckedAt: Long = 0L
 )
+
+@Entity(tableName = "prompt_templates")
+data class PromptTemplateEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val title: String,
+    val category: String, // "Coding" | "Writing" | "Strategy" | "Creative" | "Custom"
+    val content: String,
+    val isPreset: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)

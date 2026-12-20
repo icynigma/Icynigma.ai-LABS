@@ -4,7 +4,6 @@
 **Icynigma.ai** (`applicationId = "com.aistudio.icynigma.rxk9qv"`, `namespace = "com.example"`) is a Kotlin + Jetpack Compose (Material 3) Android AI platform combining:
 - **Main 5-Tab Workspace**: `Chat`, `Live` (`NIGMA-01` turn-based & `FLOW DUPLX` full-duplex voice/vision), `Models` (Zero-URL Ollama + Free Cloud Tier + Loci `.gguf`), `Memory` (Vault facts, AI Session Memories, sandboxed Rogue Files), and `Settings`.
 - **ControlRoom (`com.example.controlroom`)**: Open-Jarvis-inspired Android UI automation side module featuring `ControlRoomAccessibilityService`, an interactive `ControlRoomSimulator` fallback, `AgentActionEngine`, and a local Room SQLite Graphify state database (`ControlRoomGraphDatabase`), also accessible via `/control` and `/controlroom` in Chat.
-- **CodeReddit (`com.example.codereddit`)**: Side module IDE-style Reddit code/thread browser accessible from Settings or `/codereddit`.
 
 ---
 
@@ -28,19 +27,18 @@
 ---
 
 ## Package Structure (`app/src/main/java/com/example/`)
-- `MainActivity.kt` — Edge-to-edge host, theme-aware system bar styling, `IcynigmaNavGraph` routing (`chat`, `live`, `models`, `memory`, `settings`, `controlroom`, `codereddit`), global sheets (`ImeAuthSheet`, `FaceEvolutionSheet`).
+- `MainActivity.kt` — Edge-to-edge host, theme-aware system bar styling, `IcynigmaNavGraph` routing (`chat`, `live`, `models`, `memory`, `settings`, `controlroom`), global sheets (`ImeAuthSheet`, `FaceEvolutionSheet`).
 - `ui/`
-  - `AppViewModel.kt` — Central MVVM state orchestrator (`AppUiState`, slash commands `/oracle`, `/rogue`, `/forge`, `/eye`, `/pulse`, `/auto`, `/council`, `/control`, `/controlroom`, `/codereddit`, `/bpm`, `/key`, `/tap`, `/remember`, `/memories`, `/forget`, `/read`, `/mcp`, `/save`, `/new`, `/doctor`, `/help`).
+  - `AppViewModel.kt` — Central MVVM state orchestrator (`AppUiState`, Room prompt template CRUD, slash commands `/oracle`, `/rogue`, `/forge`, `/eye`, `/pulse`, `/auto`, `/council`, `/control`, `/controlroom`, `/bpm`, `/key`, `/tap`, `/remember`, `/memories`, `/forget`, `/read`, `/mcp`, `/save`, `/new`, `/doctor`, `/help`).
   - `base/ObsidianScaffold.kt` — Adaptive `NavigationBar` / `NavigationRail`, `ObsidianPanel` (3D specular glass border), `ObsidianSectionHeader`.
-  - `theme/` (`Color.kt`, `Theme.kt`, `Type.kt`) — 4 theme presets + `LocalIcynigmaGlassTokens`.
+  - `theme/` (`Color.kt`, `Theme.kt`, `Type.kt`) — 4 theme presets + Hacker terminal theme + `LocalIcynigmaGlassTokens`.
   - `screens/` — `ChatScreen.kt`, `LiveScreen.kt`, `ModelsScreen.kt`, `MemoryScreen.kt`, `SettingsScreen.kt`.
-  - `components/` — `BrandArtwork.kt` (`Living3DIcynigmaPortrait`, `Nigma01LiveAvatar`, `CyberAvatarPortrait`, `IcynigmaLogoMark`), `IcynigmaFlowStage.kt`, `AvatarStateContainer.kt`, `CameraXVisionDialog.kt`, `ImeAuthSheet.kt`, `FaceEvolutionSheet.kt`.
+  - `components/` — `BrandArtwork.kt`, `IcynigmaFlowStage.kt`, `AvatarStateContainer.kt`, `CameraXVisionDialog.kt`, `ImeAuthSheet.kt`, `FaceEvolutionSheet.kt`, `SavedPromptTemplatesSheet.kt`, `AdaptiveIdlePromptStage.kt`, `IdlePromptAlienAnimation.kt`, `IdlePromptMiniScenes.kt`, `AudioFrequencyWaveVisualizer.kt`.
 - `domain/` — `HybridAiRouter.kt`, `FrostbiteCrew.kt`, `FrostbiteStudio.kt`, `FaceEvolutionEngine.kt`, `LocalOfflineAgentEngine.kt`, `Models.kt`.
 - `data/`
-  - `local/` — `IcynigmaDatabase.kt`, `Entities.kt`, `Daos.kt`, `IcynigmaRepository.kt`, `SettingsStore.kt`, `LociLocalModelManager.kt`.
+  - `local/` — `IcynigmaDatabase.kt` (v5 with `MIGRATION_4_5`), `Entities.kt`, `Daos.kt`, `IcynigmaRepository.kt`, `SettingsStore.kt`, `LociLocalModelManager.kt`.
   - `remote/` — `OllamaClient.kt`, `GeminiFallbackClient.kt`, `FreeCloudLlmClient.kt`, `WebSearchAndMcpClient.kt`, `RogueWorkspaceManager.kt`.
 - `controlroom/` — `ControlRoomScreen.kt`, `ControlRoomViewModel.kt`, `data/` (`ControlRoomGraphDatabase.kt`, `GraphifyEntities.kt`, `GraphifyDao.kt`, `GraphifyRepository.kt`), `domain/` (`AgentActionEngine.kt`, `ControlRoomCoordinator.kt`), `service/` (`ControlRoomAccessibilityService.kt`, `ControlRoomSimulator.kt`).
-- `codereddit/` — `CodeRedditScreen.kt`, `CodeRedditViewModel.kt`.
 - `sync/` — `GraphifyDataSynchronizer.kt`, `DataSyncWorker.kt` (WorkManager 15m periodic + reactive bidirectional sync between `IcynigmaDatabase` and `ControlRoomGraphDatabase`).
 - `camera/`, `voice/`, `firebase/` — CameraX telemetry/capture (`CameraXVisionManager.kt`), duplex voice/TTS (`VoiceAndTtsEngine.kt`, `AndroidTtsService.kt`), App Check (`AppCheckConfig.kt`).
 

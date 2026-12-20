@@ -33,16 +33,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -69,10 +73,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -90,8 +96,10 @@ import com.example.ui.components.AvatarStatesContainer
 import com.example.ui.components.CyberAvatarPortrait
 import com.example.domain.NigmaLiveState
 import com.example.ui.components.Living3DIcynigmaPortrait
+import com.example.firebase.GoogleAuthManager
 import com.example.ui.theme.LocalIcynigmaGlassTokens
 import com.example.voice.TtsPlaybackState
+import com.google.firebase.auth.FirebaseUser
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -140,8 +148,15 @@ fun SettingsScreen(
     onOpenTerminal: () -> Unit = {},
     onSetDeveloperUnlocked: (Boolean) -> Unit = {},
     onToggleHackerTheme: (Boolean) -> Unit = {},
+    onGoogleAuthSuccess: (FirebaseUser) -> Unit = {},
+    onGoogleAuthError: (String) -> Unit = {},
+    onGoogleSignedOut: () -> Unit = {},
+    onSyncFirebaseCloud: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var isGoogleSigningIn by remember { mutableStateOf(false) }
     val glassTokens = LocalIcynigmaGlassTokens.current
     val primaryColor = MaterialTheme.colorScheme.primary
     val onPrimaryColor = MaterialTheme.colorScheme.onPrimary
@@ -303,6 +318,169 @@ fun SettingsScreen(
                                 .testTag("settings_ime_profile_button")
                         ) {
                             Text(if (state.isImeSignedIn) "Manage" else "Sign In", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+
+            // Firebase Cloud Database & AI Logic (Free Tier) Card
+            item {
+                ObsidianPanel {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ObsidianSectionHeader(
+                            title = "Firebase Cloud & AI Logic",
+                            subtitle = if (state.isCloudSignedIn) {
+                                state.cloudUserEmail ?: "Google Account connected"
+                            } else {
+                                "Optional cloud sync • Offline Room works immediately"
+                            }
+                        )
+
+                        // AI Logic free-tier confirmation chip
+                        Surface(
+                            color = positiveColor.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, positiveColor.copy(alpha = 0.45f)),
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("firebase_ai_logic_status_card")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = positiveColor,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Firebase AI Logic Active (Free Tier)",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = positiveColor
+                                    )
+                                    Text(
+                                        text = "Gemini via App Check — no API key required on Spark free tier",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = onSurfaceVariantColor
+                                    )
+                                }
+                            }
+                        }
+
+                        // Sync status line
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (state.isCloudSignedIn) Icons.Default.CloudDone else Icons.Default.CloudQueue,
+                                contentDescription = null,
+                                tint = if (state.isCloudSignedIn) primaryColor else onSurfaceVariantColor,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = state.cloudSyncStatus,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = onSurfaceVariantColor,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        if (state.isCloudSignedIn) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Button(
+                                    onClick = onSyncFirebaseCloud,
+                                    enabled = !state.isCloudSyncing,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = primaryColor,
+                                        contentColor = onPrimaryColor
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("firebase_sync_now_button")
+                                ) {
+                                    if (state.isCloudSyncing) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            color = onPrimaryColor,
+                                            strokeWidth = 2.dp
+                                        )
+                                    } else {
+                                        Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    }
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(if (state.isCloudSyncing) "Syncing..." else "Sync Now")
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        GoogleAuthManager.signOut(
+                                            context = context,
+                                            scope = scope,
+                                            onSignOutComplete = onGoogleSignedOut
+                                        )
+                                    },
+                                    border = BorderStroke(1.dp, outlineColor),
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("google_sign_out_button")
+                                ) {
+                                    Text("Sign Out", color = onSurfaceColor)
+                                }
+                            }
+                        } else {
+                            Button(
+                                onClick = {
+                                    isGoogleSigningIn = true
+                                    GoogleAuthManager.launchInteractiveGoogleSignIn(
+                                        context = context,
+                                        scope = scope,
+                                        onAuthSuccess = { user ->
+                                            isGoogleSigningIn = false
+                                            onGoogleAuthSuccess(user)
+                                        },
+                                        onAuthError = { msg ->
+                                            isGoogleSigningIn = false
+                                            onGoogleAuthError(msg)
+                                        },
+                                        onAuthCancelled = {
+                                            isGoogleSigningIn = false
+                                        }
+                                    )
+                                },
+                                enabled = !isGoogleSigningIn,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = primaryColor,
+                                    contentColor = onPrimaryColor
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("google_sign_in_button")
+                            ) {
+                                if (isGoogleSigningIn) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        color = onPrimaryColor,
+                                        strokeWidth = 2.dp
+                                    )
+                                } else {
+                                    Icon(Icons.Default.Security, contentDescription = null, modifier = Modifier.size(18.dp))
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = if (isGoogleSigningIn) "Connecting..." else "Sign in with Google",
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                         }
                     }
                 }

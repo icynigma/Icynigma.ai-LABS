@@ -6,8 +6,10 @@ import com.example.domain.IcynigmaDefaults
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.GenerativeBackend
+import com.google.firebase.ai.type.ThinkingLevel
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
+import com.google.firebase.ai.type.thinkingConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
@@ -26,6 +28,13 @@ open class GeminiFallbackClient {
             generationConfig = generationConfig {
                 temperature = 0.7f
                 maxOutputTokens = 4096
+                thinkingConfig = thinkingConfig {
+                    thinkingLevel = if (modelName.equals(IcynigmaDefaults.DEFAULT_FAST_GEMINI_MODEL, ignoreCase = true)) {
+                        ThinkingLevel.MINIMAL
+                    } else {
+                        ThinkingLevel.LOW
+                    }
+                }
             },
             systemInstruction = content {
                 text(systemInstructionText)

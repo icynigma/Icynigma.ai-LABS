@@ -1,0 +1,116 @@
+{
+  "databaseId": "ai-studio-android-icynigma-5fa2f3de-bb13-449b-b5d8-78eb7a6c07a1",
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Synced user preferences, theme atmosphere, AI routing flags, and profile metadata isolated per authenticated Google UID.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID owning this profile." },
+        "displayName": { "type": "string", "description": "Display name shown in profile and header." },
+        "email": { "type": "string", "description": "Optional Google account email (owner-readable only)." },
+        "avatarId": { "type": "integer", "description": "Selected companion avatar index (1..8)." },
+        "selectedModelId": { "type": "string", "description": "Active AI model identifier." },
+        "themePresetId": { "type": "string", "description": "Active Liquid Glass 3D theme preset ID." },
+        "hackerThemeEnabled": { "type": "boolean", "description": "Whether green-on-black Hacker UI mode is enabled." },
+        "webSearchEnabled": { "type": "boolean", "description": "Whether live web search augmentation is enabled." },
+        "voiceAutoSpeak": { "type": "boolean", "description": "Whether voice responses auto-speak aloud." },
+        "geminiFallbackEnabled": { "type": "boolean", "description": "Whether Firebase AI Logic / free cloud fallback is enabled." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Firestore server timestamp when created." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Firestore server timestamp when last updated." }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "avatarId",
+        "selectedModelId",
+        "themePresetId",
+        "hackerThemeEnabled",
+        "webSearchEnabled",
+        "voiceAutoSpeak",
+        "geminiFallbackEnabled",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PromptTemplate": {
+      "title": "PromptTemplate",
+      "description": "Reusable quick-fill prompt templates synced between local Room storage and Firestore.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "title": { "type": "string", "description": "Short template title (1..64 chars)." },
+        "category": { "type": "string", "enum": ["Coding", "Writing", "Strategy", "Creative", "Custom"] },
+        "content": { "type": "string", "description": "Prompt text with optional [placeholders] (1..2500 chars)." },
+        "isPreset": { "type": "boolean", "description": "True if derived from a built-in starter template." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "category", "content", "isPreset", "createdAt", "updatedAt"]
+    },
+    "MemoryFact": {
+      "title": "MemoryFact",
+      "description": "Per-user long-term vault facts and preferences recalled during AI conversations.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "category": { "type": "string", "description": "Memory category such as Preference, Profile, Knowledge, or Vault." },
+        "title": { "type": "string", "description": "Memory fact label (1..120 chars)." },
+        "content": { "type": "string", "description": "Memory body text (1..4000 chars)." },
+        "isPinned": { "type": "boolean", "description": "Whether fact is prioritized in prompt context." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "category", "title", "content", "isPinned", "createdAt", "updatedAt"]
+    },
+    "ChatThread": {
+      "title": "ChatThread",
+      "description": "Metadata for a user's synced AI conversation thread.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "title": { "type": "string", "description": "Conversation title (1..120 chars)." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Individual message inside a user's synced chat thread.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "role": { "type": "string", "enum": ["user", "assistant", "system"] },
+        "content": { "type": "string", "description": "Message text (0..32000 chars)." },
+        "providerTag": { "type": "string", "description": "Optional AI provider/model badge." },
+        "attachmentName": { "type": "string", "description": "Optional attachment filename label." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "role", "content", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user profile and synced app preferences (strictly owner-isolated)."
+    },
+    "/users/{userId}/prompt_templates/{templateId}": {
+      "schema": { "$ref": "#/entities/PromptTemplate" },
+      "description": "Per-user saved prompt templates synced with Room offline storage."
+    },
+    "/users/{userId}/memories/{memoryId}": {
+      "schema": { "$ref": "#/entities/MemoryFact" },
+      "description": "Per-user long-term vault facts."
+    },
+    "/users/{userId}/threads/{threadId}": {
+      "schema": { "$ref": "#/entities/ChatThread" },
+      "description": "Per-user conversation thread headers."
+    },
+    "/users/{userId}/threads/{threadId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Per-user messages within a synced conversation thread."
+    }
+  }
+}

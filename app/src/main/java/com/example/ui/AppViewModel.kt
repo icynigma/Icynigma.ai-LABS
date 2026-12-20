@@ -25,6 +25,7 @@ import com.example.data.local.LociLocalModelManager
 import com.example.data.local.LociRuntimeState
 import com.example.data.local.McpConnectorEntity
 import com.example.data.local.MemoryFactEntity
+import com.example.data.local.PromptTemplateEntity
 import com.example.data.local.SettingsStore
 import com.example.data.local.UserPreferencesEntity
 import com.example.data.remote.AppNetworkProxy
@@ -53,8 +54,12 @@ import com.example.terminal.DaemonKind
 import com.example.terminal.LinuxTerminalEngine
 import com.example.terminal.TerminalUiState
 import com.example.ui.components.IcynigmaCameraSnapshotBridge
+import com.example.firebase.FirestoreCloudRepository
+import com.example.firebase.FirestoreCloudSchema
+import com.example.firebase.GoogleAuthManager
 import com.example.voice.TtsPlaybackState
 import com.example.voice.VoiceAndTtsEngine
+import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -84,6 +89,7 @@ data class AppUiState(
     val roomUserPreferences: UserPreferencesEntity? = null,
     val ggufModels: List<GgufModelEntity> = emptyList(),
     val mcpConnectors: List<McpConnectorEntity> = emptyList(),
+    val promptTemplates: List<PromptTemplateEntity> = emptyList(),
     val discoveredOllamaModels: List<OllamaModelInfo> = emptyList(),
     val isOllamaReachable: Boolean = false,
     val isScanningOllama: Boolean = false,
@@ -115,8 +121,14 @@ data class AppUiState(
     val showFaceEvolutionSheet: Boolean = false,
     val faceGenState: FaceGenUiState = FaceGenUiState.Idle,
     val savedGeneratedFacePaths: List<String> = emptyList(),
-    val pendingSideRoute: String? = null
+    val pendingSideRoute: String? = null,
+    val cloudUserUid: String? = null,
+    val cloudUserEmail: String? = null,
+    val cloudUserDisplayName: String? = null,
+    val isCloudSyncing: Boolean = false,
+    val cloudSyncStatus: String = "Local-only • Sign in with Google to sync"
 ) {
+    val isCloudSignedIn: Boolean get() = !cloudUserUid.isNullOrBlank()
     val isImeSignedIn: Boolean get() = activeAccount != null
     val guestCharsRemaining: Int get() = (IcynigmaDefaults.MAX_GUEST_CHARS - composerText.length).coerceAtLeast(0)
     val isGuestOverLimit: Boolean get() = !isImeSignedIn && composerText.length > IcynigmaDefaults.MAX_GUEST_CHARS
@@ -126,6 +138,7 @@ data class AppUiState(
 class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val db = IcynigmaDatabase.getInstance(application)
     private val repository = IcynigmaRepository(db)
+    private val firestoreCloudRepository by lazy { FirestoreCloudRepository(application) }
     private val settingsStore = SettingsStore(application)
     private val ollamaClient = OllamaClient()
     private val geminiClient = GeminiFallbackClient()
@@ -187,7 +200,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val showFaceEvolutionSheet: Boolean = false,
         val faceGenState: FaceGenUiState = FaceGenUiState.Idle,
         val savedGeneratedFacePaths: List<String> = emptyList(),
-        val pendingSideRoute: String? = null
+        val pendingSideRoute: String? = null,
+        val cloudUserUid: String? = null,
+        val cloudUserEmail: String? = null,
+        val cloudUserDisplayName: String? = null,
+        val isCloudSyncing: Boolean = false,
+        val cloudSyncStatus: String = "Local-only • Sign in with Google to sync"
     )
 
     private val messagesFlow = activeThreadId.flatMapLatest { id ->
@@ -197,7 +215,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private data class RoomMemoryBundle(
         val facts: List<MemoryFactEntity> = emptyList(),
         val sessionMemories: List<AiSessionMemoryEntity> = emptyList(),
-        val roomPrefs: UserPreferencesEntity? = null
+        val roomPrefs: UserPreferencesEntity? = null,
+        val promptTemplates: List<PromptTemplateEntity> = emptyList()
     )
 
     private val accountScopedFactsFlow = repository.activeAccount.flatMapLatest { acc ->
@@ -211,9 +230,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val roomMemoryBundleFlow = combine(
         accountScopedFactsFlow,
         accountScopedSessionMemoriesFlow,
-        repository.roomUserPreferences
-    ) { facts, sessions, roomPrefs ->
-        RoomMemoryBundle(facts = facts, sessionMemories = sessions, roomPrefs = roomPrefs)
+        repository.roomUserPreferences,
+        repository.promptTemplates
+    ) { facts, sessions, roomPrefs, templates ->
+        RoomMemoryBundle(
+            facts = facts,
+            sessionMemories = sessions,
+            roomPrefs = roomPrefs,
+            promptTemplates = templates
+        )
     }
 
     val uiState: StateFlow<AppUiState> = combine(
@@ -259,6 +284,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             roomUserPreferences = memoryBundle.roomPrefs,
             ggufModels = ggufs,
             mcpConnectors = mcps,
+            promptTemplates = memoryBundle.promptTemplates,
             discoveredOllamaModels = eph.discoveredOllamaModels,
             isOllamaReachable = eph.isOllamaReachable,
             isScanningOllama = eph.isScanningOllama,
@@ -289,7 +315,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             showFaceEvolutionSheet = eph.showFaceEvolutionSheet,
             faceGenState = eph.faceGenState,
             savedGeneratedFacePaths = eph.savedGeneratedFacePaths,
-            pendingSideRoute = eph.pendingSideRoute
+            pendingSideRoute = eph.pendingSideRoute,
+            cloudUserUid = eph.cloudUserUid,
+            cloudUserEmail = eph.cloudUserEmail,
+            cloudUserDisplayName = eph.cloudUserDisplayName,
+            isCloudSyncing = eph.isCloudSyncing,
+            cloudSyncStatus = eph.cloudSyncStatus
         )
     }.stateIn(
         scope = viewModelScope,
@@ -329,6 +360,163 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearBanners() {
         ephemeralState.update { it.copy(errorMessage = null, statusBanner = null) }
+    }
+
+    // Saved Prompt Templates (Room offline CRUD)
+    fun applyPromptTemplate(template: PromptTemplateEntity) {
+        val hadDraft = ephemeralState.value.composerText.isNotBlank()
+        ephemeralState.update {
+            it.copy(
+                composerText = template.content,
+                statusBanner = if (hadDraft) {
+                    "Loaded template \"${template.title}\""
+                } else {
+                    null
+                }
+            )
+        }
+    }
+
+    fun savePromptTemplate(title: String, category: String, content: String) {
+        viewModelScope.launch {
+            val insertedId = repository.savePromptTemplate(title, category, content)
+            ephemeralState.update {
+                it.copy(statusBanner = "Saved template \"${title.trim()}\"")
+            }
+            if (uiState.value.isCloudSignedIn) {
+                val created = PromptTemplateEntity(
+                    id = insertedId,
+                    title = title.trim(),
+                    category = category,
+                    content = content.trim(),
+                    isPreset = false
+                )
+                firestoreCloudRepository.upsertPromptTemplate(created)
+            }
+        }
+    }
+
+    fun updatePromptTemplate(existing: PromptTemplateEntity, title: String, category: String, content: String) {
+        viewModelScope.launch {
+            repository.updatePromptTemplate(existing, title, category, content)
+            ephemeralState.update {
+                it.copy(statusBanner = "Updated template \"${title.trim()}\"")
+            }
+            if (uiState.value.isCloudSignedIn) {
+                firestoreCloudRepository.upsertPromptTemplate(
+                    existing.copy(
+                        title = title.trim(),
+                        category = category,
+                        content = content.trim(),
+                        updatedAt = System.currentTimeMillis()
+                    )
+                )
+            }
+        }
+    }
+
+    fun deletePromptTemplate(template: PromptTemplateEntity) {
+        viewModelScope.launch {
+            repository.deletePromptTemplate(template.id)
+            ephemeralState.update {
+                it.copy(statusBanner = "Deleted template \"${template.title}\"")
+            }
+            if (uiState.value.isCloudSignedIn) {
+                firestoreCloudRepository.deletePromptTemplate(template.id)
+            }
+        }
+    }
+
+    fun restoreStarterPromptTemplates() {
+        viewModelScope.launch {
+            repository.restoreStarterPromptTemplates()
+            ephemeralState.update {
+                it.copy(statusBanner = "Restored starter prompt templates")
+            }
+            if (uiState.value.isCloudSignedIn) {
+                syncAllToFirebaseCloud()
+            }
+        }
+    }
+
+    // Firebase Cloud Auth (Google Sign-In via Credential Manager) & Firestore Sync
+    fun onGoogleAuthSuccess(user: FirebaseUser) {
+        ephemeralState.update {
+            it.copy(
+                cloudUserUid = user.uid,
+                cloudUserEmail = user.email,
+                cloudUserDisplayName = user.displayName ?: user.email ?: "Google User",
+                cloudSyncStatus = "Connected to Firebase Cloud • Syncing...",
+                statusBanner = "Signed in as ${user.displayName ?: user.email ?: "Google Account"}"
+            )
+        }
+        syncAllToFirebaseCloud()
+    }
+
+    fun onGoogleAuthError(message: String) {
+        ephemeralState.update {
+            it.copy(
+                errorMessage = message,
+                cloudSyncStatus = "Google Sign-In failed • Staying offline"
+            )
+        }
+    }
+
+    fun onGoogleSignedOut() {
+        ephemeralState.update {
+            it.copy(
+                cloudUserUid = null,
+                cloudUserEmail = null,
+                cloudUserDisplayName = null,
+                isCloudSyncing = false,
+                cloudSyncStatus = "Local-only • Sign in with Google to sync",
+                statusBanner = "Signed out of Google Cloud sync (local Room data preserved)"
+            )
+        }
+    }
+
+    fun syncAllToFirebaseCloud() {
+        val state = uiState.value
+        val uid = state.cloudUserUid ?: GoogleAuthManager.currentUser()?.uid ?: return
+        if (state.isCloudSyncing) return
+        viewModelScope.launch {
+            ephemeralState.update {
+                it.copy(
+                    isCloudSyncing = true,
+                    cloudSyncStatus = "Syncing profile, templates & vault to Firestore..."
+                )
+            }
+            val profile = FirestoreCloudSchema.profileFromPrefs(
+                prefs = state.preferences,
+                ownerUid = uid,
+                displayName = state.cloudUserDisplayName
+                    ?: state.activeAccount?.displayName
+                    ?: "Personal Profile",
+                email = state.cloudUserEmail ?: GoogleAuthManager.currentUser()?.email,
+                avatarId = state.activeAccount?.avatarId ?: 1
+            )
+            val result = firestoreCloudRepository.syncAllFromLocal(
+                profile = profile,
+                templates = state.promptTemplates,
+                memories = state.memoryFacts
+            )
+            result.onSuccess { summary ->
+                ephemeralState.update {
+                    it.copy(
+                        isCloudSyncing = false,
+                        cloudSyncStatus = "Synced ${summary.templatesSynced} templates • ${summary.memoriesSynced} vault facts",
+                        statusBanner = "Firebase Cloud synced (${summary.templatesSynced} templates, ${summary.memoriesSynced} memories)"
+                    )
+                }
+            }.onFailure { err ->
+                ephemeralState.update {
+                    it.copy(
+                        isCloudSyncing = false,
+                        cloudSyncStatus = "Sync pending — ${err.localizedMessage ?: "retry when online"}"
+                    )
+                }
+            }
+        }
     }
 
     fun openImeAuthSheet(reason: String? = null) {
@@ -1399,28 +1587,37 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (title.isBlank() || content.isBlank()) return
         val handle = uiState.value.activeAccount?.handle ?: "guest"
         viewModelScope.launch {
-            repository.saveMemoryFact(
-                MemoryFactEntity(
-                    accountHandle = handle,
-                    category = category,
-                    title = title.trim(),
-                    content = content.trim(),
-                    isPinned = false
-                )
+            val fact = MemoryFactEntity(
+                accountHandle = handle,
+                category = category,
+                title = title.trim(),
+                content = content.trim(),
+                isPinned = false
             )
+            val id = repository.saveMemoryFact(fact)
             SoundEffectsEngine.playUiConfirm()
+            if (uiState.value.isCloudSignedIn) {
+                firestoreCloudRepository.upsertMemoryFact(fact.copy(id = id))
+            }
         }
     }
 
     fun togglePinMemoryFact(fact: MemoryFactEntity) {
         viewModelScope.launch {
-            repository.updateMemoryFact(fact.copy(isPinned = !fact.isPinned, updatedAt = System.currentTimeMillis()))
+            val updated = fact.copy(isPinned = !fact.isPinned, updatedAt = System.currentTimeMillis())
+            repository.updateMemoryFact(updated)
+            if (uiState.value.isCloudSignedIn) {
+                firestoreCloudRepository.upsertMemoryFact(updated)
+            }
         }
     }
 
     fun deleteMemoryFact(id: Long) {
         viewModelScope.launch {
             repository.deleteMemoryFact(id)
+            if (uiState.value.isCloudSignedIn) {
+                firestoreCloudRepository.deleteMemoryFact(id)
+            }
         }
     }
 

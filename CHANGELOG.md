@@ -3,6 +3,23 @@
 All notable changes to **Icynigma.ai** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] - 2026-12-20
+
+### Added
+- **Swipeable Saved Prompt Templates Sheet**: Added a Material 3 `ModalBottomSheet` in Chat featuring built-in starter presets, live search, category filter chips (`All`, `Coding`, `Writing`, `Strategy`, `Creative`, `Custom`), tap-to-fill into the prompt bar, inline create/edit form with validation, delete confirmation, and preset reset.
+- **Room Schema v5 & Non-Destructive Migration**: Added `prompt_templates` table, reactive `Flow` DAO, repository CRUD/seeding helpers, and `MIGRATION_4_5` so existing local user data is preserved.
+- **Firestore Cloud Schema & Google Sign-In Sync**: Added `firebase-blueprint.json`, `GoogleAuthManager` (`CredentialManager` `GetSignInWithGoogleOption` + silent `GetGoogleIdOption`), `FirestoreCloudRepository` bound to `R.string.firestore_database_id`, and a **Firebase Cloud & AI Logic** panel in Settings.
+- **Security Rules Test Suite**: Added `firestore.test.js` mirroring Kotlin payloads and negative security bounds.
+
+### Changed
+- Added explicit `thinkingConfig` (`ThinkingLevel.LOW` for `gemini-3.8-flash`, `ThinkingLevel.MINIMAL` for `gemini-3.5-flash-lite`) inside `GeminiFallbackClient`.
+- Bumped Android `versionCode` to `2` and `versionName` to `"1.1.0"`.
+- Removed stale `CodeReddit` module references from `GEMINI.md` to match the live repository.
+
+### Security & Verification
+- Replaced default-deny `firestore.rules` with hardened zero-trust per-user rules (`/users/{userId}/...`) and deployed via Firebase RPC (`DeployRules`).
+- Verified `configureAppCheck(this, intent)` initialization order, `google-services.json` package/SHA-1 alignment, `recaptcha_site_key` presence, `storage.rules`, and strict `firebase.json` Hosting headers.
+
 ## [1.0.0] - 2026-12-20
 
 ### Added

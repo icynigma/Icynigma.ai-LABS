@@ -1,54 +1,43 @@
-# Icynigma.ai v1.0.0 Release Notes
+# Icynigma.ai v1.1.0 Release Notes
 
 **Release Date:** December 20, 2026  
 **Domain:** [icynigma.co.za](https://icynigma.co.za)  
-**Platforms:** Android (Kotlin + Jetpack Compose) & Web (React + TypeScript + Vite)
+**Platforms:** Android (`v1.1.0`, `versionCode 2`) & Web Workspace
 
 ---
 
 ## Highlights
 
-### 1. Adaptive 5-Scene Animations Inside the Prompt Bar
-- The 5 rotating interactive mini-scenes now live directly **inside** the empty chat prompt bar, clipped cleanly to the input border, and disappear immediately as soon as you start typing.
-- Rotates cleanly to a fresh mini-scene **after every 5th user prompt**:
-  1. **Alien Abduction & Laser Dogfight** — Patrolling mothership with rising tractor-beam rings, levitating targets, figure-8 interceptor saucer, laser exchange, and tap-to-shoot blasts.
-  2. **Orbital Signal Relay** — Rotating dish transmitting live telemetry packets to orbiting satellites.
-  3. **Quantum Core Reactor** — Spinning orbital lattice rings with reactive shockwave pulses.
-  4. **Cyber Asteroid Runner** — Dodging cyber ship firing forward bolts through drifting wireframe asteroids.
-  5. **Deep-Space Sonar Radar** — Sweeping radar beam lighting up tactical blips with tap-to-ping rings.
-- **Live Mood & Theme Adaptation**: Colors, speed, and compact top-right status pills adapt automatically to Offline, Original iEnigma AI, External Cloud LLMs, Local Engines, and Hacker Mode.
+### 1. Swipeable Saved Prompt Templates Bottom Sheet (Offline Room)
+- Open **Templates** directly from the Chat composer chip bar to swipe through built-in starter presets and your own saved prompt templates stored offline in Room (`prompt_templates` table, schema v5 with non-destructive `MIGRATION_4_5`).
+- **Tap to Fill**: Selecting any template loads its text straight into the Chat prompt bar (dismissing the embedded idle animation automatically) so you can customize `[placeholders]` before sending.
+- **Full CRUD & Filtering**: Search by keyword, filter by category (`All`, `Coding`, `Writing`, `Strategy`, `Creative`, `Custom`), create new templates, edit existing ones with inline validation, delete with confirmation dialog, and restore starter presets anytime.
 
-### 2. Real-Time Reactive Audio Frequency Wave Visualizer
-- Added a layered harmonic sine wave + 32-band symmetrical frequency spectrum canvas in **LiveView** across both Voice Stage and Face-to-Face Live modes.
-- Includes live dB/level telemetry, theme-matched glow, and a compact inline recording wave strip above active mic and call controls.
+### 2. Firebase Cloud Database, Google Sign-In Sync & AI Logic (Free Tier)
+- Created `firebase-blueprint.json` and deployed hardened zero-trust `firestore.rules` (strict `/users/{userId}/...` ownership isolation, schema/enum/size bounds, immutable `userId`/`createdAt`, `<= request.time` timestamp validation, and default-deny fallback) targeting the named database `ai-studio-android-icynigma-5fa2f3de-bb13-449b-b5d8-78eb7a6c07a1`.
+- Added **Google Sign-In via Jetpack Credential Manager** (`GetSignInWithGoogleOption` + silent `GetGoogleIdOption`) and `FirestoreCloudRepository` to sync user profiles, prompt templates, and vault memories in the background while keeping Room 100% offline-first for guests.
+- Confirmed **Firebase AI Logic** (`Firebase.ai` + App Check) is active with zero API keys required on the free Spark tier, hardened with explicit `thinkingConfig` (`ThinkingLevel.LOW` for `gemini-3.8-flash`, `ThinkingLevel.MINIMAL` for `gemini-3.5-flash-lite`).
+- Verified `configureAppCheck(this, intent)` runs before `setContent` in `MainActivity.onCreate()`, matching `google-services.json` SHA-1 fingerprint and strict Hosting headers in `firebase.json`.
+- Added `firestore.test.js` security rule unit tests covering unauthenticated denial, cross-user isolation, ghost fields, ID poisoning, and timestamp guards.
 
-### 3. Icynigma Hacker Mode (Renamed from Developer Mode)
-- Tapping the app title 5 times in Settings unlocks **Icynigma Hacker**, revealing the Termux-style Linux CLI and private pinned memories.
-- Unlocking automatically switches the **entire app UI** into a cohesive green-on-black **JetBrains Mono** terminal theme with sharper corner geometry.
-- Added a **Hacker UI Theme** switch inside Settings so unlocked users can toggle freely between Hacker Mode UI and any of the 4 Liquid Glass 3D presets.
+### 3. Documentation Cleanup
+- Confirmed the previously referenced **CodeReddit** module is not present in the codebase and removed stale references from `GEMINI.md`.
 
-### 4. Always-On Default iEnigma AI & Seamless Fail-Safe Fallback
-- New guests and signed-in users start immediately on working free **iEnigma AI** (`ienigma-ai/default`) with no blocking setup dialog and a one-tap return card in Models.
-- Unified **iEnigma AI** system prompt is applied across every provider (DeepSeek, Gemini, OpenAI, Anthropic, OpenRouter, custom APIs, local Ollama, and zero-key free cloud).
-- Placeholder `.env` values are ignored so unconfigured cloud providers fail fast.
-- Verified with live connection-failure simulations: HTTP 502/503 errors and refused TCP sockets on custom API endpoints cascade seamlessly into **iEnigma AI** cloud fallback (Firebase AI Logic → zero-key Pollinations) with full conversation history intact.
-- Settings includes an `ExposedDropdownMenu` quick-fill hub for OpenAI, Anthropic, OpenRouter, and custom API endpoints.
-
-### 5. Security & Firebase Hosting Hardening
-- **Firebase Hosting (`firebase.json`)**: Added strict `Content-Security-Policy`, `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, and `Cross-Origin-Opener-Policy` headers.
-- **Default-Deny Firebase Rules**: Added `firestore.rules` and `storage.rules` blocking unauthenticated access by default.
-- **Android Security**: Enforced HTTPS globally in `network_security_config.xml` and `AndroidManifest.xml` (loopback-only HTTP permitted for local Ollama / `llama-server`), and excluded DataStore preference files holding user API keys from Android cloud backups and device transfers.
-- **Web Storage Hygiene**: Stripped plaintext API keys before saving web preferences to `localStorage` so secrets stay in memory only for the active browser session.
+### 4. Carried Over from v1.0.0
+- 5 rotating adaptive idle prompt animations embedded directly inside the empty Chat prompt bar (disappear as soon as you type).
+- Always-on default **iEnigma AI** with unified system prompt and verified HTTP 502/503 + `ConnectException` failover across custom APIs.
+- Real-time reactive audio frequency wave visualizer in LiveView.
+- **Icynigma Hacker** green-on-black `JetBrains Mono` terminal theme with Settings toggle.
 
 ---
 
-## Publishing This Release on GitHub
+## Publishing v1.1.0 on GitHub
 
 ```bash
 git add .
-git commit -m "chore(release): prepare Icynigma.ai v1.0.0"
-git tag -a v1.0.0 -m "Icynigma.ai v1.0.0"
+git commit -m "feat(v1.1.0): add offline prompt templates sheet, harden Firebase thinkingConfig, clean up docs"
+git tag -a v1.1.0 -m "Icynigma.ai v1.1.0"
 git push origin main --tags
 ```
 
-Pushing the `v1.0.0` tag triggers `.github/workflows/release.yml`, which verifies both Android and Web builds and publishes the GitHub Release with attached artifacts.
+Pushing the `v1.1.0` tag triggers `.github/workflows/release.yml`, which verifies both Android and Web builds and publishes the GitHub Release with attached artifacts.

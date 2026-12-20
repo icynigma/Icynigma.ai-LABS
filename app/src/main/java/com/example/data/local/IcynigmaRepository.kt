@@ -10,6 +10,7 @@ class IcynigmaRepository(private val db: IcynigmaDatabase) {
     private val userPreferencesDao = db.userPreferencesDao()
     private val ggufDao = db.ggufDao()
     private val mcpDao = db.mcpDao()
+    private val promptTemplateDao = db.promptTemplateDao()
 
     // IME Account (Local Room profile)
     val activeAccount: Flow<ImeAccountEntity?> = accountDao.observeActiveAccount()
@@ -234,10 +235,48 @@ class IcynigmaRepository(private val db: IcynigmaDatabase) {
 
     suspend fun deleteConnector(id: Long) = mcpDao.deleteConnector(id)
 
+    // Saved Prompt Templates (Offline Room-backed)
+    val promptTemplates: Flow<List<PromptTemplateEntity>> = promptTemplateDao.observeTemplates()
+
+    suspend fun savePromptTemplate(title: String, category: String, content: String): Long {
+        val now = System.currentTimeMillis()
+        return promptTemplateDao.insertTemplate(
+            PromptTemplateEntity(
+                title = title.trim(),
+                category = category.trim().ifBlank { "Custom" },
+                content = content.trim(),
+                isPreset = false,
+                createdAt = now,
+                updatedAt = now
+            )
+        )
+    }
+
+    suspend fun updatePromptTemplate(template: PromptTemplateEntity, title: String, category: String, content: String) {
+        promptTemplateDao.updateTemplate(
+            template.copy(
+                title = title.trim(),
+                category = category.trim().ifBlank { "Custom" },
+                content = content.trim(),
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+    }
+
+    suspend fun deletePromptTemplate(id: Long) = promptTemplateDao.deleteTemplateById(id)
+
+    suspend fun restoreStarterPromptTemplates() {
+        promptTemplateDao.deleteAllPresets()
+        promptTemplateDao.insertTemplates(defaultPromptTemplates())
+    }
+
     suspend fun ensureDefaultSeedData() {
         ensureUserPreferencesRow()
         if (chatDao.countThreads() == 0) {
             chatDao.insertThread(ChatThreadEntity(title = "Welcome"))
+        }
+        if (promptTemplateDao.countTemplates() == 0) {
+            promptTemplateDao.insertTemplates(defaultPromptTemplates())
         }
         if (ggufDao.countModels() == 0) {
             ggufDao.insertModel(
@@ -285,5 +324,60 @@ class IcynigmaRepository(private val db: IcynigmaDatabase) {
                 )
             )
         }
+    }
+
+    companion object {
+        val templateCategories = listOf("All", "Coding", "Writing", "Strategy", "Creative", "Custom")
+
+        fun defaultPromptTemplates(now: Long = System.currentTimeMillis()): List<PromptTemplateEntity> = listOf(
+            PromptTemplateEntity(
+                title = "Debug Root Cause",
+                category = "Coding",
+                content = "Find the root cause of this bug, explain it plainly, and give me the smallest clean fix:\n\n[paste code or error]",
+                isPreset = true,
+                createdAt = now,
+                updatedAt = now
+            ),
+            PromptTemplateEntity(
+                title = "Code Review Checklist",
+                category = "Coding",
+                content = "Review this code for bugs, security risks, edge cases, and readability improvements. Prioritize actionable fixes:\n\n[paste snippet]",
+                isPreset = true,
+                createdAt = now - 1000L,
+                updatedAt = now - 1000L
+            ),
+            PromptTemplateEntity(
+                title = "Sharpen & Rewrite",
+                category = "Writing",
+                content = "Rewrite the text below so it is sharper, clearer, and more natural while keeping my voice and meaning:\n\n[paste draft]",
+                isPreset = true,
+                createdAt = now - 2000L,
+                updatedAt = now - 2000L
+            ),
+            PromptTemplateEntity(
+                title = "Pros, Cons & Decision",
+                category = "Strategy",
+                content = "Help me decide between [option A] and [option B]. Compare real trade-offs, hidden risks, and give a clear recommendation.",
+                isPreset = true,
+                createdAt = now - 3000L,
+                updatedAt = now - 3000L
+            ),
+            PromptTemplateEntity(
+                title = "Explain Like a Mentor",
+                category = "Strategy",
+                content = "Explain [topic] step by step from first principles using a vivid everyday analogy, then give me one practical takeaway.",
+                isPreset = true,
+                createdAt = now - 4000L,
+                updatedAt = now - 4000L
+            ),
+            PromptTemplateEntity(
+                title = "Wild Idea Generator",
+                category = "Creative",
+                content = "Give me 5 original, bold concepts for [project or story idea] that avoid clichés and stand out immediately.",
+                isPreset = true,
+                createdAt = now - 5000L,
+                updatedAt = now - 5000L
+            )
+        )
     }
 }
