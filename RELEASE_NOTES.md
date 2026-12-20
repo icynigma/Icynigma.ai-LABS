@@ -1,34 +1,60 @@
-# Icynigma.ai v1.2.0 Release Notes
+# Icynigma.ai v1.2.1 Release Notes
 
 **Release Date:** December 20, 2026  
-**Domain:** [icynigma.co.za](https://icynigma.co.za)  
-**Platforms:** Android (`v1.2.0`, `versionCode 4`) & Web Workspace (`web-app/`)
+**Live Domain:** [https://icynigma.co.za/](https://icynigma.co.za/) *(GitHub Pages custom domain; `www.icynigma.co.za` and `icynigma.github.io/Icynigma.ai-LABS/` redirect here)*  
+**Platforms:** Android (`versionName = 1.2.0`, `versionCode 4`, `minSdk 24`) & Web Workspace (`web-app/` `2.1.0`)
 
 ---
 
-## Highlights
+## What's New in v1.2.1
 
-### 1. Cross-Platform Speech Synthesis & Voice Picker (Android + Web)
-- Added Speech Rate (`0.60x–2.00x`), Voice Pitch (`0.70x–1.40x`), **Voice Picker** (`TextToSpeech.voices` on Android; `speechSynthesis.getVoices()` on Web), **Reset 1.0x**, and **Test Voice / Stop** controls in **Settings**.
-- Synced `ttsSpeechRate`, `ttsPitch`, and `ttsVoiceName` through Android DataStore and Firestore `UserProfile`.
-
-### 2. Automatic Firestore Cloud Restore on Sign-In
-- Signing in with Google (or tapping **Restore** in Settings) now cursor-fetches the user's cloud profile, custom Saved Prompt Templates, and Vault facts and merges them idempotently into Room & DataStore (without duplicating presets or existing rows) before pushing local-only additions back in `WriteBatch` commits.
-- Updated `firestore.rules`, `firebase-blueprint.json`, and `firestore.test.js` with bounded validation for TTS preferences and deployed rules to the live project.
-
-### 3. Mobile-First & Tablet/Desktop Multi-Column Optimization
-- **Android (`ObsidianScaffold.kt`)**: Added `adaptiveItemPair` and `adaptiveGridItems` so `SettingsScreen`, `ModelsScreen`, and `MemoryScreen` automatically arrange into spacious 2-column layouts at `>= 760.dp` while preserving compact phone layouts.
-- **Web (`web-app/`)**: Added `100dvh`, `viewport-fit=cover`, safe-area padding, anti-zoom mobile `16px` inputs, `>= 44px` touch targets, and multi-column desktop/tablet grids across Chat, Live, Models, Memory, Settings, and Terminal.
-
-### 4. Documentation Accuracy Cleanup
-- Cleaned stale references to removed legacy side modules across `README.md`, `GEMINI.md`, `docs/ARCHITECTURE_AND_FEATURES.md`, `docs/CONTROLROOM_AND_CODEREDDIT.md`, `docs/MANUS_WEB_APP_MASTER_GUIDE.md`, and `docs/MANUS_UPGRADE_PROMPT.md`.
+- **Web Dependency & Security Upgrades:** Updated `vitest` (`5.1.2`), `vite` (`6.4.6`), `@vitejs/plugin-react` (`4.7.0`), `tailwindcss` / `@tailwindcss/vite` (`4.3.5`), `lucide-react` (`1.94.0`), and `@types/react` (`19.3.4`). `npm audit` reports **0 vulnerabilities**.
+- **CI/CD & Custom Domain:** Upgraded `.github/workflows/deploy-pages.yml` and `.github/workflows/release.yml` to **Node 22 LTS**, added manual `workflow_dispatch` to GitHub Pages deploys, added root `CNAME` (`icynigma.co.za`), and aligned GitHub repository URLs across docs.
+- **Privacy & Hygiene:** Kept the local `icynigma-agentic-clone/` workspace strictly private and excluded from Git history, `.gitignore`, GitHub Pages, and release artifacts. Ignored temporary `public/assets/aistudio/` uploads.
 
 ---
 
-## Publishing & Mirroring v1.2.0
+## Earlier v1.2.0 Highlights (Included)
 
+- **Cross-Platform Speech Synthesis & Voice Picker (Android + Web):** Speech Rate (`0.60x–2.00x`), Pitch (`0.70x–1.40x`), voice picker, `Reset 1.0x`, and `Test Voice / Stop` synced through DataStore and Firestore `UserProfile`.
+- **Voice Input Reliability (Android + Web):** Session guards, permission/error surfacing, partial transcript recovery, and clean stop/reset lifecycle.
+- **Automatic Firestore Cloud Restore on Sign-In:** Cursor-fetches profile, custom Saved Prompt Templates, and Vault facts and merges idempotently into Room & DataStore before batch-syncing local additions.
+- **Adaptive Multi-Column Layouts & Doc Cleanup:** 2-column tablet/desktop grids across Android and Web, mobile safe-area/anti-zoom refinements, and updated architecture docs.
+
+---
+
+## Verified Release Artifacts (Local Build)
+
+| Artifact | Path | Size | SHA-256 |
+| --- | --- | --- | --- |
+| **Android Mobile APK (debug-signed universal)** | `.build-outputs/Icynigma.ai-v1.2.0-mobile.apk` *(from `app/build/outputs/apk/debug/app-debug.apk`)* | `32,802,579` bytes (~31.3 MiB) | `6b75802f5684278c8a44ad85d02aa6dea0ebd19739fbffd6e438a6695486d26a` |
+| **Webspacebar `public_html` Bundle** | `.build-outputs/icynigma-web-public_html-v1.2.1.zip` | `166 KB` | `0e6067938de633df267e48639124fe894e54ce2af44744cb22cd550fe717421a` |
+
+- **APK Details:** `applicationId = com.aistudio.icynigma.rxk9qv` · `versionName = 1.2.0` (`versionCode 4`) · ABIs: `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64` · **Verified** with `apksigner` (APK Signature Scheme v2, 1 signer, RSA-2048, debug keystore cert SHA-256 `fcf7811b6050d375d1cdc93c41ceb788cd61755c4946dd8febe45991e9a95269`).
+- **Play Store Note:** No upload keystore (`my-upload-key.jks` / `KEYSTORE_PATH`) is stored in this repo/environment. Generate an upload-signed Play Store release APK/AAB from the **AI Studio settings menu** when ready to publish to Google Play.
+
+---
+
+## Install, Share & Publish Instructions
+
+### 1. Sideload & Verify the Android APK
+- Transfer `.build-outputs/Icynigma.ai-v1.2.0-mobile.apk` (or download from GitHub Releases) to your Android 7.0+ device.
+- Optional integrity check before sharing:
+  ```bash
+  sha256sum Icynigma.ai-v1.2.0-mobile.apk
+  # Expected: 6b75802f5684278c8a44ad85d02aa6dea0ebd19739fbffd6e438a6695486d26a
+  ```
+- Tap the APK on your device and allow **Install unknown apps** for your browser/file manager if prompted.
+
+### 2. Optional: Upload the Exact Site to Webspacebar (`public_html`)
+- Open **Webspacebar → DirectAdmin / Control Panel → File Manager → `public_html`**.
+- Delete or back up the default Webspacebar welcome `index.html`.
+- Upload and extract `.build-outputs/icynigma-web-public_html-v1.2.1.zip` directly into `public_html/` so `index.html`, `.htaccess`, and `assets/` sit at the root of `public_html/`.
+- Enable **AutoSSL / Let's Encrypt** for `icynigma.co.za` inside DirectAdmin if hosting directly on Webspacebar. *(Note: keeping DNS pointed to GitHub Pages automatically updates `https://icynigma.co.za/` on every push to `main`.)*
+
+### 3. Publish to GitHub Pages, GitHub Releases & Gitea
 ```bash
-# Push to GitHub (triggers .github/workflows/release.yml)
+# Push main + v1.2.1 tag to GitHub (triggers Pages deploy + APK/Web Release workflow)
 bash scripts/push_to_github.sh https://github.com/Icynigma/Icynigma.ai-LABS.git
 
 # Mirror all branches & tags to Gitea
