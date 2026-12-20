@@ -7,65 +7,161 @@ export function isWebSpeechRecognitionSupported(): boolean {
   return Boolean(w.SpeechRecognition || w.webkitSpeechRecognition);
 }
 
+interface SpeechRecognitionLike {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  maxAlternatives?: number;
+  onresult: ((e: { results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
+  onerror: ((e: { error?: string }) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+  abort?: () => void;
+}
+
+export function mapBrowserSpeechError(code?: string): string {
+  switch (code) {
+    case "not-allowed":
+    case "service-not-allowed":
+      return "Microphone permission blocked. Allow mic access in your browser settings and retry.";
+    case "audio-capture":
+      return "No working microphone found. Check your audio input device.";
+    case "no-speech":
+      return "No speech detected. Tap the mic and speak clearly.";
+    case "network":
+      return "Speech recognition network error. Check your connection or type below.";
+    case "language-not-supported":
+      return "Your browser language isn't supported for speech recognition.";
+    case "aborted":
+      return "Speech input stopped.";
+    default:
+      return `Speech recognition unavailable${code ? ` (${code})` : ""}.`;
+  }
+}
+
 export function startBrowserSpeechRecognition(
   onPartial: (text: string) => void,
   onFinal: (text: string) => void,
-  onError: (msg: string) => void
+  onError: (msg: string) => void,
+  onEnd?: () => void
 ): () => void {
   if (typeof window === "undefined") {
     onError("Window unavailable");
+    onEnd?.();
     return () => {};
   }
   const w = window as unknown as {
-    SpeechRecognition?: new () => {
-      lang: string;
-      interimResults: boolean;
-      continuous: boolean;
-      onresult: ((e: { results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
-      onerror: ((e: { error?: string }) => void) | null;
-      start: () => void;
-      stop: () => void;
-    };
-    webkitSpeechRecognition?: new () => {
-      lang: string;
-      interimResults: boolean;
-      continuous: boolean;
-      onresult: ((e: { results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
-      onerror: ((e: { error?: string }) => void) | null;
-      start: () => void;
-      stop: () => void;
-    };
+    SpeechRecognition?: new () => SpeechRecognitionLike;
+    webkitSpeechRecognition?: new () => SpeechRecognitionLike;
   };
   const Ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
   if (!Ctor) {
-    onError("Web SpeechRecognition unavailable in this browser; type your Live prompt below.");
+    onError("Voice input isn't supported in this browser. Try Chrome, Edge, or Safari, or type your message below.");
+    onEnd?.();
     return () => {};
   }
-  const rec = new Ctor();
-  rec.lang = "en-US";
+
+  let rec: SpeechRecognitionLike;
+  try {
+    rec = new Ctor();
+  } catch {
+    onError("Unable to initialize browser speech recognition.");
+    onEnd?.();
+    return () => {};
+  }
+
+  const browserLang =
+    typeof navigator !== "undefined" && navigator.language ? navigator.language : "en-US";
+  rec.lang = browserLang;
   rec.interimResults = true;
   rec.continuous = false;
+  if ("maxAlternatives" in rec) {
+    rec.maxAlternatives = 1;
+  }
+
+  let settled = false;
+  let manuallyStopped = false;
+  let lastTranscript = "";
+
+  const finalizeOnce = (text: string) => {
+    if (settled) return;
+    settled = true;
+    const clean = text.trim();
+    if (clean) {
+      onFinal(clean);
+    } else {
+      onError(mapBrowserSpeechError("no-speech"));
+    }
+    onEnd?.();
+  };
+
   rec.onresult = (event) => {
+    if (settled) return;
     let transcript = "";
     let isFinal = false;
     for (let i = 0; i < event.results.length; i++) {
       const r = event.results[i];
+      if (!r?.[0]?.transcript) continue;
       transcript += r[0].transcript;
       if (r.isFinal) isFinal = true;
     }
-    if (isFinal) {
-      onFinal(transcript.trim());
-    } else {
-      onPartial(transcript.trim());
+    const clean = transcript.trim();
+    if (clean) {
+      lastTranscript = clean;
+      onPartial(clean);
+    }
+    if (isFinal && clean) {
+      finalizeOnce(clean);
     }
   };
+
   rec.onerror = (ev) => {
-    onError(`Speech recognition: ${ev.error ?? "unavailable"}`);
+    if (settled) return;
+    if (manuallyStopped && ev.error === "aborted") {
+      settled = true;
+      onEnd?.();
+      return;
+    }
+    if (lastTranscript && ev.error === "no-speech") {
+      finalizeOnce(lastTranscript);
+      return;
+    }
+    settled = true;
+    onError(mapBrowserSpeechError(ev.error));
+    onEnd?.();
   };
-  rec.start();
+
+  rec.onend = () => {
+    if (settled) return;
+    if (lastTranscript && !manuallyStopped) {
+      finalizeOnce(lastTranscript);
+      return;
+    }
+    settled = true;
+    if (!manuallyStopped) {
+      onError(mapBrowserSpeechError("no-speech"));
+    }
+    onEnd?.();
+  };
+
+  try {
+    rec.start();
+  } catch {
+    settled = true;
+    onError("Could not start microphone listening. Wait a moment and tap the mic again.");
+    onEnd?.();
+    return () => {};
+  }
+
   return () => {
+    manuallyStopped = true;
     try {
-      rec.stop();
+      if (typeof rec.abort === "function") {
+        rec.abort();
+      } else {
+        rec.stop();
+      }
     } catch {
       // ignore stop errors
     }

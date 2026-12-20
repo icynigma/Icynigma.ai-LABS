@@ -14,7 +14,12 @@ import {
   THEME_PRESETS,
   UNIVERSAL_API_PROVIDERS
 } from "../types/models";
-import { clampTtsPitch, clampTtsRate } from "../services/webSpeechAndCam";
+import {
+  clampTtsPitch,
+  clampTtsRate,
+  mapBrowserSpeechError,
+  startBrowserSpeechRecognition
+} from "../services/webSpeechAndCam";
 
 describe("Icynigma.ai Web Edition — Companion, Universal API Hub & Clean-Slate Memory", () => {
   it("isolates personal memory per account handle and starts with a clean slate", async () => {
@@ -109,5 +114,66 @@ describe("Icynigma.ai Web Edition — Companion, Universal API Hub & Clean-Slate
     expect(clampTtsPitch(1.15)).toBe(1.15);
     expect(clampTtsPitch(2.1)).toBe(1.4);
     expect(clampTtsPitch(undefined)).toBe(1.0);
+  });
+
+  it("handles browser speech recognition errors, partial recovery on end, and prevents duplicate finals", () => {
+    expect(mapBrowserSpeechError("not-allowed")).toContain("permission");
+    expect(mapBrowserSpeechError("no-speech")).toContain("No speech detected");
+
+    class MockSpeechRecognition {
+      lang = "";
+      interimResults = false;
+      continuous = false;
+      maxAlternatives = 1;
+      onresult: ((e: { results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null = null;
+      onerror: ((e: { error?: string }) => void) | null = null;
+      onend: (() => void) | null = null;
+      started = false;
+      aborted = false;
+      start() {
+        this.started = true;
+      }
+      stop() {
+        this.onend?.();
+      }
+      abort() {
+        this.aborted = true;
+        this.onend?.();
+      }
+    }
+
+    const prevWindow = (globalThis as { window?: unknown }).window;
+    const instances: MockSpeechRecognition[] = [];
+    (globalThis as { window?: unknown }).window = {
+      SpeechRecognition: class extends MockSpeechRecognition {
+        constructor() {
+          super();
+          instances.push(this);
+        }
+      }
+    };
+
+    try {
+      const finals: string[] = [];
+      const errors: string[] = [];
+      let ended = 0;
+
+      startBrowserSpeechRecognition(
+        () => {},
+        (t) => finals.push(t),
+        (e) => errors.push(e),
+        () => { ended += 1; }
+      );
+      const rec = instances[0];
+      expect(rec?.started).toBe(true);
+      rec.onresult?.({ results: [{ isFinal: false, 0: { transcript: "hello world" } }] });
+      rec.onend?.();
+      rec.onresult?.({ results: [{ isFinal: true, 0: { transcript: "duplicate" } }] });
+      expect(finals).toEqual(["hello world"]);
+      expect(errors).toEqual([]);
+      expect(ended).toBe(1);
+    } finally {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
   });
 });

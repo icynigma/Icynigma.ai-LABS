@@ -9,6 +9,7 @@ import android.media.AudioRecord
 import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
+import android.os.Build
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -82,6 +83,14 @@ class VoiceAndTtsEngine(private val context: Context) {
     private var responseMessageId: Long? = null
     private var streamedAnySentenceInTurn: Boolean = false
     private val streamingSentenceBuffer = StringBuilder()
+    private var recognitionSessionId: Long = 0L
+    private var lastPartialTranscript: String = ""
+
+    fun reportVoiceError(message: String) {
+        _voiceError.value = message
+        _liveState.value = NigmaLiveState.IDLE
+        _rmsLevel.value = 0f
+    }
 
     fun setThinkingState() {
         stopSpeakingPulse()
@@ -300,14 +309,65 @@ class VoiceAndTtsEngine(private val context: Context) {
         }
     }
 
+    private fun createBestSpeechRecognizer(): SpeechRecognizer? {
+        val standardAvailable = runCatching {
+            SpeechRecognizer.isRecognitionAvailable(context)
+        }.getOrDefault(false)
+        if (standardAvailable) {
+            runCatching { SpeechRecognizer.createSpeechRecognizer(context) }
+                .getOrNull()
+                ?.let { return it }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val onDeviceAvailable = runCatching {
+                SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+            }.getOrDefault(false)
+            if (onDeviceAvailable) {
+                runCatching { SpeechRecognizer.createOnDeviceSpeechRecognizer(context) }
+                    .getOrNull()
+                    ?.let { return it }
+            }
+        }
+        return null
+    }
+
+    private fun destroySpeechRecognizerSafely() {
+        val current = speechRecognizer ?: return
+        speechRecognizer = null
+        runCatching { current.cancel() }
+        runCatching { current.destroy() }
+    }
+
     private fun beginRecognitionInternal(onFinalTranscript: (String) -> Unit) {
         stopSpeaking()
         stopVadBargeInMonitor()
         _voiceError.value = null
         _partialTranscript.value = ""
+        lastPartialTranscript = ""
 
-        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-            _voiceError.value = "Speech recognition service is not available on this device."
+        val hasMicPermission = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!hasMicPermission) {
+            _voiceError.value = "Microphone permission is required for voice input."
+            _liveState.value = NigmaLiveState.IDLE
+            _duplexTelemetry.update {
+                it.copy(
+                    isDuplexSessionActive = false,
+                    expression = DuplexExpression.NEUTRAL,
+                    backchannelCue = "Microphone permission required"
+                )
+            }
+            return
+        }
+
+        val sessionId = ++recognitionSessionId
+        destroySpeechRecognizerSafely()
+
+        val recognizer = createBestSpeechRecognizer()
+        if (recognizer == null) {
+            _voiceError.value = "Speech recognition service is not available on this device. Install or enable Google Speech Services."
             _liveState.value = NigmaLiveState.IDLE
             _duplexTelemetry.update {
                 it.copy(
@@ -319,10 +379,10 @@ class VoiceAndTtsEngine(private val context: Context) {
             return
         }
 
-        speechRecognizer?.destroy()
-        speechRecognizer = SpeechRecognizer.createSpeechRecognizer(context).apply {
+        speechRecognizer = recognizer.apply {
             setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
+                    if (sessionId != recognitionSessionId) return
                     _liveState.value = NigmaLiveState.LISTENING
                     if (_duplexTelemetry.value.isDuplexSessionActive) {
                         _duplexTelemetry.update {
@@ -335,6 +395,7 @@ class VoiceAndTtsEngine(private val context: Context) {
                 }
 
                 override fun onBeginningOfSpeech() {
+                    if (sessionId != recognitionSessionId) return
                     _liveState.value = NigmaLiveState.LISTENING
                     if (_duplexTelemetry.value.isDuplexSessionActive) {
                         _duplexTelemetry.update {
@@ -347,6 +408,7 @@ class VoiceAndTtsEngine(private val context: Context) {
                 }
 
                 override fun onRmsChanged(rmsdB: Float) {
+                    if (sessionId != recognitionSessionId) return
                     val normalized = ((rmsdB + 2f) / 12f).coerceIn(0.05f, 1f)
                     _rmsLevel.value = normalized
                 }
@@ -354,11 +416,36 @@ class VoiceAndTtsEngine(private val context: Context) {
                 override fun onBufferReceived(buffer: ByteArray?) {}
 
                 override fun onEndOfSpeech() {
+                    if (sessionId != recognitionSessionId) return
                     _rmsLevel.value = 0.15f
                 }
 
                 override fun onError(error: Int) {
+                    if (sessionId != recognitionSessionId) return
                     val isDuplex = _duplexTelemetry.value.isDuplexSessionActive
+
+                    // Recover spoken words if the engine delivered partial text before timing out/no-match
+                    val recovered = lastPartialTranscript.trim()
+                    if (recovered.isNotEmpty() &&
+                        (error == SpeechRecognizer.ERROR_NO_MATCH ||
+                            error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+                    ) {
+                        lastPartialTranscript = ""
+                        _partialTranscript.value = recovered
+                        _rmsLevel.value = 0f
+                        if (isDuplex) {
+                            _duplexTelemetry.update {
+                                it.copy(
+                                    turnCount = it.turnCount + 1,
+                                    expression = DuplexExpression.THINKING_GLANCE,
+                                    backchannelCue = "Responding..."
+                                )
+                            }
+                        }
+                        onFinalTranscript(recovered)
+                        return
+                    }
+
                     if (isDuplex && (error == SpeechRecognizer.ERROR_NO_MATCH ||
                             error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
                     ) {
@@ -374,12 +461,7 @@ class VoiceAndTtsEngine(private val context: Context) {
                         return
                     }
 
-                    val msg = when (error) {
-                        SpeechRecognizer.ERROR_NO_MATCH -> "No speech detected. Tap orb to speak."
-                        SpeechRecognizer.ERROR_AUDIO -> "Microphone audio error."
-                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission required."
-                        else -> "Speech input stopped (code $error)."
-                    }
+                    val msg = humanReadableSpeechError(error)
                     _voiceError.value = msg
                     _liveState.value = NigmaLiveState.IDLE
                     _rmsLevel.value = 0f
@@ -395,8 +477,12 @@ class VoiceAndTtsEngine(private val context: Context) {
                 }
 
                 override fun onResults(results: Bundle?) {
+                    if (sessionId != recognitionSessionId) return
                     val list = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    val text = list?.firstOrNull().orEmpty().trim()
+                    val text = list?.firstOrNull().orEmpty().trim().ifBlank {
+                        lastPartialTranscript.trim()
+                    }
+                    lastPartialTranscript = ""
                     _partialTranscript.value = text
                     _rmsLevel.value = 0f
                     if (text.isNotEmpty()) {
@@ -413,14 +499,17 @@ class VoiceAndTtsEngine(private val context: Context) {
                     } else if (_duplexTelemetry.value.isDuplexSessionActive) {
                         scheduleDuplexRelisten()
                     } else {
+                        _voiceError.value = "No speech detected. Tap the mic to try again."
                         _liveState.value = NigmaLiveState.IDLE
                     }
                 }
 
                 override fun onPartialResults(partialResults: Bundle?) {
+                    if (sessionId != recognitionSessionId) return
                     val list = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     val text = list?.firstOrNull().orEmpty()
                     if (text.isNotBlank()) {
+                        lastPartialTranscript = text
                         _partialTranscript.value = text
                         if (_duplexTelemetry.value.isDuplexSessionActive) {
                             val (expr, cue) = inferListeningBackchannel(text, _rmsLevel.value)
@@ -435,18 +524,47 @@ class VoiceAndTtsEngine(private val context: Context) {
             })
         }
 
+        val languageTag = Locale.getDefault().toLanguageTag().ifBlank { "en-US" }
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag)
+            putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L)
         }
         _liveState.value = NigmaLiveState.LISTENING
-        speechRecognizer?.startListening(intent)
+        runCatching {
+            speechRecognizer?.startListening(intent)
+        }.onFailure { err ->
+            Log.e(TAG, "Failed to start speech recognizer", err)
+            destroySpeechRecognizerSafely()
+            _voiceError.value = "Unable to start microphone input (${err.message ?: "service error"})."
+            _liveState.value = NigmaLiveState.IDLE
+            _rmsLevel.value = 0f
+            if (_duplexTelemetry.value.isDuplexSessionActive) {
+                _duplexTelemetry.update {
+                    it.copy(
+                        isDuplexSessionActive = false,
+                        expression = DuplexExpression.NEUTRAL,
+                        backchannelCue = "Microphone unavailable"
+                    )
+                }
+            }
+        }
     }
 
     fun stopListening() {
         relistenJob?.cancel()
+        recognitionSessionId++
+        val activePartial = lastPartialTranscript.trim()
+        lastPartialTranscript = ""
         runCatching { speechRecognizer?.stopListening() }
+        runCatching { speechRecognizer?.cancel() }
+        if (activePartial.isNotEmpty() && _partialTranscript.value.isBlank()) {
+            _partialTranscript.value = activePartial
+        }
         if (_liveState.value == NigmaLiveState.LISTENING) {
             _liveState.value = NigmaLiveState.IDLE
         }
@@ -694,7 +812,7 @@ class VoiceAndTtsEngine(private val context: Context) {
 
     fun release() {
         stopDuplexSession()
-        runCatching { speechRecognizer?.destroy() }
+        destroySpeechRecognizerSafely()
         androidTtsService.shutdown()
     }
 
@@ -745,6 +863,22 @@ class VoiceAndTtsEngine(private val context: Context) {
                 else ->
                     DuplexExpression.NEUTRAL to "Attentive • Listening"
             }
+        }
+
+        internal fun humanReadableSpeechError(errorCode: Int): String = when (errorCode) {
+            SpeechRecognizer.ERROR_AUDIO -> "Microphone audio error. Check that no other app is using the mic."
+            SpeechRecognizer.ERROR_CLIENT -> "Speech recognizer interrupted. Tap the mic to try again."
+            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission required. Allow it in App Settings."
+            SpeechRecognizer.ERROR_NETWORK -> "Network error during speech recognition. Check your connection."
+            SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Speech recognition timed out. Try speaking again."
+            SpeechRecognizer.ERROR_NO_MATCH -> "No speech detected. Tap the mic and speak clearly."
+            SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Speech recognizer is busy. Wait a moment and tap the mic again."
+            SpeechRecognizer.ERROR_SERVER -> "Speech recognition server error. Try again shortly."
+            SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Didn't catch any speech. Tap the mic to speak."
+            SpeechRecognizer.ERROR_TOO_MANY_REQUESTS -> "Too many speech requests. Wait a moment and retry."
+            SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED,
+            SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> "Selected speech language isn't available on this device."
+            else -> "Speech input stopped (code $errorCode). Tap the mic to retry."
         }
     }
 }

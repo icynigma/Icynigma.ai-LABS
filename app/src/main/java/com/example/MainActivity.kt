@@ -245,7 +245,8 @@ fun IcynigmaAppShell(
                     onToggleAutoSpeak = viewModel::setVoiceAutoSpeak,
                     onToggleLiveSubtitles = viewModel::setLiveSubtitlesEnabled,
                     onOpenFaceEvolution = viewModel::openFaceEvolutionSheet,
-                    onOpenImeAuth = viewModel::openImeAuthSheet
+                    onOpenImeAuth = viewModel::openImeAuthSheet,
+                    onVoicePermissionDenied = viewModel.voiceEngine::reportVoiceError
                 )
             }
 

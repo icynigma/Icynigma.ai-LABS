@@ -61,6 +61,7 @@ export const ChatView: React.FC<{
   const [composer, setComposer] = useState("");
   const [imageDataUrl, setImageDataUrl] = useState<string | undefined>(undefined);
   const [isListening, setIsListening] = useState(false);
+  const [voiceNote, setVoiceNote] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
   const stopRecRef = useRef<(() => void) | null>(null);
@@ -69,11 +70,19 @@ export const ChatView: React.FC<{
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages.length]);
 
+  useEffect(() => {
+    return () => {
+      stopRecRef.current?.();
+      stopRecRef.current = null;
+    };
+  }, []);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const clean = composer.trim();
     if (!clean || isGenerating) return;
     setComposer("");
+    setVoiceNote(null);
     const img = imageDataUrl;
     setImageDataUrl(undefined);
     onSendPrompt(clean, img);
@@ -82,14 +91,17 @@ export const ChatView: React.FC<{
   const handleMicToggle = () => {
     if (isListening) {
       stopRecRef.current?.();
+      stopRecRef.current = null;
       setIsListening(false);
       return;
     }
     stopBrowserSpeech();
+    setVoiceNote(null);
     setIsListening(true);
     stopRecRef.current = startBrowserSpeechRecognition(
       (partial) => setComposer(partial),
       (finalText) => {
+        stopRecRef.current = null;
         setComposer(finalText);
         setIsListening(false);
         const clean = finalText.trim();
@@ -100,7 +112,13 @@ export const ChatView: React.FC<{
           onSendPrompt(clean, img);
         }
       },
+      (err) => {
+        stopRecRef.current = null;
+        setVoiceNote(err);
+        setIsListening(false);
+      },
       () => {
+        stopRecRef.current = null;
         setIsListening(false);
       }
     );
@@ -296,6 +314,25 @@ export const ChatView: React.FC<{
         <div ref={endRef} />
       </div>
 
+      {/* Voice Input Error Banner */}
+      {voiceNote && (
+        <div
+          role="alert"
+          className="obsidian-glass-panel rounded-xl px-3 py-2 text-xs flex items-center justify-between gap-2"
+          style={{ borderColor: "var(--warning)", color: "var(--warning)" }}
+        >
+          <span>{voiceNote}</span>
+          <button
+            type="button"
+            onClick={() => setVoiceNote(null)}
+            aria-label="Dismiss voice notice"
+            className="font-semibold underline shrink-0"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {/* Composer */}
       <form onSubmit={handleSubmit} className="obsidian-glass-panel rounded-2xl p-2.5 flex items-center gap-2">
         <input
@@ -400,23 +437,39 @@ export const LiveView: React.FC<{
     };
   }, [camEnabled]);
 
+  useEffect(() => {
+    return () => {
+      stopRecRef.current?.();
+      stopRecRef.current = null;
+    };
+  }, []);
+
   const handleTurn = async (text: string) => {
     const clean = text.trim();
-    if (!clean) return;
-    setPhase("THINKING");
-    let snap: string | undefined;
-    if (camEnabled && videoRef.current) {
-      snap = computeVideoFrameLuma(videoRef.current).snapshotDataUrl;
+    if (!clean) {
+      setPhase("IDLE");
+      return;
     }
-    const reply = await onRunPrompt(clean, snap);
-    setLastReply(reply);
-    setPhase("SPEAKING");
-    onSpeakText(reply, () => setPhase("IDLE"));
+    setPhase("THINKING");
+    try {
+      let snap: string | undefined;
+      if (camEnabled && videoRef.current) {
+        snap = computeVideoFrameLuma(videoRef.current).snapshotDataUrl;
+      }
+      const reply = await onRunPrompt(clean, snap);
+      setLastReply(reply);
+      setPhase("SPEAKING");
+      onSpeakText(reply, () => setPhase("IDLE"));
+    } catch {
+      setVoiceNote("Couldn't complete that voice turn. Please try again.");
+      setPhase("IDLE");
+    }
   };
 
   const handleMicToggle = () => {
     if (phase === "LISTENING") {
       stopRecRef.current?.();
+      stopRecRef.current = null;
       setPhase("IDLE");
       return;
     }
@@ -426,12 +479,18 @@ export const LiveView: React.FC<{
     stopRecRef.current = startBrowserSpeechRecognition(
       (partial) => setTranscript(partial),
       (finalText) => {
+        stopRecRef.current = null;
         setTranscript(finalText);
         void handleTurn(finalText);
       },
       (err) => {
+        stopRecRef.current = null;
         setVoiceNote(err);
         setPhase("IDLE");
+      },
+      () => {
+        stopRecRef.current = null;
+        setPhase((prev) => (prev === "LISTENING" ? "IDLE" : prev));
       }
     );
   };

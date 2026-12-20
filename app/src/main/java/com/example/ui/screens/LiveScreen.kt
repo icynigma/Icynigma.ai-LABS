@@ -108,6 +108,7 @@ fun LiveScreen(
     onToggleLiveSubtitles: (Boolean) -> Unit = {},
     onOpenFaceEvolution: () -> Unit,
     onOpenImeAuth: (String?) -> Unit,
+    onVoicePermissionDenied: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -135,7 +136,11 @@ fun LiveScreen(
                     onStartListening()
                 }
             } else {
-                onOpenImeAuth("Microphone permission is required for Live Voice interaction.")
+                if (state.isImeSignedIn) {
+                    onVoicePermissionDenied("Microphone permission denied. Allow mic access in Android App Settings to use voice input.")
+                } else {
+                    onOpenImeAuth("Microphone permission is required for Live Voice interaction.")
+                }
             }
         }
     )
