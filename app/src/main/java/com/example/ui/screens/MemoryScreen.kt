@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.local.AiSessionMemoryEntity
 import com.example.data.local.MemoryFactEntity
 import com.example.ui.AppUiState
+import com.example.ui.base.adaptiveGridItems
 import com.example.ui.theme.LocalIcynigmaGlassTokens
 
 @Composable
@@ -85,15 +86,16 @@ fun MemoryScreen(
         if (showPinned) state.sessionMemories else state.sessionMemories.filter { !it.isPinned }
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
+        val isWide = maxWidth >= 760.dp
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 760.dp)
+                .widthIn(max = if (isWide) 1160.dp else 760.dp)
         ) {
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                 Text(
@@ -188,7 +190,7 @@ fun MemoryScreen(
                         }
                     }
 
-                    items(visibleFacts, key = { it.id }) { fact ->
+                    adaptiveGridItems(visibleFacts, isWide = isWide, keySelector = { it.id }) { fact ->
                         Surface(
                             color = surfaceColor,
                             border = BorderStroke(
@@ -312,7 +314,7 @@ fun MemoryScreen(
                         }
                     }
 
-                    items(visibleSessionMemories, key = { it.id }) { mem ->
+                    adaptiveGridItems(visibleSessionMemories, isWide = isWide, keySelector = { it.id }) { mem ->
                         Surface(
                             color = surfaceColor,
                             border = BorderStroke(

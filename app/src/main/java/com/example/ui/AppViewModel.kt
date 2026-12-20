@@ -69,6 +69,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
@@ -349,6 +350,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 AppNetworkProxy.configure(prefs.torRoutingEnabled, prefs.torSocksPort)
                 voiceEngine.androidTtsService.setSpeechRate(prefs.ttsSpeechRate)
                 voiceEngine.androidTtsService.setPitch(prefs.ttsPitch)
+                voiceEngine.androidTtsService.setVoice(prefs.ttsVoiceName)
                 repository.syncPreferencesFromAppPrefs(
                     prefs = prefs,
                     preferredAvatarId = uiState.value.activeAccount?.avatarId
@@ -446,11 +448,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 cloudUserUid = user.uid,
                 cloudUserEmail = user.email,
                 cloudUserDisplayName = user.displayName ?: user.email ?: "Google User",
-                cloudSyncStatus = "Connected to Firebase Cloud • Syncing...",
+                cloudSyncStatus = "Connected to Firebase Cloud • Restoring...",
                 statusBanner = "Signed in as ${user.displayName ?: user.email ?: "Google Account"}"
             )
         }
-        syncAllToFirebaseCloudInternal(force = false)
+        restoreFromFirebaseCloudInternal(syncLocalDiffAfter = true)
     }
 
     fun onGoogleAuthError(message: String) {
@@ -478,6 +480,117 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun syncAllToFirebaseCloud() {
         syncAllToFirebaseCloudInternal(force = true)
+    }
+
+    fun restoreFromFirebaseCloud() {
+        restoreFromFirebaseCloudInternal(syncLocalDiffAfter = false)
+    }
+
+    private fun restoreFromFirebaseCloudInternal(syncLocalDiffAfter: Boolean) {
+        val state = uiState.value
+        val uid = state.cloudUserUid ?: GoogleAuthManager.currentUser()?.uid ?: return
+        if (ephemeralState.value.isCloudSyncing) return
+        viewModelScope.launch {
+            ephemeralState.update {
+                it.copy(
+                    isCloudSyncing = true,
+                    cloudSyncStatus = "Restoring profile, templates & vault from Firestore..."
+                )
+            }
+            val bundleResult = firestoreCloudRepository.fetchRestoreBundle()
+            val bundle = bundleResult.getOrElse { err ->
+                ephemeralState.update {
+                    it.copy(
+                        isCloudSyncing = false,
+                        cloudSyncStatus = "Cloud restore failed — ${err.localizedMessage ?: "retry when online"}"
+                    )
+                }
+                return@launch
+            }
+
+            val cloudProfile = bundle.profile
+            if (cloudProfile != null) {
+                settingsStore.restoreCloudPreferences(
+                    selectedModelId = cloudProfile.selectedModelId,
+                    themePresetId = cloudProfile.themePresetId,
+                    hackerThemeEnabled = cloudProfile.hackerThemeEnabled,
+                    webSearchEnabled = cloudProfile.webSearchEnabled,
+                    voiceAutoSpeak = cloudProfile.voiceAutoSpeak,
+                    geminiFallbackEnabled = cloudProfile.geminiFallbackEnabled,
+                    ttsSpeechRate = cloudProfile.ttsSpeechRate.toFloat(),
+                    ttsPitch = cloudProfile.ttsPitch.toFloat(),
+                    ttsVoiceName = cloudProfile.ttsVoiceName
+                )
+                val activeAcc = uiState.value.activeAccount
+                val remoteAvatar = cloudProfile.avatarId.toInt()
+                if (activeAcc != null && remoteAvatar in 1..8 && activeAcc.avatarId != remoteAvatar) {
+                    repository.updateAvatar(activeAcc.id, remoteAvatar)
+                }
+            }
+
+            val accountHandle = uiState.value.activeAccount?.handle ?: "guest"
+            val mergedTemplates = repository.mergeCloudPromptTemplates(bundle.templates)
+            val mergedMemories = repository.mergeCloudMemories(accountHandle, bundle.memories)
+
+            if (!syncLocalDiffAfter) {
+                val truncatedNote = if (bundle.templatesTruncated || bundle.memoriesTruncated) {
+                    " (latest 100 items)"
+                } else {
+                    ""
+                }
+                ephemeralState.update {
+                    it.copy(
+                        isCloudSyncing = false,
+                        cloudSyncStatus = "Restored $mergedTemplates templates & $mergedMemories vault facts$truncatedNote",
+                        statusBanner = "Cloud restored ($mergedTemplates templates, $mergedMemories vault facts)"
+                    )
+                }
+                return@launch
+            }
+
+            val latestPrefs = settingsStore.preferences.first()
+            val latestTemplates = repository.getAllTemplatesSnapshot()
+            val latestMemories = repository.getFactsForAccountSnapshot(accountHandle)
+            val latestAvatarId = (cloudProfile?.avatarId?.toInt()?.takeIf { it in 1..8 })
+                ?: uiState.value.activeAccount?.avatarId
+                ?: 1
+            val outboundProfile = FirestoreCloudSchema.profileFromPrefs(
+                prefs = latestPrefs,
+                ownerUid = uid,
+                displayName = ephemeralState.value.cloudUserDisplayName
+                    ?: uiState.value.activeAccount?.displayName
+                    ?: "Personal Profile",
+                email = ephemeralState.value.cloudUserEmail ?: GoogleAuthManager.currentUser()?.email,
+                avatarId = latestAvatarId
+            )
+            val syncRes = firestoreCloudRepository.syncAllFromLocal(
+                profile = outboundProfile,
+                templates = latestTemplates,
+                memories = latestMemories,
+                includePresets = false,
+                force = false
+            )
+            syncRes.onSuccess { summary ->
+                ephemeralState.update {
+                    it.copy(
+                        isCloudSyncing = false,
+                        cloudSyncStatus = "Restored $mergedTemplates templates & $mergedMemories facts • Synced ${summary.templatesSynced}T/${summary.memoriesSynced}M",
+                        statusBanner = if (mergedTemplates > 0 || mergedMemories > 0 || cloudProfile != null) {
+                            "Restored cloud profile ($mergedTemplates templates, $mergedMemories memories)"
+                        } else {
+                            "Firebase Cloud connected & synced"
+                        }
+                    )
+                }
+            }.onFailure { err ->
+                ephemeralState.update {
+                    it.copy(
+                        isCloudSyncing = false,
+                        cloudSyncStatus = "Restored $mergedTemplates T / $mergedMemories M • Sync pending: ${err.localizedMessage ?: "offline"}"
+                    )
+                }
+            }
+        }
     }
 
     private fun syncAllToFirebaseCloudInternal(force: Boolean) {
@@ -1993,6 +2106,33 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         voiceEngine.androidTtsService.setSpeechRate(rate)
         voiceEngine.androidTtsService.setPitch(pitch)
         viewModelScope.launch { settingsStore.updateTtsSettings(rate, pitch) }
+    }
+
+    fun setTtsVoice(voiceName: String) {
+        voiceEngine.androidTtsService.setVoice(voiceName)
+        viewModelScope.launch {
+            settingsStore.updateTtsVoiceName(voiceName)
+            ephemeralState.update {
+                it.copy(
+                    statusBanner = if (voiceName.isBlank()) {
+                        "Voice switched to System Default"
+                    } else {
+                        "Voice selected: ${voiceName.substringAfterLast('-').take(24)}"
+                    }
+                )
+            }
+        }
+    }
+
+    fun resetTtsSettings() {
+        voiceEngine.androidTtsService.setSpeechRate(1.0f)
+        voiceEngine.androidTtsService.setPitch(1.0f)
+        voiceEngine.androidTtsService.setVoice("")
+        viewModelScope.launch {
+            settingsStore.resetTtsSettings()
+            SoundEffectsEngine.playUiConfirm()
+            ephemeralState.update { it.copy(statusBanner = "Speech rate, pitch & voice reset to 1.0x default") }
+        }
     }
 
     fun testTtsVoice() {

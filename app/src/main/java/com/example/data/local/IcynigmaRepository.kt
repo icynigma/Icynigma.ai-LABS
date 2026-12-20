@@ -1,5 +1,8 @@
 package com.example.data.local
 
+import com.example.firebase.CloudMemoryFact
+import com.example.firebase.CloudPromptTemplate
+import com.example.firebase.FirestoreCloudSchema
 import kotlinx.coroutines.flow.Flow
 
 class IcynigmaRepository(private val db: IcynigmaDatabase) {
@@ -149,6 +152,53 @@ class IcynigmaRepository(private val db: IcynigmaDatabase) {
 
     suspend fun deleteMemoryFact(id: Long) = memoryDao.deleteFact(id)
 
+    suspend fun getFactsForAccountSnapshot(accountHandle: String = "guest"): List<MemoryFactEntity> =
+        memoryDao.getAllFactsForAccountSnapshot(accountHandle.trim().lowercase().ifBlank { "guest" })
+
+    suspend fun mergeCloudMemories(
+        accountHandle: String,
+        cloudMemories: List<CloudMemoryFact>
+    ): Int {
+        val normalizedHandle = accountHandle.trim().lowercase().ifBlank { "guest" }
+        val existingByKey = memoryDao.getAllFactsForAccountSnapshot(normalizedHandle)
+            .associateBy { "${it.category.trim().lowercase()}::${it.title.trim().lowercase()}" }
+            .toMutableMap()
+        var mergedCount = 0
+        cloudMemories.forEach { cloud ->
+            val cleanCategory = cloud.category.trim().ifBlank { "Vault" }.take(40)
+            val cleanTitle = cloud.title.trim().take(120)
+            val cleanContent = cloud.content.trim().take(4000)
+            if (cleanTitle.isBlank() || cleanContent.isBlank()) return@forEach
+            val key = "${cleanCategory.lowercase()}::${cleanTitle.lowercase()}"
+            val existing = existingByKey[key]
+            val now = System.currentTimeMillis()
+            if (existing == null) {
+                val created = MemoryFactEntity(
+                    accountHandle = normalizedHandle,
+                    category = cleanCategory,
+                    title = cleanTitle,
+                    content = cleanContent,
+                    isPinned = cloud.isPinned,
+                    updatedAt = now
+                )
+                val insertedId = memoryDao.insertFact(created)
+                existingByKey[key] = created.copy(id = insertedId)
+                mergedCount++
+            } else if (existing.content != cleanContent || existing.isPinned != cloud.isPinned) {
+                val updated = existing.copy(
+                    category = cleanCategory,
+                    content = cleanContent,
+                    isPinned = cloud.isPinned,
+                    updatedAt = now
+                )
+                memoryDao.updateFact(updated)
+                existingByKey[key] = updated
+                mergedCount++
+            }
+        }
+        return mergedCount
+    }
+
     // AI Session Memories (Room-backed session summaries & context snapshots)
     val allSessionMemories: Flow<List<AiSessionMemoryEntity>> =
         sessionMemoryDao.observeAllSessionMemories()
@@ -238,6 +288,9 @@ class IcynigmaRepository(private val db: IcynigmaDatabase) {
     // Saved Prompt Templates (Offline Room-backed)
     val promptTemplates: Flow<List<PromptTemplateEntity>> = promptTemplateDao.observeTemplates()
 
+    suspend fun getAllTemplatesSnapshot(): List<PromptTemplateEntity> =
+        promptTemplateDao.getAllTemplatesSnapshot()
+
     suspend fun savePromptTemplate(title: String, category: String, content: String): Long {
         val now = System.currentTimeMillis()
         return promptTemplateDao.insertTemplate(
@@ -268,6 +321,46 @@ class IcynigmaRepository(private val db: IcynigmaDatabase) {
     suspend fun restoreStarterPromptTemplates() {
         promptTemplateDao.deleteAllPresets()
         promptTemplateDao.insertTemplates(defaultPromptTemplates())
+    }
+
+    suspend fun mergeCloudPromptTemplates(cloudTemplates: List<CloudPromptTemplate>): Int {
+        val existingByKey = promptTemplateDao.getAllTemplatesSnapshot()
+            .associateBy { "${it.category.trim().lowercase()}::${it.title.trim().lowercase()}" }
+            .toMutableMap()
+        var mergedCount = 0
+        cloudTemplates.forEach { cloud ->
+            if (cloud.isPreset) return@forEach
+            val cleanCategory = FirestoreCloudSchema.sanitizeTemplateCategory(cloud.category)
+            val cleanTitle = cloud.title.trim().take(64)
+            val cleanContent = cloud.content.trim().take(2500)
+            if (cleanTitle.isBlank() || cleanContent.isBlank()) return@forEach
+            val key = "${cleanCategory.lowercase()}::${cleanTitle.lowercase()}"
+            val existing = existingByKey[key]
+            val now = System.currentTimeMillis()
+            if (existing == null) {
+                val created = PromptTemplateEntity(
+                    title = cleanTitle,
+                    category = cleanCategory,
+                    content = cleanContent,
+                    isPreset = false,
+                    createdAt = now,
+                    updatedAt = now
+                )
+                val insertedId = promptTemplateDao.insertTemplate(created)
+                existingByKey[key] = created.copy(id = insertedId)
+                mergedCount++
+            } else if (!existing.isPreset && (existing.content != cleanContent || existing.category != cleanCategory)) {
+                val updated = existing.copy(
+                    category = cleanCategory,
+                    content = cleanContent,
+                    updatedAt = now
+                )
+                promptTemplateDao.updateTemplate(updated)
+                existingByKey[key] = updated
+                mergedCount++
+            }
+        }
+        return mergedCount
     }
 
     suspend fun ensureDefaultSeedData() {

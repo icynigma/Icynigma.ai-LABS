@@ -310,7 +310,7 @@ export const TerminalView: React.FC<{
   ];
 
   return (
-    <div className="max-w-5xl mx-auto w-full p-4 space-y-4 overflow-y-auto h-full">
+    <div className="max-w-6xl mx-auto w-full p-3 sm:p-4 lg:p-6 space-y-4 overflow-y-auto h-full">
       {/* Header */}
       <div className="obsidian-glass-panel rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
@@ -338,7 +338,7 @@ export const TerminalView: React.FC<{
           <button
             type="button"
             onClick={() => void probeLocalServices()}
-            className="px-3 py-2 rounded-xl text-xs font-semibold border flex items-center gap-1.5 min-h-[40px]"
+            className="px-3 py-2 rounded-xl text-xs font-semibold border flex items-center gap-1.5 min-h-[44px]"
             style={{ borderColor: "var(--border)", color: "var(--primary)" }}
           >
             <RefreshCw className="w-3.5 h-3.5" /> Probe Ports
@@ -346,7 +346,7 @@ export const TerminalView: React.FC<{
           <button
             type="button"
             onClick={() => setLines([])}
-            className="px-3 py-2 rounded-xl text-xs font-semibold border flex items-center gap-1.5 min-h-[40px]"
+            className="px-3 py-2 rounded-xl text-xs font-semibold border flex items-center gap-1.5 min-h-[44px]"
             style={{ borderColor: "var(--border)", color: "var(--text-secondary)" }}
           >
             <Trash2 className="w-3.5 h-3.5" /> Clear

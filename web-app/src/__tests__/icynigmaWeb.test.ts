@@ -14,6 +14,7 @@ import {
   THEME_PRESETS,
   UNIVERSAL_API_PROVIDERS
 } from "../types/models";
+import { clampTtsPitch, clampTtsRate } from "../services/webSpeechAndCam";
 
 describe("Icynigma.ai Web Edition — Companion, Universal API Hub & Clean-Slate Memory", () => {
   it("isolates personal memory per account handle and starts with a clean slate", async () => {
@@ -92,5 +93,21 @@ describe("Icynigma.ai Web Edition — Companion, Universal API Hub & Clean-Slate
     ]) {
       expect(providerIds).toContain(req);
     }
+  });
+
+  it("sets default speech synthesis preferences and clamps rate/pitch bounds safely", () => {
+    expect(DEFAULT_PREFERENCES.ttsSpeechRate).toBe(1.0);
+    expect(DEFAULT_PREFERENCES.ttsPitch).toBe(1.0);
+    expect(DEFAULT_PREFERENCES.ttsVoiceURI).toBe("");
+
+    expect(clampTtsRate(0.2)).toBe(0.6);
+    expect(clampTtsRate(1.35)).toBe(1.35);
+    expect(clampTtsRate(3.2)).toBe(2.0);
+    expect(clampTtsRate(Number.NaN)).toBe(1.0);
+
+    expect(clampTtsPitch(0.3)).toBe(0.7);
+    expect(clampTtsPitch(1.15)).toBe(1.15);
+    expect(clampTtsPitch(2.1)).toBe(1.4);
+    expect(clampTtsPitch(undefined)).toBe(1.0);
   });
 });

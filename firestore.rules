@@ -56,6 +56,10 @@ service cloud.firestore {
       return !(field in data) || (data[field] is int && data[field] >= minVal && data[field] <= maxVal);
     }
 
+    function isValidOptionalFloatRange(data, field, minVal, maxVal) {
+      return !(field in data) || (data[field] is number && data[field] >= minVal && data[field] <= maxVal);
+    }
+
     // --- Schema Validation Helpers ---
     function isValidUserProfile(data, userId) {
       return data.userId is string &&
@@ -74,6 +78,9 @@ service cloud.firestore {
              data.webSearchEnabled is bool &&
              data.voiceAutoSpeak is bool &&
              data.geminiFallbackEnabled is bool &&
+             isValidOptionalFloatRange(data, 'ttsSpeechRate', 0.6, 2.0) &&
+             isValidOptionalFloatRange(data, 'ttsPitch', 0.7, 1.4) &&
+             isValidOptionalString(data, 'ttsVoiceName', 128) &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
     }
@@ -135,7 +142,9 @@ service cloud.firestore {
                        incoming().keys().hasOnly([
                          'userId', 'displayName', 'email', 'avatarId', 'selectedModelId',
                          'themePresetId', 'hackerThemeEnabled', 'webSearchEnabled',
-                         'voiceAutoSpeak', 'geminiFallbackEnabled', 'createdAt', 'updatedAt'
+                         'voiceAutoSpeak', 'geminiFallbackEnabled',
+                         'ttsSpeechRate', 'ttsPitch', 'ttsVoiceName',
+                         'createdAt', 'updatedAt'
                        ]) &&
                        isValidUserProfile(incoming(), userId);
 
@@ -148,7 +157,9 @@ service cloud.firestore {
                        incoming().diff(existing()).affectedKeys().hasOnly([
                          'displayName', 'email', 'avatarId', 'selectedModelId',
                          'themePresetId', 'hackerThemeEnabled', 'webSearchEnabled',
-                         'voiceAutoSpeak', 'geminiFallbackEnabled', 'updatedAt'
+                         'voiceAutoSpeak', 'geminiFallbackEnabled',
+                         'ttsSpeechRate', 'ttsPitch', 'ttsVoiceName',
+                         'updatedAt'
                        ]);
 
       allow delete: if isOwner(userId) && isExistingDocOwner(userId);

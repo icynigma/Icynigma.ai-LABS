@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,6 +19,8 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -39,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.ui.components.IcynigmaLogoMark
 import com.example.ui.theme.LocalIcynigmaGlassTokens
@@ -211,6 +215,7 @@ fun ObsidianPanel(
     modifier: Modifier = Modifier,
     borderColor: Color? = null,
     containerColor: Color = LocalIcynigmaGlassTokens.current.panelContainerColor,
+    maxWidth: Dp = 760.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val glassTokens = LocalIcynigmaGlassTokens.current
@@ -219,6 +224,11 @@ fun ObsidianPanel(
     } else {
         BorderStroke(1.dp, glassTokens.specularBorderBrush)
     }
+    val widthModifier = if (maxWidth != Dp.Unspecified) {
+        Modifier.widthIn(max = maxWidth)
+    } else {
+        Modifier
+    }
     Surface(
         color = containerColor,
         border = resolvedBorder,
@@ -226,13 +236,69 @@ fun ObsidianPanel(
         shape = MaterialTheme.shapes.medium,
         modifier = modifier
             .fillMaxWidth()
-            .widthIn(max = 760.dp)
+            .then(widthModifier)
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             content = content
         )
+    }
+}
+
+inline fun LazyListScope.adaptiveItemPair(
+    isWide: Boolean,
+    keyPrefix: String,
+    crossinline first: @Composable () -> Unit,
+    crossinline second: @Composable () -> Unit
+) {
+    if (isWide) {
+        item(key = "${keyPrefix}_pair") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                Box(modifier = Modifier.weight(1f)) { first() }
+                Box(modifier = Modifier.weight(1f)) { second() }
+            }
+        }
+    } else {
+        item(key = "${keyPrefix}_a") { first() }
+        item(key = "${keyPrefix}_b") { second() }
+    }
+}
+
+inline fun <T> LazyListScope.adaptiveGridItems(
+    itemsList: List<T>,
+    isWide: Boolean,
+    crossinline keySelector: (T) -> Any,
+    crossinline itemContent: @Composable (T) -> Unit
+) {
+    if (isWide) {
+        val rows = itemsList.chunked(2)
+        items(
+            count = rows.size,
+            key = { rowIndex -> "row_${keySelector(rows[rowIndex].first())}" }
+        ) { rowIndex ->
+            val pair = rows[rowIndex]
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                Box(modifier = Modifier.weight(1f)) { itemContent(pair[0]) }
+                if (pair.size > 1) {
+                    Box(modifier = Modifier.weight(1f)) { itemContent(pair[1]) }
+                } else {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
+    } else {
+        items(itemsList, key = { keySelector(it) }) { item ->
+            itemContent(item)
+        }
     }
 }
 

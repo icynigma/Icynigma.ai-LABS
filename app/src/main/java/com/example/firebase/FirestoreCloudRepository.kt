@@ -60,6 +60,9 @@ data class CloudUserProfile(
     val webSearchEnabled: Boolean = true,
     val voiceAutoSpeak: Boolean = true,
     val geminiFallbackEnabled: Boolean = true,
+    val ttsSpeechRate: Double = 1.0,
+    val ttsPitch: Double = 1.0,
+    val ttsVoiceName: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
@@ -74,6 +77,9 @@ data class CloudUserProfile(
         put("webSearchEnabled", webSearchEnabled)
         put("voiceAutoSpeak", voiceAutoSpeak)
         put("geminiFallbackEnabled", geminiFallbackEnabled)
+        put("ttsSpeechRate", ttsSpeechRate.coerceIn(0.6, 2.0))
+        put("ttsPitch", ttsPitch.coerceIn(0.7, 1.4))
+        put("ttsVoiceName", ttsVoiceName.trim().take(128))
         put("createdAt", FieldValue.serverTimestamp())
         put("updatedAt", FieldValue.serverTimestamp())
     }
@@ -88,6 +94,9 @@ data class CloudUserProfile(
         put("webSearchEnabled", webSearchEnabled)
         put("voiceAutoSpeak", voiceAutoSpeak)
         put("geminiFallbackEnabled", geminiFallbackEnabled)
+        put("ttsSpeechRate", ttsSpeechRate.coerceIn(0.6, 2.0))
+        put("ttsPitch", ttsPitch.coerceIn(0.7, 1.4))
+        put("ttsVoiceName", ttsVoiceName.trim().take(128))
         put("updatedAt", FieldValue.serverTimestamp())
     }
 }
@@ -334,7 +343,10 @@ object FirestoreCloudSchema {
         hackerThemeEnabled = prefs.hackerThemeEnabled,
         webSearchEnabled = prefs.webSearchEnabled,
         voiceAutoSpeak = prefs.voiceAutoSpeak,
-        geminiFallbackEnabled = prefs.geminiFallbackEnabled
+        geminiFallbackEnabled = prefs.geminiFallbackEnabled,
+        ttsSpeechRate = prefs.ttsSpeechRate.toDouble().coerceIn(0.6, 2.0),
+        ttsPitch = prefs.ttsPitch.toDouble().coerceIn(0.7, 1.4),
+        ttsVoiceName = prefs.ttsVoiceName.trim().take(128)
     )
 
     fun computeSyncDigest(
@@ -347,7 +359,8 @@ object FirestoreCloudSchema {
         val memPart = memories.joinToString("|") { "${it.id}:${it.title}:${it.isPinned}:${it.updatedAt}" }
         val raw = "$uid|${profile.displayName}|${profile.avatarId}|${profile.selectedModelId}|" +
             "${profile.themePresetId}|${profile.hackerThemeEnabled}|${profile.webSearchEnabled}|" +
-            "${profile.voiceAutoSpeak}|${profile.geminiFallbackEnabled}|$tplPart|$memPart"
+            "${profile.voiceAutoSpeak}|${profile.geminiFallbackEnabled}|" +
+            "${profile.ttsSpeechRate}|${profile.ttsPitch}|${profile.ttsVoiceName}|$tplPart|$memPart"
         return raw.hashCode().toString()
     }
 }
@@ -357,6 +370,14 @@ data class CloudSyncSummary(
     val memoriesSynced: Int = 0,
     val profileSynced: Boolean = false,
     val skippedUnchanged: Boolean = false
+)
+
+data class CloudRestoreBundle(
+    val profile: CloudUserProfile? = null,
+    val templates: List<CloudPromptTemplate> = emptyList(),
+    val memories: List<CloudMemoryFact> = emptyList(),
+    val templatesTruncated: Boolean = false,
+    val memoriesTruncated: Boolean = false
 )
 
 /**
@@ -807,6 +828,91 @@ class FirestoreCloudRepository(
             handleFirestoreError(e, FirestoreOpType.LIST, path)
             Result.failure(e)
         }
+    }
+
+    suspend fun fetchProfileOnce(): Result<CloudUserProfile?> {
+        val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
+        val docRef = db.collection("users").document(uid)
+        return try {
+            val snap = docRef.get(Source.SERVER).await()
+            if (!snap.exists()) {
+                knownExistingPaths.remove(docRef.path)
+                Result.success(null)
+            } else {
+                knownExistingPaths += docRef.path
+                Result.success(
+                    snap.toObject(
+                        CloudUserProfile::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, FirestoreOpType.GET, docRef.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun fetchAllPromptTemplatesBounded(
+        maxPages: Int = 4,
+        pageSize: Int = FirestoreCloudSchema.MAX_PAGE_SIZE
+    ): Result<Pair<List<CloudPromptTemplate>, Boolean>> {
+        val collected = mutableListOf<CloudPromptTemplate>()
+        var cursor: DocumentSnapshot? = null
+        var truncated = false
+        for (pageIndex in 0 until maxPages.coerceIn(1, 10)) {
+            val page = fetchPromptTemplatesPage(
+                category = null,
+                pageSize = pageSize,
+                startAfterDoc = cursor
+            ).getOrElse { return Result.failure(it) }
+            collected += page.items
+            cursor = page.lastDocument
+            if (!page.hasMore || cursor == null) break
+            if (pageIndex == maxPages - 1) truncated = true
+        }
+        return Result.success(collected to truncated)
+    }
+
+    suspend fun fetchAllMemoriesBounded(
+        maxPages: Int = 4,
+        pageSize: Int = FirestoreCloudSchema.MAX_PAGE_SIZE
+    ): Result<Pair<List<CloudMemoryFact>, Boolean>> {
+        val collected = mutableListOf<CloudMemoryFact>()
+        var cursor: DocumentSnapshot? = null
+        var truncated = false
+        for (pageIndex in 0 until maxPages.coerceIn(1, 10)) {
+            val page = fetchMemoriesPage(
+                category = null,
+                pinnedOnly = null,
+                pageSize = pageSize,
+                startAfterDoc = cursor
+            ).getOrElse { return Result.failure(it) }
+            collected += page.items
+            cursor = page.lastDocument
+            if (!page.hasMore || cursor == null) break
+            if (pageIndex == maxPages - 1) truncated = true
+        }
+        return Result.success(collected to truncated)
+    }
+
+    suspend fun fetchRestoreBundle(): Result<CloudRestoreBundle> {
+        val profile = fetchProfileOnce().getOrElse { return Result.failure(it) }
+        val (templates, templatesTruncated) = fetchAllPromptTemplatesBounded()
+            .getOrElse { return Result.failure(it) }
+        val (memories, memoriesTruncated) = fetchAllMemoriesBounded()
+            .getOrElse { return Result.failure(it) }
+        return Result.success(
+            CloudRestoreBundle(
+                profile = profile,
+                templates = templates,
+                memories = memories,
+                templatesTruncated = templatesTruncated,
+                memoriesTruncated = memoriesTruncated
+            )
+        )
     }
 
     private suspend fun upsertKnownOrChecked(

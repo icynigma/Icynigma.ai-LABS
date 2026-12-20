@@ -6,30 +6,29 @@
 ┌────────────────────────────────────────────────────────────────────────────┐
 │                        MainActivity (Edge-to-Edge)                         │
 │   IcynigmaTheme (4 Liquid Glass 3D Presets + LocalIcynigmaGlassTokens)     │
-│   Schedules WorkManager DataSyncWorker (15m periodic + event triggers)     │
+│   AppCheckConfig + CredentialManager Google Auth + AppViewModel            │
 └───────────────────────────────────┬────────────────────────────────────────┘
-                                    │ NavHost (7 Destinations)
+                                    │ NavHost (6 Destinations)
         ┌───────────────────────────┴───────────────────────────┐
         ▼                                                       ▼
 ┌───────────────────────────────┐               ┌────────────────────────────┐
-│     5 Primary Main Tabs       │               │     Side Modules (Pop-In)  │
+│     5 Primary Main Tabs       │               │   Secondary Workspace      │
 ├───────────────────────────────┤               ├────────────────────────────┤
-│ 1. Chat (Switchboard + Tools) │◄── /control ──┤ ControlRoom (Open-Jarvis)  │
-│ 2. Live (NIGMA-01 & Duplex)   │               │  - AccessibilityService    │
-│ 3. Models (Ollama/Cloud/Loci) │               │  - Fallback Simulator      │
-│ 4. Memory (Vault & Sessions)  │◄── /codereddit┤  - AgentActionEngine       │
-│ 5. Settings (Themes/MCP/Keys) │               │ CodeReddit (IDE Browser)   │
-└───────────────┬───────────────┘               └──────────────┬─────────────┘
-                │                                              │
-                ▼                                              ▼
-┌───────────────────────────────┐               ┌────────────────────────────┐
-│  IcynigmaDatabase (Room v3)   │◄── WorkMgr ──►│ ControlRoomGraphDatabase   │
-│  - memory_facts (The Vault)   │  DataSync     │  - graph_nodes             │
-│  - ai_session_memories        │  Worker +     │  - graph_edges             │
-│  - chat_threads / messages    │  GraphifyData │  - automation_tasks        │
-│  - ime_accounts / prefs       │  Synchronizer │  - screen_snapshots        │
-│  - gguf_models / mcp          │ (Idempotent)  │                            │
-└───────────────────────────────┘               └────────────────────────────┘
+│ 1. Chat (+ Prompt Templates)  │◄── /terminal ─┤ TerminalScreen             │
+│ 2. Live (NIGMA-01 & Duplex)   │               │  - LinuxTerminalEngine     │
+│ 3. Models (Ollama/Cloud/Loci) │               │  - Ollama / llama / Tor    │
+│ 4. Memory (Vault & Sessions)  │               │    daemon bindings         │
+│ 5. Settings (Themes/TTS/Cloud)│               │                            │
+└───────────────┬───────────────┘               └────────────────────────────┘
+                │
+                ▼
+┌───────────────────────────────────────────┐     ┌──────────────────────────────────┐
+│  IcynigmaDatabase (Room v5) + DataStore   │◄───►│ Firestore Cloud Database         │
+│  - memory_facts, ai_session_memories      │Batch│ users/{uid}/memories             │
+│  - chat_threads, chat_messages            │Sync │ users/{uid}/prompt_templates     │
+│  - prompt_templates, gguf_models, mcp     │&    │ users/{uid}/threads/{id}/messages│
+│  - ime_accounts, app_preferences (TTS)    │Pull │ users/{uid} (Profile + TTS Prefs)│
+└───────────────────────────────────────────┘     └──────────────────────────────────┘
 ```
 
 ---
@@ -39,90 +38,52 @@
 - **AGP**: `9.1.1` | **Kotlin**: `2.4.21` | **KSP**: `2.3.5`
 - **SDK**: `minSdk = 24`, `compileSdk = 36`, `targetSdk = 36`, Java `11`
 - **UI**: Jetpack Compose BOM `2024.09.00`, Material 3, Navigation Compose `2.8.9`, Coil `2.7.0`
-- **Persistence & Background Work**:
-  - `androidx.room` `2.7.0` (`room-runtime`, `room-ktx`, KSP `room-compiler`)
+- **Persistence & Cloud**:
+  - `androidx.room` `2.7.0` (`room-runtime`, `room-ktx`, KSP `room-compiler`, schema v5 with `MIGRATION_4_5`)
   - `androidx.datastore:datastore-preferences:1.1.7`
-  - `androidx.work:work-runtime-ktx:2.12.0` (`work-testing:2.12.0` for Robolectric)
-- **AI, Cloud & Hardware**:
-  - Firebase BoM `35.1.0` (`firebase-ai`, `firebase-appcheck-debug`, `firebase-appcheck-recaptcha`)
-  - OkHttp `4.10.0`
+  - Firebase BoM `35.1.0` (`firebase-ai`, `firebase-firestore`, `firebase-auth`, `firebase-appcheck-debug`, `firebase-appcheck-recaptcha`)
+  - AndroidX Credentials + Google ID (`androidx-credentials`, `googleid`)
+- **Networking & Media**:
+  - OkHttp `4.10.0` (with `AppNetworkProxy` loopback-safe Tor SOCKS5 routing support)
   - CameraX `1.5.0` (`camera-core`, `camera-camera2`, `camera-lifecycle`, `camera-view`)
-  - Android `SpeechRecognizer` & `TextToSpeech` + optional ElevenLabs HTTP synthesis
-- **Testing**: JUnit `4.13.2`, Robolectric `4.16.1` (offline SDK 36 artifact support in `app/build.gradle.kts`), Compose UI Test (`androidx-compose-ui-test-junit4`), `kotlinx-coroutines-test` `1.10.2`.
+  - Android `SpeechRecognizer` & `TextToSpeech` (rate, pitch, voice picker) + optional ElevenLabs HTTP synthesis
+- **Testing**: JUnit `4.13.2`, Robolectric `4.16.1` (`sdk = [36]`), Compose UI Test (`androidx-compose-ui-test-junit4`), `kotlinx-coroutines-test` `1.10.2`.
 
 ---
 
-## 3. Core 5-Tab Workspace (`com.example.ui`)
+## 3. Core 5-Tab Adaptive Workspace (`com.example.ui`)
 
-### 3.1 Chat Tab & Switchboard (`ChatScreen`, `AppViewModel`, `HybridAiRouter`)
-- **Guest & IME Accounts**: Unlimited signed-in threads via local `ImeAccountEntity` profiles + 8 Cyber Avatars; guest session enforces `IcynigmaDefaults.MAX_GUEST_CHARS` (`7000`).
-- **5-Mind [R.I] Crew (`FrostbiteCrew.kt`)**:
-  - **THE ORACLE** (`inomokgoko/icynigma.ai`) — deep synthesis & architectural reasoning
-  - **THE ROGUE** (`inomokgoko/icynigma-ri`) — fast execution & everyday assistant
-  - **THE FORGE** (`inomokgoko/icynigma-ri-coder`) — code & Gradle engineering
-  - **THE EYE** (`inomokgoko/icynigma-ri-vision`) — image, attachment & CameraX visual analysis
-  - **THE PULSE** (`inomokgoko/icynigma-ri-pulse`) — ultra-fast conversational response
-  - Sticky auto-routing or manual lock via pills or slash commands (`/oracle`, `/rogue`, `/forge`, `/eye`, `/pulse`, `/auto`).
-  - `/council <prompt>` runs multi-mind deliberation and synthesizes disagreements.
-- **Slash Commands**:
-  - `/control <task>` — Executes a ControlRoom automation plan directly from Chat and prints step telemetry.
-  - `/controlroom` — Opens the ControlRoom side screen.
-  - `/codereddit` — Opens the CodeReddit IDE side screen.
-  - `/bpm <value>`, `/key <root/mode>`, `/tap` — Offline `FrostbiteStudio` music theory & tap-tempo calculator.
-  - `/remember <fact>`, `/memories`, `/forget <id>` — Direct Vault CRUD from Chat.
-  - `/read <url>`, `/mcp <query>` — Live webpage markdown reader & enabled MCP/REST connector execution.
-  - `/save [name]`, `/new`, `/doctor`, `/help` — Export to Rogue Workspace, new thread, diagnostic crew audit, command help.
+### 3.1 Chat Tab & Saved Prompt Templates (`ChatScreen`, `SavedPromptTemplatesSheet`, `HybridAiRouter`)
+- **Guest & IME Accounts**: Unlimited signed-in threads via local `ImeAccountEntity` profiles + Cyber Avatars; guest session enforces `IcynigmaDefaults.MAX_GUEST_CHARS` (`7000`).
+- **Swipeable Saved Prompt Templates**: Room-backed (`prompt_templates`) bottom sheet with 6 starter presets, search filter, category chips (`All`, `Coding`, `Writing`, `Strategy`, `Creative`, `Custom`), tap-to-fill into the composer, inline create/edit form, delete confirmation, and preset restoration.
+- **5-Mind [R.I] Crew (`FrostbiteCrew.kt`)**: **THE ORACLE**, **THE ROGUE**, **THE FORGE**, **THE EYE**, **THE PULSE**, toggled manually or via `/oracle`, `/rogue`, `/forge`, `/eye`, `/pulse`, `/auto`, `/council`.
+- **Slash Commands**: `/terminal` or `/sh` (Linux Terminal), `/bpm`, `/key`, `/tap` (`FrostbiteStudio`), `/remember`, `/memories`, `/forget`, `/read <url>`, `/mcp <query>`, `/new`, `/doctor`, `/help`.
+- **In-Bar Idle Animations**: Adaptive 5-scene animations cycling inside empty prompt input bars until typing begins.
 
 ### 3.2 Live Tab (`LiveScreen`, `VoiceAndTtsEngine`, `CameraXVisionDialog`, `FaceEvolutionEngine`)
 - **Two Modes**: `NIGMA-01` (turn-based voice + animated 3D face) and `FLOW DUPLX` (continuous full-duplex call mode with hands-free barge-in and live expression badges).
 - **CameraX Vision**: `CameraXVisionManager` + `IcynigmaCameraSnapshotBridge` stream frame luma and capture frames for multimodal analysis with Gemini / Vision models.
-- **Face Evolution**: Generates custom AI avatar visuals dynamically from interaction telemetry (`FaceEvolutionSheet`) or reverts to the built-in procedural 3D `Living3DIcynigmaPortrait`.
+- **Face Evolution**: Generates custom AI avatar visuals dynamically (`FaceEvolutionSheet`) or reverts to the built-in procedural 3D `Living3DIcynigmaPortrait`.
 
 ### 3.3 Models Tab (`ModelsScreen`, `OllamaClient`, `FreeCloudLlmClient`, `LociLocalModelManager`)
 - **Routing Cascade**:
-  1. **Zero-URL Ollama Auto-Connect**: Probes override URL -> `BuildConfig.OLLAMA_SHARED_HOST` -> local LAN subnet / `127.0.0.1:11434` / emulator `10.0.2.2:11434` -> Ollama Cloud (`https://ollama.com` when `OLLAMA_API_KEY` is configured).
-  2. **Free Cloud Tier**: Firebase AI Logic Gemini (`gemini-3.8-flash`, `gemini-3.5-flash-lite` via App Check, no client API key), Pollinations zero-key gateway, OpenRouter `:free`, Groq free LPU tier.
-  3. **Loci Offline Agent**: On-device `.gguf` header validator, hardware RAM/CPU profiler, catalog downloader, and `LocalOfflineAgentEngine` deterministic offline execution (can also be locked via Force Offline Mode).
+  1. **Zero-URL Ollama Auto-Connect**: Override URL -> `BuildConfig.OLLAMA_SHARED_HOST` -> local LAN / `127.0.0.1:11434` / emulator `10.0.2.2:11434` -> Ollama Cloud.
+  2. **Free Cloud Tier & Universal Drop-In Hub**: Firebase AI Logic Gemini (`gemini-3.8-flash` / `gemini-3.5-flash-lite` via App Check, no client API key), Pollinations zero-key gateway, OpenRouter `:free`, Groq free LPU tier, plus OpenAI, Claude, Mistral, DeepSeek, Hugging Face, and custom OpenAI-compatible endpoints.
+  3. **Loci Offline Agent**: On-device `.gguf` header validator, hardware RAM/CPU profiler, and `LocalOfflineAgentEngine` deterministic offline execution.
+- **Responsive Tablet/Desktop Layout**: Switches cleanly to a 2-column card layout at `>= 760.dp`.
 
-### 3.4 Memory Tab (`MemoryScreen`, `IcynigmaRepository`, `RogueWorkspaceManager`)
-- **The Vault (`memory_facts`)**: Pinned facts ranked alongside AI Session Memories via `getTopRelevantVaultMemories(query, threadId, limit = 5)` and injected into every AI prompt.
-- **AI Session Memories (`ai_session_memories`)**: Structured summaries tagged with `importanceScore` (1–5) and `contextTags`.
-- **Rogue Workspace**: Sandboxed file storage inside `context.filesDir/rogue_workspace/` for saving notes, code, and exported Chat artifacts.
+### 3.4 Memory Tab (`MemoryScreen`, `IcynigmaRepository`)
+- **Personal Vault (`memory_facts`)**: Account-isolated pinned facts ranked alongside **AI Session Memories (`ai_session_memories`)** via `getTopRelevantVaultMemories(...)` and injected into AI prompts. Starts clean-slate per account.
+- **Adaptive Grid**: 2-column cards on wide screens (`>= 760.dp`).
 
-### 3.5 Settings Tab (`SettingsScreen`, `SettingsStore`)
-- **4 Theme Presets**: Instant live switching across all screens, bars, chips, modals, and status/navigation bars.
-- **Voice & TTS**: Speech rate/pitch sliders, auto-speak toggles for Live & Chat, and optional ElevenLabs key/voice ID.
-- **MCP & REST Connectors**: Add, toggle, probe/discover tools, and execute queries directly into Chat.
-- **Side Module Launchers**: Clean navigation cards opening **ControlRoom** and **CodeReddit** without cluttering the 5-tab navigation bar.
-
----
-
-## 4. Bidirectional `DataSyncWorker` & Graphify Sync Engine (`com.example.sync`)
-
-### 4.1 Synchronization Goals
-- Share user facts, session goals, and recent conversation threads from **Icynigma.ai Core** (`icynigma_core.db`) into **ControlRoom Graphify** (`controlroom_graphify.db`) so ControlRoom's `AgentActionEngine` understands user context.
-- Mirror ControlRoom's learned `FACT`, `INTENT`, `APP`, `CHECKPOINT`, `TASK`, and `SCREEN` nodes—plus the latest automation task summary and screen snapshot—back into `icynigma_core.db` (`ControlRoom Sync` facts + `controlroom_graph_digest` and `controlroom_latest_activity` session memories) so Icynigma Chat & Live automatically recall device state.
-
-### 4.2 Idempotency & Anti-Echo Design
-- **Core → Graphify**:
-  - Creates/updates `"Icynigma.ai Core Bridge"` (`SYSTEM`, tag `"icynigma_sync"`), linking to `"ControlRoom Core (open-jarvis)"` via `BRIDGES_TO`.
-  - Syncs `MemoryFactEntity` (category != `"ControlRoom Sync"`) as `ICYNIGMA_VAULT` nodes (`SHARES_CONTEXT`), `AiSessionMemoryEntity` (`!memoryKey.startsWith("controlroom_")`) as `ICYNIGMA_SESSION` nodes (`CONTEXT_FOR`), and top 5 `ChatThreadEntity` records as `ICYNIGMA_THREAD` nodes (`ACTIVE_IN`).
-  - Lookup via `findNodeByLabelAndCategory` and `findEdge` guarantees zero duplicate rows; nodes only update when serialized payload changes.
-- **Graphify → Core**:
-  - Filters out nodes tagged `"icynigma_sync"` so synced Core records never echo back in a loop.
-  - Upserts native ControlRoom `FACT`, `INTENT`, `APP`, `CHECKPOINT`, `TASK`, `SCREEN` nodes into `memory_facts` under category `"ControlRoom Sync"` (matching by `findFactByCategoryAndTitle`).
-  - Maintains two pinned `ai_session_memories` entries (`controlroom_graph_digest` and `controlroom_latest_activity`) matched via `findSessionMemoryByKey`.
-
-### 4.3 Scheduling & Triggers (`DataSyncWorker`)
-- **Periodic Schedule**: `DataSyncWorker.schedulePeriodic(context)` registered in `MainActivity.onCreate` (`15` min interval, `5` min flex, `ExistingPeriodicWorkPolicy.KEEP`, `Constraints.Builder().setRequiresStorageNotLow(true)`).
-- **Reactive Immediate Triggers** (`ExistingWorkPolicy.REPLACE`):
-  - After `ControlRoomCoordinator.executeCommand(...)` completes a device task (`REASON_TASK_COMPLETE`).
-  - After ControlRoom checkpoint save or manual `Sync` button tap (`REASON_MANUAL`).
-  - After `AppViewModel` creates, pins, or deletes Vault/Session memories (`REASON_CORE_MEMORY_UPDATED`).
+### 3.5 Settings Tab (`SettingsScreen`, `SettingsStore`, `AndroidTtsService`, `FirestoreCloudRepository`)
+- **Speech Synthesis Controls**: Speech rate slider (`0.60x–2.00x`), pitch slider (`0.70x–1.40x`), Android system **Voice Picker** (`ExposedDropdownMenuBox` populated from `TextToSpeech.voices`), **Test Voice / Stop** button, **Reset 1.0x** button, Auto-Speak toggles, and optional ElevenLabs settings.
+- **Firebase Cloud Restore & Sync**: Google Sign-In via `CredentialManager` triggers `restoreFromFirebaseCloudInternal` (cursor-paginated `UserProfile`, custom `PromptTemplate`s, and `MemoryFact`s merged idempotently into DataStore & Room before syncing local additions back in chunked `WriteBatch`es), alongside explicit **Sync** and **Restore** actions.
+- **5-Tap Hacker Mode & Terminal**: Reveals developer CLI styling (`JetBrains Mono`) and launcher cards for `TerminalScreen`.
 
 ---
 
-## 5. 4 Liquid Glass 3D Themes (`com.example.ui.theme`)
+## 4. 4 Liquid Glass 3D Themes (`com.example.ui.theme`)
 
 | Preset ID | Display Name | Mode | Key Accents |
 | :--- | :--- | :--- | :--- |
@@ -131,28 +92,31 @@
 | `solar_amber_forge` | Solar Amber Forge | Dark | SolarAmber `#FF9900`, EmberCopper `#E25515`, PatinaTeal `#2DD4BF` |
 | `alabaster_jade_prism` | Alabaster Jade Prism | Light 3D | ImperialJade `#006E46`, Champagne `#9E7B12`, Alabaster Glass |
 
-Every screen, bottom sheet, dialog, top/bottom bar, and side module must read colors from `MaterialTheme.colorScheme` and `LocalIcynigmaGlassTokens.current` (`backdropBrush`, `specularBorderBrush`, `panelContainerColor`, `statusPositiveColor`, `statusWarningColor`, `textMutedColor`).
+Every screen, panel (`ObsidianPanel`), bottom sheet, and dialog reads colors from `MaterialTheme.colorScheme` and `LocalIcynigmaGlassTokens.current`.
 
 ---
 
-## 6. Permissions, Secrets & Security
+## 5. Permissions, Secrets & Security
 
-- **Manifest Permissions (`AndroidManifest.xml`)**: `INTERNET`, `ACCESS_NETWORK_STATE`, `RECORD_AUDIO`, `CAMERA` (`camera` & `microphone` marked `required="false"`).
-- **Accessibility Service**: `ControlRoomAccessibilityService` binds `android.permission.BIND_ACCESSIBILITY_SERVICE` using `@xml/accessibility_service_config` and gracefully falls back to `ControlRoomSimulator` when disabled.
+- **Manifest Permissions (`AndroidManifest.xml`)**: `INTERNET`, `ACCESS_NETWORK_STATE`, `RECORD_AUDIO`, `CAMERA` (`camera` & `microphone` marked `required="false"`). Cleartext traffic is disabled globally with loopback-only allowance.
 - **Secrets Management**: Never hardcode API keys or commit `.env` or `debug.keystore`. Manage `OLLAMA_API_KEY` and `OLLAMA_SHARED_HOST` via AI Studio Secrets / `.env` (`.env.example` provides safe placeholder keys) and Firebase App Check via `app/google-services.json`.
 
 ---
 
-## 7. Test Suite & Verification Commands
+## 6. Test Suite & Verification Commands
 
 | Test Class | Scope |
 | :--- | :--- |
 | `ExampleUnitTest` | Baseline sanity tests |
-| `ControlRoomAndCodeRedditTest` | Room Graphify CRUD, ControlRoom Simulator, deterministic planner, ControlRoom & CodeReddit Compose UI |
-| `FullAppVerification10xTest` | All 4 themes across Chat, Live, Models, Memory, Settings, sheets, dialogs, and animation stability |
-| `DataSyncWorkerTest` | Bidirectional Core ↔ Graphify sync, idempotency (0 duplicate writes across repeated runs), anti-echo guard, `TestListenableWorkerBuilder`, and WorkManager `WorkManagerTestInitHelper` periodic + immediate scheduling |
+| `FirestoreCloudSchemaTest` | `CloudUserProfile` (including TTS rate/pitch/voice), `CloudPromptTemplate`, `CloudMemoryFact`, `CloudChatThread`, `CloudChatMessage` schema sanitation and digest checks |
+| `PromptTemplatesSheetTest` | Room `PromptTemplateEntity` CRUD, preset restore, search/category filtering, inline validation, and prompt bar insertion |
+| `CustomApiFallbackVerificationTest` | Universal API hub routing and fallback integrity |
+| `FullAppVerification10xTest` | All 4 themes across Chat, Live, Models, Memory, Settings, Terminal, sheets, dialogs, and animation stability |
+| `CloudRestoreAndVoiceUiTest` | Case-insensitive idempotent Room cloud merge + wide `1024dp` 2-column Settings/Models UI & TTS voice picker / reset / restore controls |
 
 ```bash
 gradle :app:testDebugUnitTest
 gradle assembleDebug
+npm --prefix web-app run lint && npm --prefix web-app test && npm --prefix web-app run build
+firebase emulators:exec --only firestore --project demo-no-project "node --test firestore.test.js"
 ```

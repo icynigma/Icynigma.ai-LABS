@@ -16,6 +16,9 @@
         "webSearchEnabled": { "type": "boolean", "description": "Whether live web search augmentation is enabled." },
         "voiceAutoSpeak": { "type": "boolean", "description": "Whether voice responses auto-speak aloud." },
         "geminiFallbackEnabled": { "type": "boolean", "description": "Whether Firebase AI Logic / free cloud fallback is enabled." },
+        "ttsSpeechRate": { "type": "number", "description": "Speech synthesis rate multiplier (0.6..2.0, default 1.0)." },
+        "ttsPitch": { "type": "number", "description": "Speech synthesis pitch multiplier (0.7..1.4, default 1.0)." },
+        "ttsVoiceName": { "type": "string", "description": "Optional preferred TTS voice identifier (<= 128 chars)." },
         "createdAt": { "type": "string", "format": "date-time", "description": "Firestore server timestamp when created." },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Firestore server timestamp when last updated." }
       },

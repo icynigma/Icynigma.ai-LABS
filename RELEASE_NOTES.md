@@ -1,35 +1,35 @@
-# Icynigma.ai v1.1.1 Release Notes
+# Icynigma.ai v1.2.0 Release Notes
 
 **Release Date:** December 20, 2026  
 **Domain:** [icynigma.co.za](https://icynigma.co.za)  
-**Platforms:** Android (`v1.1.1`, `versionCode 3`) & Web Workspace
+**Platforms:** Android (`v1.2.0`, `versionCode 4`) & Web Workspace (`web-app/`)
 
 ---
 
 ## Highlights
 
-### 1. Firestore Data Model, Query, Batch & Index Optimizations
-- **Bounded & Paginated Reads**: All cloud listeners and page fetchers (`observePromptTemplates`, `observeMemories`, `observeRecentThreads`, `observeLatestThreadMessages`, `fetchPromptTemplatesPage`, `fetchMemoriesPage`, `fetchThreadsPage`, `fetchThreadMessagesPage`) enforce `.limit(...)` bounds (`25` default, `50` max; `30` latest messages) and cursor-based `.startAfter(lastDocument)` pagination with `+1` lookahead (`FirestorePage<T>`).
-- **Zero-Redundancy Writes & Cache-First Checks**: `FirestoreCloudRepository` uses in-memory existence tracking + `Source.CACHE` checks before falling back to `Source.SERVER`, skips static starter presets (`isPreset == true`) during sync, and deduplicates unchanged startup syncs with `computeSyncDigest`.
-- **Atomic Chunked WriteBatches**: `syncAllFromLocal`, `upsertPromptTemplatesBatch`, `deletePresetTemplatesBatch`, `saveThreadWithMessagesBatch`, and `deleteThreadWithMessagesBatch` group writes cleanly into `450`-operation batches.
-- **Composite Indexes**: Added `firestore.indexes.json` and registered it in `firebase.json` for all multi-field filtered/sorted queries across `prompt_templates`, `memories`, `threads`, and `messages`.
-- **Serialization & Error Diagnostics**: Added `@get:PropertyName`/`@PropertyName` on `isPreset`/`isPinned`, added `ChatThread` summary metadata (`messageCount`, `lastMessagePreview`), and formatted `handleFirestoreError` logs as structured JSON.
+### 1. Cross-Platform Speech Synthesis & Voice Picker (Android + Web)
+- Added Speech Rate (`0.60x–2.00x`), Voice Pitch (`0.70x–1.40x`), **Voice Picker** (`TextToSpeech.voices` on Android; `speechSynthesis.getVoices()` on Web), **Reset 1.0x**, and **Test Voice / Stop** controls in **Settings**.
+- Synced `ttsSpeechRate`, `ttsPitch`, and `ttsVoiceName` through Android DataStore and Firestore `UserProfile`.
 
-### 2. Hardened Zero-Trust Firestore Security Rules (Verified)
-- Enforced strict per-user ownership (`/users/{userId}/...`), `isExistingDocOwner` checks on `get`/`delete`, non-blank trimmed string validation (`isValidNonBlankString`), monotonic `updatedAt >= existing().updatedAt` guards, `ChatThread` summary bounds, and `existsAfter` parent-thread verification on `ChatMessage` creation.
-- Verified **5/5** rule & pagination tests against the local Firestore emulator and deployed rules via `DeployRules`.
+### 2. Automatic Firestore Cloud Restore on Sign-In
+- Signing in with Google (or tapping **Restore** in Settings) now cursor-fetches the user's cloud profile, custom Saved Prompt Templates, and Vault facts and merges them idempotently into Room & DataStore (without duplicating presets or existing rows) before pushing local-only additions back in `WriteBatch` commits.
+- Updated `firestore.rules`, `firebase-blueprint.json`, and `firestore.test.js` with bounded validation for TTS preferences and deployed rules to the live project.
 
-### 3. Git, GitHub Release & Gitea Mirroring
-- Added `scripts/mirror_to_gitea.sh` and updated `scripts/push_to_github.sh` + `docs/GIT_AND_GITHUB_SYNC_GUIDE.md` so all branches and release tags can be mirrored to both GitHub and Gitea.
-- Verified **CodeReddit** module status: not present in this repository (removed from `GEMINI.md` and `scripts/push_to_github.sh`; stale docs noted).
+### 3. Mobile-First & Tablet/Desktop Multi-Column Optimization
+- **Android (`ObsidianScaffold.kt`)**: Added `adaptiveItemPair` and `adaptiveGridItems` so `SettingsScreen`, `ModelsScreen`, and `MemoryScreen` automatically arrange into spacious 2-column layouts at `>= 760.dp` while preserving compact phone layouts.
+- **Web (`web-app/`)**: Added `100dvh`, `viewport-fit=cover`, safe-area padding, anti-zoom mobile `16px` inputs, `>= 44px` touch targets, and multi-column desktop/tablet grids across Chat, Live, Models, Memory, Settings, and Terminal.
+
+### 4. Documentation Accuracy Cleanup
+- Cleaned stale references to removed legacy side modules across `README.md`, `GEMINI.md`, `docs/ARCHITECTURE_AND_FEATURES.md`, `docs/CONTROLROOM_AND_CODEREDDIT.md`, `docs/MANUS_WEB_APP_MASTER_GUIDE.md`, and `docs/MANUS_UPGRADE_PROMPT.md`.
 
 ---
 
-## Publishing & Mirroring v1.1.1
+## Publishing & Mirroring v1.2.0
 
 ```bash
 # Push to GitHub (triggers .github/workflows/release.yml)
-bash scripts/push_to_github.sh https://github.com/<your-username>/Icynigma.ai-LABS.git
+bash scripts/push_to_github.sh https://github.com/inomokgoko/Icynigma.ai-LABS.git
 
 # Mirror all branches & tags to Gitea
 bash scripts/mirror_to_gitea.sh https://<your-gitea-host>/<your-username>/Icynigma.ai-LABS.git

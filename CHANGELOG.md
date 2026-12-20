@@ -3,6 +3,20 @@
 All notable changes to **Icynigma.ai** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] - 2026-12-20
+
+### Added & Upgraded
+- **Speech Synthesis Controls & Voice Picker (Android + Web)**:
+  - **Android**: Added `Voice Picker` dropdown (`TextToSpeech.voices`), expanded Speech Rate (`0.6x–2.0x`), Pitch (`0.7x–1.4x`), and `Reset 1.0x` button in `SettingsScreen`, persisted via DataStore (`tts_voice_name`) and synced cleanly to Firestore `UserProfile` (`ttsSpeechRate`, `ttsPitch`, `ttsVoiceName`).
+  - **Web (`web-app/`)**: Added Web Speech API rate, pitch, browser voice selector, `Reset 1.0x`, and `Test Voice / Stop` playback controls wired into Chat & Live turns.
+- **Automatic Cloud Restore on Sign-In (`FirestoreCloudRepository` + `IcynigmaRepository`)**:
+  - Google Sign-In and the explicit `Restore` button in Settings now fetch `UserProfile`, cursor-paginated custom `PromptTemplate`s, and `MemoryFact`s from Firestore and idempotently merge them into local DataStore & Room (case-insensitive deduplication) before syncing local-only additions back in `WriteBatch` commits.
+- **Cross-Device Responsive Layouts**:
+  - **Android**: Added `adaptiveItemPair` and `adaptiveGridItems` in `ObsidianScaffold.kt`, upgrading `SettingsScreen`, `ModelsScreen`, and `MemoryScreen` to 2-column tablet/desktop layouts (`>= 760.dp`) while preserving compact phone ergonomics.
+  - **Web**: Upgraded `index.html` (`viewport-fit=cover`), `index.css` (`100dvh`, safe-area insets, `16px` mobile inputs to prevent iOS Safari zoom), and multi-column desktop/tablet grids across Chat, Live, Models, Memory, Settings, and Terminal.
+- **Security Rules, Verification & Documentation Cleanup**:
+  - Validated `ttsSpeechRate` (`0.6..2.0`), `ttsPitch` (`0.7..1.4`), and `ttsVoiceName` (`<= 128`) in `firestore.rules`, expanded `firestore.test.js`, deployed live rules via `DeployRules`, added `CloudRestoreAndVoiceUiTest.kt`, bumped release to `v1.2.0` (`versionCode = 4`), and removed stale `ControlRoom` / `CodeReddit` / `DataSyncWorker` doc references.
+
 ## [1.1.1] - 2026-12-20
 
 ### Changed & Optimized (Firestore, Security Rules & Git/Gitea)

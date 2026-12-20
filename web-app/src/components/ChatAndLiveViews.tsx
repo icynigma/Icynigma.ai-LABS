@@ -115,7 +115,7 @@ export const ChatView: React.FC<{
   };
 
   return (
-    <div className="flex flex-col h-full max-w-5xl mx-auto w-full gap-3 p-3 md:p-5">
+    <div className="flex flex-col h-full max-w-6xl mx-auto w-full gap-3 p-2.5 sm:p-4 md:p-5">
       {/* Clean Header & Thread Selector */}
       <div className="obsidian-glass-panel rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -129,13 +129,13 @@ export const ChatView: React.FC<{
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2 overflow-x-auto">
+        <div className="flex items-center gap-2 overflow-x-auto max-w-full">
           {threads.slice(0, 4).map((t) => (
             <button
               key={t.id}
               type="button"
               onClick={() => onSelectThread(t.id)}
-              className="px-3 py-1.5 rounded-xl text-xs font-medium border transition-colors whitespace-nowrap min-h-[36px]"
+              className="px-3 py-1.5 rounded-xl text-xs font-medium border transition-colors whitespace-nowrap min-h-[44px]"
               style={{
                 background: t.id === activeThreadId ? "var(--primary)" : "var(--surface-elevated)",
                 color: t.id === activeThreadId ? "var(--primary-fg)" : "var(--text-primary)",
@@ -148,7 +148,7 @@ export const ChatView: React.FC<{
           <button
             type="button"
             onClick={onNewThread}
-            className="px-2.5 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1 min-h-[36px]"
+            className="px-3 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1 min-h-[44px]"
             style={{
               background: "var(--surface-elevated)",
               color: "var(--primary)",
@@ -161,7 +161,7 @@ export const ChatView: React.FC<{
             type="button"
             onClick={onOpenTerminal}
             aria-label="Open Linux Terminal"
-            className="px-2.5 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1 min-h-[36px]"
+            className="px-3 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1 min-h-[44px]"
             style={{
               background: "var(--surface-elevated)",
               color: "var(--text-primary)",
@@ -175,10 +175,10 @@ export const ChatView: React.FC<{
               type="button"
               onClick={() => onDeleteThread(activeThreadId)}
               aria-label="Delete thread"
-              className="p-2 rounded-xl border min-h-[36px]"
+              className="p-2 rounded-xl border min-w-[44px] min-h-[44px] flex items-center justify-center"
               style={{ borderColor: "var(--border)", color: "var(--text-muted)" }}
             >
-              <Trash2 className="w-3.5 h-3.5" />
+              <Trash2 className="w-4 h-4" />
             </button>
           )}
         </div>
@@ -440,7 +440,7 @@ export const LiveView: React.FC<{
 
   return (
     <div
-      className="max-w-4xl mx-auto w-full p-4 space-y-4 overflow-y-auto h-full"
+      className="max-w-6xl mx-auto w-full p-3 sm:p-4 lg:p-6 overflow-y-auto h-full"
       onMouseMove={(e) => {
         if (camEnabled) return;
         const nx = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
@@ -448,195 +448,197 @@ export const LiveView: React.FC<{
         setLookVec({ x: nx, y: ny });
       }}
     >
-      <div className="obsidian-glass-panel rounded-2xl p-5 flex flex-col items-center gap-4 text-center">
-        {/* Top Row: Live Mode & Toggleable Subtitles Switch */}
-        <div className="w-full flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            {(["Voice Stage", "Face-to-Face"] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => setMode(m)}
-                className="px-4 py-1.5 rounded-full text-xs font-bold border min-h-[36px]"
-                style={{
-                  background: mode === m ? "var(--primary)" : "var(--surface-elevated)",
-                  color: mode === m ? "var(--primary-fg)" : "var(--text-secondary)",
-                  borderColor: mode === m ? "var(--primary)" : "var(--border)"
-                }}
-              >
-                {m}
-              </button>
-            ))}
+      <div className="grid grid-cols-1 lg:grid-cols-[1.15fr_0.85fr] gap-4 items-start">
+        <div className="obsidian-glass-panel rounded-2xl p-4 sm:p-5 flex flex-col items-center gap-4 text-center">
+          {/* Top Row: Live Mode & Toggleable Subtitles Switch */}
+          <div className="w-full flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              {(["Voice Stage", "Face-to-Face"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setMode(m)}
+                  className="px-4 py-1.5 rounded-full text-xs font-bold border min-h-[44px]"
+                  style={{
+                    background: mode === m ? "var(--primary)" : "var(--surface-elevated)",
+                    color: mode === m ? "var(--primary-fg)" : "var(--text-secondary)",
+                    borderColor: mode === m ? "var(--primary)" : "var(--border)"
+                  }}
+                >
+                  {m}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onUpdatePrefs({ liveSubtitlesEnabled: !prefs.liveSubtitlesEnabled })}
+              className="px-3.5 py-1.5 rounded-full text-xs font-semibold border flex items-center gap-1.5 min-h-[44px]"
+              style={{
+                background: prefs.liveSubtitlesEnabled ? "var(--surface-elevated)" : "var(--surface)",
+                color: prefs.liveSubtitlesEnabled ? "var(--primary)" : "var(--text-secondary)",
+                borderColor: prefs.liveSubtitlesEnabled ? "var(--primary)" : "var(--border)"
+              }}
+            >
+              <Captions className="w-3.5 h-3.5" />
+              Subtitles: {prefs.liveSubtitlesEnabled ? "ON" : "OFF (Voice Priority)"}
+            </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => onUpdatePrefs({ liveSubtitlesEnabled: !prefs.liveSubtitlesEnabled })}
-            className="px-3.5 py-1.5 rounded-full text-xs font-semibold border flex items-center gap-1.5 min-h-[36px]"
-            style={{
-              background: prefs.liveSubtitlesEnabled ? "var(--surface-elevated)" : "var(--surface)",
-              color: prefs.liveSubtitlesEnabled ? "var(--primary)" : "var(--text-secondary)",
-              borderColor: prefs.liveSubtitlesEnabled ? "var(--primary)" : "var(--border)"
-            }}
-          >
-            <Captions className="w-3.5 h-3.5" />
-            Subtitles: {prefs.liveSubtitlesEnabled ? "ON" : "OFF (Voice Priority)"}
-          </button>
-        </div>
+          <Living3DPortrait
+            phase={phase}
+            accentHex={activeAvatar.primary}
+            secondaryHex={activeAvatar.accent}
+            hairHex={activeAvatar.hairHex}
+            irisHex={activeAvatar.irisHex}
+            camEnabled={camEnabled}
+            lookX={lookVec.x}
+            lookY={lookVec.y}
+            size={212}
+          />
 
-        <Living3DPortrait
-          phase={phase}
-          accentHex={activeAvatar.primary}
-          secondaryHex={activeAvatar.accent}
-          hairHex={activeAvatar.hairHex}
-          irisHex={activeAvatar.irisHex}
-          camEnabled={camEnabled}
-          lookX={lookVec.x}
-          lookY={lookVec.y}
-          size={212}
-        />
+          <AudioWaveVisualizer phase={phase} accentHex={activeAvatar.primary} />
 
-        <AudioWaveVisualizer phase={phase} accentHex={activeAvatar.primary} />
-
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-center gap-2 flex-wrap">
-            <span className="text-xs font-semibold tracking-wider uppercase" style={{ color: "var(--primary)" }}>
-              {activeAvatar.name} • {phase}
-            </span>
-            {camEnabled && (
-              <span
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold"
-                style={{ background: "rgba(16, 185, 129, 0.16)", color: "#10B981" }}
-              >
-                <Eye className="w-3 h-3" /> Eye Contact Active
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-center gap-2 flex-wrap">
+              <span className="text-xs font-semibold tracking-wider uppercase" style={{ color: "var(--primary)" }}>
+                {activeAvatar.name} • {phase}
               </span>
+              {camEnabled && (
+                <span
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold"
+                  style={{ background: "rgba(16, 185, 129, 0.16)", color: "#10B981" }}
+                >
+                  <Eye className="w-3 h-3" /> Eye Contact Active
+                </span>
+              )}
+            </div>
+
+            {prefs.liveSubtitlesEnabled ? (
+              <p className="text-sm max-w-xl" style={{ color: "var(--text-primary)" }}>
+                {lastReply || "Listening ready — speak whenever you'd like."}
+              </p>
+            ) : (
+              <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                Spoken Voice Priority active. Toggle Subtitles above if you want live text displayed.
+              </p>
+            )}
+
+            {voiceNote && (
+              <p className="text-xs mt-1" style={{ color: "var(--warning)" }}>
+                {voiceNote}
+              </p>
             )}
           </div>
 
-          {prefs.liveSubtitlesEnabled ? (
-            <p className="text-sm max-w-xl" style={{ color: "var(--text-primary)" }}>
-              {lastReply || "Listening ready — speak whenever you'd like."}
-            </p>
-          ) : (
-            <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-              Spoken Voice Priority active. Toggle Subtitles above if you want live text displayed.
-            </p>
+          {camEnabled && (
+            <div className="flex flex-col items-center gap-1">
+              <video ref={videoRef} muted className="w-44 h-32 rounded-xl object-cover border" style={{ borderColor: "var(--primary)" }} />
+            </div>
           )}
 
-          {voiceNote && (
-            <p className="text-xs mt-1" style={{ color: "var(--warning)" }}>
-              {voiceNote}
-            </p>
-          )}
-        </div>
+          <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
+            <button
+              type="button"
+              onClick={handleMicToggle}
+              className="px-5 py-3 rounded-2xl font-semibold text-sm flex items-center gap-2 min-h-[48px]"
+              style={{
+                background: phase === "LISTENING" ? "var(--danger)" : "var(--primary)",
+                color: phase === "LISTENING" ? "#FFFFFF" : "var(--primary-fg)"
+              }}
+            >
+              {phase === "LISTENING" ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+              {phase === "LISTENING" ? "Stop Listening" : `Talk (${mode})`}
+            </button>
 
-        {camEnabled && (
-          <div className="flex flex-col items-center gap-1">
-            <video ref={videoRef} muted className="w-44 h-32 rounded-xl object-cover border" style={{ borderColor: "var(--primary)" }} />
+            <button
+              type="button"
+              onClick={() => setCamEnabled((v) => !v)}
+              className="px-4 py-3 rounded-2xl font-semibold text-sm border flex items-center gap-2 min-h-[48px]"
+              style={{
+                borderColor: camEnabled ? "var(--positive)" : "var(--border-bright)",
+                color: camEnabled ? "var(--positive)" : "var(--text-primary)",
+                background: "var(--surface-elevated)"
+              }}
+            >
+              {camEnabled ? <CameraOff className="w-4 h-4" /> : <Camera className="w-4 h-4" />}
+              {camEnabled ? "Turn Off Camera" : "Enable Eye Contact Cam"}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                stopBrowserSpeech();
+                setPhase("IDLE");
+              }}
+              className="px-4 py-3 rounded-2xl text-sm border flex items-center gap-2 min-h-[48px]"
+              style={{ borderColor: "var(--border)", color: "var(--text-secondary)" }}
+            >
+              <VolumeX className="w-4 h-4" /> Stop Speaking
+            </button>
           </div>
-        )}
 
-        <div className="flex flex-wrap items-center justify-center gap-3">
-          <button
-            type="button"
-            onClick={handleMicToggle}
-            className="px-5 py-3 rounded-2xl font-semibold text-sm flex items-center gap-2 min-h-[48px]"
-            style={{
-              background: phase === "LISTENING" ? "var(--danger)" : "var(--primary)",
-              color: phase === "LISTENING" ? "#FFFFFF" : "var(--primary-fg)"
+          {/* Optional typed turn when desired */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleTurn(transcript);
             }}
+            className="w-full max-w-lg flex gap-2 pt-2"
           >
-            {phase === "LISTENING" ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-            {phase === "LISTENING" ? "Stop Listening" : `Talk (${mode})`}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setCamEnabled((v) => !v)}
-            className="px-4 py-3 rounded-2xl font-semibold text-sm border flex items-center gap-2 min-h-[48px]"
-            style={{
-              borderColor: camEnabled ? "var(--positive)" : "var(--border-bright)",
-              color: camEnabled ? "var(--positive)" : "var(--text-primary)",
-              background: "var(--surface-elevated)"
-            }}
-          >
-            {camEnabled ? <CameraOff className="w-4 h-4" /> : <Camera className="w-4 h-4" />}
-            {camEnabled ? "Turn Off Camera" : "Enable Eye Contact Cam"}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              stopBrowserSpeech();
-              setPhase("IDLE");
-            }}
-            className="px-4 py-3 rounded-2xl text-sm border flex items-center gap-2 min-h-[48px]"
-            style={{ borderColor: "var(--border)", color: "var(--text-secondary)" }}
-          >
-            <VolumeX className="w-4 h-4" /> Stop Speaking
-          </button>
+            <input
+              type="text"
+              value={transcript}
+              onChange={(e) => setTranscript(e.target.value)}
+              placeholder="Optional message..."
+              className="flex-1 rounded-xl px-3 py-2 text-sm border bg-transparent outline-none min-h-[44px]"
+              style={{ borderColor: "var(--border)", color: "var(--text-primary)" }}
+            />
+            <button
+              type="submit"
+              className="px-4 py-2 rounded-xl text-sm font-semibold min-h-[44px]"
+              style={{ background: "var(--tertiary)", color: "#FFFFFF" }}
+            >
+              Speak
+            </button>
+          </form>
         </div>
 
-        {/* Optional typed turn when desired */}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void handleTurn(transcript);
-          }}
-          className="w-full max-w-lg flex gap-2 pt-2"
-        >
-          <input
-            type="text"
-            value={transcript}
-            onChange={(e) => setTranscript(e.target.value)}
-            placeholder="Optional message..."
-            className="flex-1 rounded-xl px-3 py-2 text-sm border bg-transparent outline-none min-h-[44px]"
-            style={{ borderColor: "var(--border)", color: "var(--text-primary)" }}
-          />
-          <button
-            type="submit"
-            className="px-4 py-2 rounded-xl text-sm font-semibold min-h-[44px]"
-            style={{ background: "var(--tertiary)", color: "#FFFFFF" }}
-          >
-            Speak
-          </button>
-        </form>
-      </div>
-
-      {/* 8 Companion Personas */}
-      <div className="obsidian-glass-panel rounded-2xl p-4 space-y-3">
-        <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: "var(--primary)" }}>
-          Companion Look & Presence
-        </h3>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-          {CYBER_AVATARS.map((av) => {
-            const active = av.id === selectedAvatarId;
-            return (
-              <button
-                key={av.id}
-                type="button"
-                onClick={() => setSelectedAvatarId(av.id)}
-                className="p-2.5 rounded-xl border text-left transition-all min-h-[48px]"
-                style={{
-                  background: active ? "var(--surface-elevated)" : "var(--surface)",
-                  borderColor: active ? "var(--primary)" : "var(--border)"
-                }}
-              >
-                <div className="flex items-center gap-2">
-                  <span
-                    className="w-3 h-3 rounded-full shrink-0"
-                    style={{ background: `linear-gradient(135deg, ${av.primary}, ${av.accent})` }}
-                  />
-                  <span className="text-xs font-semibold truncate" style={{ color: "var(--text-primary)" }}>
-                    {av.name}
-                  </span>
-                </div>
-                <p className="text-[11px] truncate mt-0.5" style={{ color: "var(--text-secondary)" }}>
-                  {av.archetype}
-                </p>
-              </button>
-            );
-          })}
+        {/* 8 Companion Personas */}
+        <div className="obsidian-glass-panel rounded-2xl p-4 space-y-3">
+          <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: "var(--primary)" }}>
+            Companion Look & Presence
+          </h3>
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-2.5">
+            {CYBER_AVATARS.map((av) => {
+              const active = av.id === selectedAvatarId;
+              return (
+                <button
+                  key={av.id}
+                  type="button"
+                  onClick={() => setSelectedAvatarId(av.id)}
+                  className="p-2.5 rounded-xl border text-left transition-all min-h-[48px]"
+                  style={{
+                    background: active ? "var(--surface-elevated)" : "var(--surface)",
+                    borderColor: active ? "var(--primary)" : "var(--border)"
+                  }}
+                >
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="w-3 h-3 rounded-full shrink-0"
+                      style={{ background: `linear-gradient(135deg, ${av.primary}, ${av.accent})` }}
+                    />
+                    <span className="text-xs font-semibold truncate" style={{ color: "var(--text-primary)" }}>
+                      {av.name}
+                    </span>
+                  </div>
+                  <p className="text-[11px] truncate mt-0.5" style={{ color: "var(--text-secondary)" }}>
+                    {av.archetype}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
     </div>

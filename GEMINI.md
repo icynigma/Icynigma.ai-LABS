@@ -1,18 +1,19 @@
 # Icynigma.ai — Project Guide (`GEMINI.md`)
 
 ## Overview
-**Icynigma.ai** (`applicationId = "com.aistudio.icynigma.rxk9qv"`, `namespace = "com.example"`) is a Kotlin + Jetpack Compose (Material 3) Android AI platform combining:
-- **Main 5-Tab Workspace**: `Chat`, `Live` (`NIGMA-01` turn-based & `FLOW DUPLX` full-duplex voice/vision), `Models` (Zero-URL Ollama + Free Cloud Tier + Loci `.gguf`), `Memory` (Vault facts, AI Session Memories, sandboxed Rogue Files), and `Settings`.
-- **ControlRoom (`com.example.controlroom`)**: Open-Jarvis-inspired Android UI automation side module featuring `ControlRoomAccessibilityService`, an interactive `ControlRoomSimulator` fallback, `AgentActionEngine`, and a local Room SQLite Graphify state database (`ControlRoomGraphDatabase`), also accessible via `/control` and `/controlroom` in Chat.
+**Icynigma.ai** (`applicationId = "com.aistudio.icynigma.rxk9qv"`, `namespace = "com.example"`) is a Kotlin + Jetpack Compose (Material 3) Android AI platform + `web-app/` React 19 companion combining:
+- **Main 5-Tab Workspace**: `Chat`, `Live` (`NIGMA-01` turn-based & `FLOW DUPLX` full-duplex voice/vision), `Models` (Zero-URL Ollama + Free Cloud Tier + Loci `.gguf`), `Memory` (Vault facts & AI Session Memories), and `Settings` (Themes, Universal API Hub, Speech Synthesis controls, Firebase Cloud Sync/Restore, and MCP connectors).
+- **Linux Terminal Bridge (`com.example.terminal`)**: Non-intrusive developer terminal workspace unlocked via Icynigma Hacker mode or `/terminal`, `/sh`, `!cmd`, supporting local service daemons (`ollama`, `llama-server`, `tor`), port probing, and direct app endpoint bindings.
+- **Firebase Cloud Restore & AI Logic (`com.example.firebase`)**: Google Sign-In (`CredentialManager`) + App Check + Firestore (`R.string.firestore_database_id`) bounded pagination, batched sync, and automatic restore-on-sign-in.
 
 ---
 
 ## Tech Stack & Build Configuration
 - **Language / UI**: Kotlin (`2.4.21`), Jetpack Compose (BOM `2024.09.00`), Material 3, Navigation Compose (`2.8.9`)
 - **AGP / SDK**: AGP `9.1.1`, `minSdk = 24`, `compileSdk = 36`, `targetSdk = 36`, Java `11`
-- **Persistence & Background Work**: Room (`2.7.0` with KSP `2.3.5`), Jetpack DataStore Preferences (`1.1.7`), WorkManager (`2.12.0` + `work-testing`)
-- **AI / Networking / Media**: Firebase AI Logic (`firebase-ai`, App Check debug/reCAPTCHA), OkHttp (`4.10.0`), Coil (`2.7.0`), CameraX (`1.5.0`), Android `TextToSpeech` & `SpeechRecognizer`
-- **Testing**: JUnit4 (`4.13.2`), Robolectric (`4.16.1`, offline cache configured in `app/build.gradle.kts` under `sdk = [36]`), Compose UI Test
+- **Persistence & Cloud**: Room (`2.7.0` with KSP `2.3.5`), Jetpack DataStore Preferences (`1.1.7`), Firebase Firestore (`35.1.0` BoM), Firebase Auth + Credential Manager
+- **AI / Networking / Media**: Firebase AI Logic (`firebase-ai`, App Check debug/reCAPTCHA), OkHttp (`4.10.0`), Coil (`2.7.0`), CameraX (`1.5.0`), Android `TextToSpeech` (rate, pitch, voice picker) & `SpeechRecognizer`
+- **Testing**: JUnit4 (`4.13.2`), Robolectric (`4.16.1`, offline cache configured in `app/build.gradle.kts` under `sdk = [36]`), Compose UI Test, plus Firestore Emulator suite (`firestore.test.js`) and Web Vitest (`web-app/`).
 
 ### Build & Test Commands
 > **Important**: Always invoke `gradle` directly — **never** `./gradlew` or `gradlew`. Do **not** run `compile_applet` and `gradle` concurrently.
@@ -27,20 +28,19 @@
 ---
 
 ## Package Structure (`app/src/main/java/com/example/`)
-- `MainActivity.kt` — Edge-to-edge host, theme-aware system bar styling, `IcynigmaNavGraph` routing (`chat`, `live`, `models`, `memory`, `settings`, `controlroom`), global sheets (`ImeAuthSheet`, `FaceEvolutionSheet`).
+- `MainActivity.kt` — Edge-to-edge host, theme-aware system bar styling, `IcynigmaNavGraph` routing (`chat`, `live`, `models`, `memory`, `settings`, `terminal`), global sheets (`ImeAuthSheet`, `FaceEvolutionSheet`).
 - `ui/`
-  - `AppViewModel.kt` — Central MVVM state orchestrator (`AppUiState`, Room prompt template CRUD, slash commands `/oracle`, `/rogue`, `/forge`, `/eye`, `/pulse`, `/auto`, `/council`, `/control`, `/controlroom`, `/bpm`, `/key`, `/tap`, `/remember`, `/memories`, `/forget`, `/read`, `/mcp`, `/save`, `/new`, `/doctor`, `/help`).
-  - `base/ObsidianScaffold.kt` — Adaptive `NavigationBar` / `NavigationRail`, `ObsidianPanel` (3D specular glass border), `ObsidianSectionHeader`.
-  - `theme/` (`Color.kt`, `Theme.kt`, `Type.kt`) — 4 theme presets + Hacker terminal theme + `LocalIcynigmaGlassTokens`.
-  - `screens/` — `ChatScreen.kt`, `LiveScreen.kt`, `ModelsScreen.kt`, `MemoryScreen.kt`, `SettingsScreen.kt`.
+  - `AppViewModel.kt` — Central MVVM state orchestrator (`AppUiState`, Room prompt template CRUD, Firebase cloud restore & batched sync, TTS voice/rate/pitch controls, slash commands `/oracle`, `/rogue`, `/forge`, `/eye`, `/pulse`, `/auto`, `/council`, `/terminal`, `/sh`, `/bpm`, `/key`, `/tap`, `/remember`, `/memories`, `/forget`, `/read`, `/mcp`, `/new`, `/doctor`, `/help`).
+  - `base/ObsidianScaffold.kt` — Adaptive `NavigationBar` / `NavigationRail`, `ObsidianPanel` (3D specular glass border), `adaptiveItemPair` / `adaptiveGridItems` responsive 2-column helpers, and `ObsidianSectionHeader`.
+  - `theme/` (`Color.kt`, `Theme.kt`, `Type.kt`) — 4 Liquid Glass themes + Hacker terminal theme + `LocalIcynigmaGlassTokens`.
+  - `screens/` — `ChatScreen.kt`, `LiveScreen.kt`, `ModelsScreen.kt`, `MemoryScreen.kt`, `SettingsScreen.kt`, `TerminalScreen.kt`.
   - `components/` — `BrandArtwork.kt`, `IcynigmaFlowStage.kt`, `AvatarStateContainer.kt`, `CameraXVisionDialog.kt`, `ImeAuthSheet.kt`, `FaceEvolutionSheet.kt`, `SavedPromptTemplatesSheet.kt`, `AdaptiveIdlePromptStage.kt`, `IdlePromptAlienAnimation.kt`, `IdlePromptMiniScenes.kt`, `AudioFrequencyWaveVisualizer.kt`.
 - `domain/` — `HybridAiRouter.kt`, `FrostbiteCrew.kt`, `FrostbiteStudio.kt`, `FaceEvolutionEngine.kt`, `LocalOfflineAgentEngine.kt`, `Models.kt`.
 - `data/`
   - `local/` — `IcynigmaDatabase.kt` (v5 with `MIGRATION_4_5`), `Entities.kt`, `Daos.kt`, `IcynigmaRepository.kt`, `SettingsStore.kt`, `LociLocalModelManager.kt`.
-  - `remote/` — `OllamaClient.kt`, `GeminiFallbackClient.kt`, `FreeCloudLlmClient.kt`, `WebSearchAndMcpClient.kt`, `RogueWorkspaceManager.kt`.
-- `controlroom/` — `ControlRoomScreen.kt`, `ControlRoomViewModel.kt`, `data/` (`ControlRoomGraphDatabase.kt`, `GraphifyEntities.kt`, `GraphifyDao.kt`, `GraphifyRepository.kt`), `domain/` (`AgentActionEngine.kt`, `ControlRoomCoordinator.kt`), `service/` (`ControlRoomAccessibilityService.kt`, `ControlRoomSimulator.kt`).
-- `sync/` — `GraphifyDataSynchronizer.kt`, `DataSyncWorker.kt` (WorkManager 15m periodic + reactive bidirectional sync between `IcynigmaDatabase` and `ControlRoomGraphDatabase`).
-- `camera/`, `voice/`, `firebase/` — CameraX telemetry/capture (`CameraXVisionManager.kt`), duplex voice/TTS (`VoiceAndTtsEngine.kt`, `AndroidTtsService.kt`), App Check (`AppCheckConfig.kt`).
+  - `remote/` — `OllamaClient.kt`, `GeminiFallbackClient.kt`, `FreeCloudLlmClient.kt`, `WebSearchAndMcpClient.kt`.
+- `terminal/` — `LinuxTerminalEngine.kt` (built-in commands, daemon controllers, loopbacks for Ollama & llama-server, Tor SOCKS5 status).
+- `audio/`, `camera/`, `voice/`, `firebase/` — Sound feedback, CameraX telemetry/capture (`CameraXVisionManager.kt`), duplex voice/TTS (`VoiceAndTtsEngine.kt`, `AndroidTtsService.kt`), App Check (`AppCheckConfig.kt`), Google Auth (`GoogleAuthManager.kt`), and `FirestoreCloudRepository.kt`.
 
 ---
 

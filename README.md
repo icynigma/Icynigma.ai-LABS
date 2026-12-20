@@ -1,51 +1,34 @@
-# Icynigma.ai [R.I] Systems v2.1 FROSTBITE — Android AI, ControlRoom & CodeReddit
+# Icynigma.ai — Android & Web AI Platform
 
-**Icynigma.ai** (`applicationId = com.aistudio.icynigma.rxk9qv`, `namespace = com.example`) is a Kotlin + Jetpack Compose (Material 3) Android AI platform built around a 5-tab workspace, hybrid local/cloud/offline AI routing, full-duplex voice & CameraX vision, an Open-Jarvis-inspired Android automation side module (**ControlRoom**), an IDE-styled developer community browser (**CodeReddit**), and a **WorkManager `DataSyncWorker`** that keeps Room Graphify memory synchronized bidirectionally between Icynigma.ai Core and ControlRoom.
+**Icynigma.ai** (`applicationId = com.aistudio.icynigma.rxk9qv`, `namespace = com.example`) is a Kotlin + Jetpack Compose (Material 3) Android AI platform paired with a cross-device React 19 + Vite 6 + Tailwind CSS v4 Web Edition (`web-app/`). It combines a 5-tab adaptive workspace, hybrid local/cloud/offline AI routing, full-duplex voice & CameraX vision, saved Room prompt templates, Firebase Firestore cloud restore & batched sync, speech synthesis tuning, and an integrated Linux Terminal workspace (`terminal`).
 
 ---
 
 ## Key Capabilities
 
-1. **5-Tab Primary Workspace (Visual Layout Preserved)**
-   - **Chat**: Multi-thread conversations, 5-Mind R.I Crew Switchboard (`/oracle`, `/rogue`, `/forge`, `/eye`, `/pulse`, `/auto`, `/council`), slash commands, Studio math (`/bpm`, `/key`, `/tap`), attachments, CameraX snapshot analysis, and clickable web/MCP traces.
-   - **Live**: `NIGMA-01` turn-based voice loop and `FLOW DUPLX` full-duplex mode with hands-free barge-in, RMS waveform visualization, CameraX vision luma telemetry, and `FaceEvolutionEngine` custom AI portrait generation.
-   - **Models**: Zero-URL Ollama discovery (Cloud / LAN / Localhost), Free Cloud LLMs (Firebase AI Logic Gemini, Pollinations, OpenRouter `:free`, Groq Free), and local **Loci** `.gguf` model catalog & offline runtime.
-   - **Memory**: Persistent **Vault** pinned facts (`memory_facts`), thread-scoped **AI Session Memories** (`ai_session_memories`), and sandboxed **Rogue Workspace** markdown/code files.
-   - **Settings**: 4 full-app **Liquid Glass 3D** theme presets, IME Account switcher, Ollama / ElevenLabs / OpenRouter / Groq config, MCP & REST tool connectors, and entry cards for **ControlRoom** and **CodeReddit**.
+1. **Adaptive 5-Tab Workspace (Mobile & Tablet/Desktop Multi-Column)**
+   - **Chat**: Multi-thread conversations, 5-Mind R.I Crew Switchboard (`/oracle`, `/rogue`, `/forge`, `/eye`, `/pulse`, `/auto`, `/council`), swipeable **Saved Prompt Templates** bottom sheet (presets + custom create/edit/delete backed offline in Room), in-bar adaptive idle animations, Studio math (`/bpm`, `/key`, `/tap`), attachments, and CameraX snapshot analysis.
+   - **Live**: `NIGMA-01` turn-based voice loop and `FLOW DUPLX` full-duplex mode with hands-free barge-in, 32-band RMS audio frequency visualizer, CameraX vision luma telemetry, and `FaceEvolutionEngine` custom AI portrait generation.
+   - **Models**: Zero-URL Ollama discovery (Cloud / LAN / Localhost), Free Cloud LLMs (Firebase AI Logic Gemini via App Check, Pollinations, OpenRouter `:free`, Groq Free), Universal Drop-In API Hub, and local **Loci** `.gguf` model catalog & offline runtime. Responsive 2-column grid on tablets and wide displays.
+   - **Memory**: Account-isolated **Vault** pinned facts (`memory_facts`) and thread-scoped **AI Session Memories** (`ai_session_memories`), starting clean-slate per profile with organic preference extraction.
+   - **Settings**: 4 **Liquid Glass 3D** theme presets + **Icynigma Hacker** CLI mode (5-tap unlock), **Speech Synthesis** controls (rate `0.6x–2.0x`, pitch `0.7x–1.4x`, system voice picker, `Reset 1.0x`, `Test Voice / Stop`), **Firebase Cloud & AI Logic** (Google Sign-In, automatic restore-on-sign-in, manual `Restore` & `Sync` buttons), Universal Drop-In API Hub, Tor SOCKS5 routing toggle, and MCP/REST tool connectors.
 
-2. **ControlRoom Side Module (`com.example.controlroom`)**
-   - Guided Accessibility setup card (`ControlRoomAccessibilityService`) with a safe **Interactive Fallback Simulator** when Accessibility permission is off.
-   - 3-tier Autonomous Task Planner (`Ollama` → `Firebase AI Logic` → `Loci Offline Deterministic`) wired to both the ControlRoom UI and Chat `/control <task>`.
-   - Dedicated **Room SQLite Graphify** database (`controlroom_graphify.db`: `graph_nodes`, `graph_edges`, `automation_tasks`, `screen_snapshots`).
+2. **Firebase AI Logic, Firestore Cloud Restore & Zero-Trust Rules**
+   - Uses bounded queries, cursor pagination (`FirestorePage<T>`), chunked `WriteBatch` commits, and session sync digests (`FirestoreCloudRepository`).
+   - Restores cloud `UserProfile` preferences, custom `PromptTemplate`s, and `MemoryFact`s on sign-in with idempotent case-insensitive deduplication into Room & DataStore.
+   - Verified zero-trust `/users/{userId}/...` security rules (`firestore.rules`, `firestore.indexes.json`, `firestore.test.js`).
 
-3. **Bidirectional `DataSyncWorker` (`com.example.sync`)**
-   - Periodically (every 15 minutes via WorkManager) and reactively (on task completion, checkpoint save, or Vault memory updates) synchronizes `IcynigmaDatabase` and `ControlRoomGraphDatabase` idempotently with anti-echo provenance tags (`icynigma_sync` vs. `ControlRoom Sync`).
+3. **Linux Terminal Workspace (`com.example.terminal` / `TerminalView`)**
+   - Accessible from Settings or Chat (`/terminal`, `/sh`, `!cmd`), offering built-in Linux utilities, service daemons (`ollama serve`, `llama-server`, `tor`), port probing, and one-tap app endpoint bindings.
 
-4. **CodeReddit Side Module (`com.example.codereddit`)**
-   - Non-breaking IDE-styled Reddit browser (`r/programming`, `r/androiddev`, `r/LocalLLaMA`, `r/rust`, `r/kotlin`, etc.) formatting threads & comment trees as syntax-like code buffers with automatic offline JSON caching in `filesDir/codereddit_cache/`.
-
-5. **4 Universal Liquid Glass 3D Themes**
-   - `void_obsidian` (Dark default), `cryo_frost_glass` (Light), `solar_amber_forge` (Dark), `alabaster_jade_prism` (Light) — applied across all 5 tabs, ControlRoom, CodeReddit, dialogs, and bottom sheets.
-
----
-
-## Documentation Index
-
-- **[docs/MANUS_WEB_APP_MASTER_GUIDE.md](docs/MANUS_WEB_APP_MASTER_GUIDE.md)** & **[docs/ICYNIGMA_MANUS_WEB_APP_MASTER_GUIDE.pdf](docs/ICYNIGMA_MANUS_WEB_APP_MASTER_GUIDE.pdf)** — Complete Manus Web App Master Guide & Upgrade Prompt in Markdown and formatted PDF (regenerate PDF via `python3 scripts/generate_docs_pdf.py`).
-- **[docs/ARCHITECTURE_AND_FEATURES.md](docs/ARCHITECTURE_AND_FEATURES.md)** — Complete architecture, AI routing, schemas, Graphify `DataSyncWorker` internals, theming, permissions, and testing guide.
-- **[docs/CONTROLROOM_AND_CODEREDDIT.md](docs/CONTROLROOM_AND_CODEREDDIT.md)** — Detailed specification for ControlRoom automation, Graphify memory sync, and CodeReddit offline/online IDE module.
-- **[docs/MANUS_UPGRADE_PROMPT.md](docs/MANUS_UPGRADE_PROMPT.md)** — Comprehensive, regression-proof prompt for **Manus** to upgrade an existing app build with every feature in this release without breaking anything.
-- **[docs/GIT_AND_GITHUB_SYNC_GUIDE.md](docs/GIT_AND_GITHUB_SYNC_GUIDE.md)** — Git repository, GitHub remote configuration, ZIP release packaging, and push instructions (`scripts/push_to_github.sh`).
-- **[GEMINI.md](GEMINI.md)** — AI coding assistant workspace guide & build invariants.
+4. **4 Universal Liquid Glass 3D Themes**
+   - `void_obsidian` (Dark default), `cryo_frost_glass` (Light), `solar_amber_forge` (Dark), `alabaster_jade_prism` (Light) — applied across Android Composables and Web CSS custom properties.
 
 ---
 
 ## Web App Edition (`web-app/`)
 
-A complete React 19 + Vite 6 + Tailwind CSS v4 web counterpart lives in `web-app/` for Manus web deployments and desktop/mobile browser access:
-- **5-Tab Shell + Side Modules**: Desktop Navigation Rail & mobile bottom bar (`Chat`, `Live`, `Models`, `Memory`, `Settings`) plus non-breaking `ControlRoom` and `CodeReddit` side workspaces.
-- **Browser Equivalents**: IndexedDB (`IcynigmaCoreStore` + `ControlRoomGraphStore`), `WebDataSyncWorker` bidirectional idempotent sync (15m + events), Web Speech API voice + WebRTC webcam telemetry, `WebControlRoomSimulator`, and CodeReddit with offline cache + live Module Health Audit.
-- **Universal 4-Theme Liquid Glass 3D CSS**: `void_obsidian`, `cryo_frost_glass`, `solar_amber_forge`, `alabaster_jade_prism`.
+A React 19 + Vite 6 + Tailwind CSS v4 counterpart designed for mobile Safari/Chrome, tablets, and desktop browsers (`100dvh`, `viewport-fit=cover`, safe-area insets, anti-zoom `16px` mobile inputs, adaptive multi-column grids, IndexedDB persistence, Web Speech rate/pitch/voice picker & test playback, and WebRTC webcam telemetry).
 
 ```bash
 # Verify & build Web App Edition
@@ -57,17 +40,31 @@ npm --prefix web-app run build
 
 ---
 
-## Quick Build & Verification (Android)
+## Documentation Index
 
-> Always invoke `gradle` directly (not `./gradlew`).
+- **[docs/ARCHITECTURE_AND_FEATURES.md](docs/ARCHITECTURE_AND_FEATURES.md)** — Live Android & Web architecture, schemas, AI routing, speech synthesis, theming, and test guide.
+- **[docs/GIT_AND_GITHUB_SYNC_GUIDE.md](docs/GIT_AND_GITHUB_SYNC_GUIDE.md)** — Git workflow, GitHub release publishing (`scripts/push_to_github.sh`), and Gitea mirroring (`scripts/mirror_to_gitea.sh`).
+- **[docs/MANUS_WEB_APP_MASTER_GUIDE.md](docs/MANUS_WEB_APP_MASTER_GUIDE.md)** & **[docs/MANUS_UPGRADE_PROMPT.md](docs/MANUS_UPGRADE_PROMPT.md)** — Reference deployment specification and upgrade prompt for `web-app/`.
+- **[docs/CONTROLROOM_AND_CODEREDDIT.md](docs/CONTROLROOM_AND_CODEREDDIT.md)** — Archival notice for removed legacy side modules (`controlroom` / `codereddit`).
+- **[GEMINI.md](GEMINI.md)** — AI coding assistant workspace guide & build invariants.
+
+---
+
+## Quick Build & Verification (Android & Firebase)
+
+> Always invoke `gradle` directly (not `./gradlew`). Never run `compile_applet` and `gradle` concurrently.
 
 ```bash
-# Run all 30 JVM unit, Robolectric Compose UI, and WorkManager tests
+# Run Android unit & Robolectric Compose UI tests
 gradle :app:testDebugUnitTest
 
-# Build debug APK
+# Build Android debug APK
 gradle assembleDebug
 
-# Push to your GitHub remote once configured
+# Run Firestore security rules emulator tests
+firebase emulators:exec --only firestore --project demo-no-project "node --test firestore.test.js"
+
+# Push main + tags to GitHub or mirror to Gitea
 bash scripts/push_to_github.sh https://github.com/inomokgoko/Icynigma.ai-LABS.git
+bash scripts/mirror_to_gitea.sh https://<gitea-host>/<owner>/Icynigma.ai-LABS.git
 ```

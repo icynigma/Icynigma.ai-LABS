@@ -32,7 +32,10 @@ class FirestoreCloudSchemaTest {
             hackerThemeEnabled = true,
             webSearchEnabled = false,
             voiceAutoSpeak = true,
-            geminiFallbackEnabled = true
+            geminiFallbackEnabled = true,
+            ttsSpeechRate = 3.5, // clamped to 2.0
+            ttsPitch = 0.2, // clamped to 0.7
+            ttsVoiceName = "  en-us-x-sfg-local  "
         )
 
         val createMap = profileNoEmail.toCreateMap("uid_123")
@@ -41,12 +44,18 @@ class FirestoreCloudSchemaTest {
         assertEquals("uid_123", createMap["userId"])
         assertEquals(8L, createMap["avatarId"])
         assertEquals("void_obsidian", createMap["themePresetId"])
+        assertEquals(2.0, createMap["ttsSpeechRate"] as Double, 0.001)
+        assertEquals(0.7, createMap["ttsPitch"] as Double, 0.001)
+        assertEquals("en-us-x-sfg-local", createMap["ttsVoiceName"])
         assertTrue(createMap["createdAt"] is FieldValue)
         assertTrue(createMap["updatedAt"] is FieldValue)
 
         val updateMap = profileNoEmail.toUpdateMap()
         assertFalse(updateMap.containsKey("userId"))
         assertFalse(updateMap.containsKey("createdAt"))
+        assertEquals(2.0, updateMap["ttsSpeechRate"] as Double, 0.001)
+        assertEquals(0.7, updateMap["ttsPitch"] as Double, 0.001)
+        assertEquals("en-us-x-sfg-local", updateMap["ttsVoiceName"])
         assertTrue(updateMap["updatedAt"] is FieldValue)
     }
 
@@ -158,7 +167,12 @@ class FirestoreCloudSchemaTest {
         assertEquals("doc_0", FirestoreCloudSchema.toSafeDocId("!!!", -5L))
 
         val mapped = FirestoreCloudSchema.profileFromPrefs(
-            prefs = AppPreferences(themePresetId = "cryo_frost_glass"),
+            prefs = AppPreferences(
+                themePresetId = "cryo_frost_glass",
+                ttsSpeechRate = 1.25f,
+                ttsPitch = 0.9f,
+                ttsVoiceName = "en-gb-voice"
+            ),
             ownerUid = "uid_1",
             displayName = "Operator",
             email = "op@example.com",
@@ -167,6 +181,9 @@ class FirestoreCloudSchemaTest {
         assertEquals("cryo_frost_glass", mapped.themePresetId)
         assertEquals("op@example.com", mapped.email)
         assertEquals(4L, mapped.avatarId)
+        assertEquals(1.25, mapped.ttsSpeechRate, 0.001)
+        assertEquals(0.9, mapped.ttsPitch, 0.001)
+        assertEquals("en-gb-voice", mapped.ttsVoiceName)
 
         val d1 = FirestoreCloudSchema.computeSyncDigest("uid_1", mapped, emptyList(), emptyList())
         val d2 = FirestoreCloudSchema.computeSyncDigest("uid_1", mapped, emptyList(), emptyList())
@@ -176,7 +193,14 @@ class FirestoreCloudSchemaTest {
             emptyList(),
             emptyList()
         )
+        val d4 = FirestoreCloudSchema.computeSyncDigest(
+            "uid_1",
+            mapped.copy(ttsVoiceName = "en-au-voice"),
+            emptyList(),
+            emptyList()
+        )
         assertEquals(d1, d2)
         assertNotEquals(d1, d3)
+        assertNotEquals(d1, d4)
     }
 }

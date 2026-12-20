@@ -27,7 +27,12 @@ import {
   routeWebChatPrompt,
   type OllamaModelTag
 } from "./services/aiRouter";
-import { speakBrowserText } from "./services/webSpeechAndCam";
+import {
+  speakBrowserText,
+  stopBrowserSpeech,
+  subscribeBrowserVoices,
+  type BrowserVoiceOption
+} from "./services/webSpeechAndCam";
 import { playWebRouteSwitch } from "./services/webSoundEffects";
 import { ChatView, LiveView } from "./components/ChatAndLiveViews";
 import { MemoryView, ModelsView, SettingsView } from "./components/ModelsMemorySettingsViews";
@@ -61,6 +66,8 @@ export const App: React.FC = () => {
 
   const [discoveredModels, setDiscoveredModels] = useState<OllamaModelTag[]>([]);
   const [isScanningOllama, setIsScanningOllama] = useState(false);
+  const [availableVoices, setAvailableVoices] = useState<BrowserVoiceOption[]>([]);
+  const [isSpeakingTts, setIsSpeakingTts] = useState(false);
 
   const activeHandle = prefs.activeAccountHandle || "guest";
 
@@ -118,6 +125,8 @@ export const App: React.FC = () => {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeHandle]);
+
+  useEffect(() => subscribeBrowserVoices(setAvailableVoices), []);
 
   const updatePrefs = (patch: Partial<AppPreferences>) => {
     setPrefs((prev) => ({ ...prev, ...patch }));
@@ -257,7 +266,11 @@ export const App: React.FC = () => {
       });
       await refreshAllState(tid);
       if (prefs.chatAutoSpeak) {
-        speakBrowserText(res.reply);
+        speakBrowserText(res.reply, {
+          rate: prefs.ttsSpeechRate,
+          pitch: prefs.ttsPitch,
+          voiceURI: prefs.ttsVoiceURI
+        });
       }
     } finally {
       setIsGenerating(false);
@@ -275,10 +288,10 @@ export const App: React.FC = () => {
   const isPrimaryTab = navItems.some((n) => n.route === route);
 
   return (
-    <div className="icynigma-backdrop h-screen w-screen flex flex-col md:flex-row overflow-hidden">
+    <div className="icynigma-backdrop h-[100dvh] w-full flex flex-col md:flex-row overflow-hidden safe-x">
       {/* Desktop Navigation Rail */}
       <aside
-        className="hidden md:flex flex-col items-center py-5 px-2.5 gap-3 border-r z-20"
+        className="hidden md:flex flex-col items-center py-5 px-2.5 gap-3 border-r z-20 safe-top safe-bottom"
         style={{ background: "var(--surface)", borderColor: "var(--border)" }}
       >
         <div
@@ -329,7 +342,13 @@ export const App: React.FC = () => {
             }}
             onSelectCrew={setLockedCrewId}
             onSendPrompt={(text, img) => void handleSendChat(text, img)}
-            onSpeakText={(txt) => speakBrowserText(txt)}
+            onSpeakText={(txt) =>
+              speakBrowserText(txt, {
+                rate: prefs.ttsSpeechRate,
+                pitch: prefs.ttsPitch,
+                voiceURI: prefs.ttsVoiceURI
+              })
+            }
             onOpenTerminal={() => navigateTo("terminal")}
           />
         )}
@@ -365,7 +384,18 @@ export const App: React.FC = () => {
               await refreshAllState(activeThreadId);
               return res.reply;
             }}
-            onSpeakText={(txt, done) => speakBrowserText(txt, done)}
+            onSpeakText={(txt, done) => {
+              if (!prefs.voiceAutoSpeak) {
+                done();
+                return;
+              }
+              speakBrowserText(txt, {
+                rate: prefs.ttsSpeechRate,
+                pitch: prefs.ttsPitch,
+                voiceURI: prefs.ttsVoiceURI,
+                onEnd: done
+              });
+            }}
           />
         )}
 
@@ -421,8 +451,27 @@ export const App: React.FC = () => {
           <SettingsView
             prefs={prefs}
             connectors={connectors}
+            availableVoices={availableVoices}
+            isSpeakingTts={isSpeakingTts}
             onSelectTheme={(id: ThemePresetId) => updatePrefs({ themePresetId: id })}
             onUpdatePrefs={updatePrefs}
+            onTestTts={() => {
+              setIsSpeakingTts(true);
+              speakBrowserText(
+                "Icynigma neural voice calibration ready. Rate and pitch settings are active.",
+                {
+                  rate: prefs.ttsSpeechRate,
+                  pitch: prefs.ttsPitch,
+                  voiceURI: prefs.ttsVoiceURI,
+                  onStart: () => setIsSpeakingTts(true),
+                  onEnd: () => setIsSpeakingTts(false)
+                }
+              );
+            }}
+            onStopTts={() => {
+              stopBrowserSpeech();
+              setIsSpeakingTts(false);
+            }}
             onAddConnector={async (name, url) => {
               await coreStore.saveMcpConnector({
                 name,
@@ -469,7 +518,7 @@ export const App: React.FC = () => {
       {/* Mobile Bottom Navigation Bar */}
       {isPrimaryTab && (
         <nav
-          className="md:hidden flex items-center justify-around py-1.5 px-2 border-t z-20"
+          className="md:hidden flex items-center justify-around py-1.5 px-2 border-t z-20 safe-bottom"
           style={{ background: "var(--surface)", borderColor: "var(--border)" }}
         >
           {navItems.map((item) => {

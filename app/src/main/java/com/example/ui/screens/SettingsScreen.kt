@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -26,7 +27,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -84,6 +84,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.data.local.McpConnectorEntity
@@ -92,6 +93,8 @@ import com.example.ui.theme.SignalEmerald
 import com.example.ui.AppUiState
 import com.example.ui.base.ObsidianPanel
 import com.example.ui.base.ObsidianSectionHeader
+import com.example.ui.base.adaptiveGridItems
+import com.example.ui.base.adaptiveItemPair
 import com.example.ui.components.AvatarStatesContainer
 import com.example.ui.components.CyberAvatarPortrait
 import com.example.domain.NigmaLiveState
@@ -117,6 +120,8 @@ fun SettingsScreen(
     onToggleVoiceAutoSpeak: (Boolean) -> Unit,
     onToggleChatAutoSpeak: (Boolean) -> Unit,
     onUpdateTtsSettings: (rate: Float, pitch: Float) -> Unit,
+    onSelectTtsVoice: (String) -> Unit = {},
+    onResetTtsSettings: () -> Unit = {},
     onTestTts: () -> Unit,
     onStopTts: () -> Unit,
     onSaveElevenLabs: (apiKey: String, voiceId: String) -> Unit,
@@ -152,6 +157,7 @@ fun SettingsScreen(
     onGoogleAuthError: (String) -> Unit = {},
     onGoogleSignedOut: () -> Unit = {},
     onSyncFirebaseCloud: () -> Unit = {},
+    onRestoreFirebaseCloud: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -236,15 +242,17 @@ fun SettingsScreen(
         )
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
+        val isWide = maxWidth >= 760.dp
+        val panelMaxWidth = if (isWide) Dp.Unspecified else 760.dp
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 760.dp),
+                .widthIn(max = if (isWide) 1160.dp else 760.dp),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -283,208 +291,221 @@ fun SettingsScreen(
                 }
             }
 
-            // IME Account Identity Card
-            item {
-                ObsidianPanel {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            val acc = state.activeAccount
-                            if (acc != null) {
-                                CyberAvatarPortrait(avatarId = acc.avatarId, modifier = Modifier.size(48.dp))
-                                Column {
-                                    Text(acc.displayName, style = MaterialTheme.typography.titleMedium, color = onSurfaceColor)
-                                    Text("@${acc.handle} • Personal Memory Active", style = MaterialTheme.typography.labelSmall, color = positiveColor)
-                                }
-                            } else {
-                                Column {
-                                    Text("Guest Profile", style = MaterialTheme.typography.titleMedium, color = onSurfaceColor)
-                                    Text("Sign in for isolated personal memory & preferences", style = MaterialTheme.typography.labelSmall, color = onSurfaceVariantColor)
-                                }
-                            }
-                        }
-                        Button(
-                            onClick = { onOpenImeAuth(null) },
-                            colors = ButtonDefaults.buttonColors(containerColor = primaryColor, contentColor = onPrimaryColor),
-                            modifier = Modifier
-                                .height(48.dp)
-                                .testTag("settings_ime_profile_button")
-                        ) {
-                            Text(if (state.isImeSignedIn) "Manage" else "Sign In", fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
-            }
-
-            // Firebase Cloud Database & AI Logic (Free Tier) Card
-            item {
-                ObsidianPanel {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ObsidianSectionHeader(
-                            title = "Firebase Cloud & AI Logic",
-                            subtitle = if (state.isCloudSignedIn) {
-                                state.cloudUserEmail ?: "Google Account connected"
-                            } else {
-                                "Optional cloud sync • Offline Room works immediately"
-                            }
-                        )
-
-                        // AI Logic free-tier confirmation chip
-                        Surface(
-                            color = positiveColor.copy(alpha = 0.14f),
-                            border = BorderStroke(1.dp, positiveColor.copy(alpha = 0.45f)),
-                            shape = MaterialTheme.shapes.small,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("firebase_ai_logic_status_card")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = positiveColor,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Firebase AI Logic Active (Free Tier)",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = positiveColor
-                                    )
-                                    Text(
-                                        text = "Gemini via App Check — no API key required on Spark free tier",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = onSurfaceVariantColor
-                                    )
-                                }
-                            }
-                        }
-
-                        // Sync status line
+            // IME Account Identity & Firebase Cloud Database Cards
+            adaptiveItemPair(
+                isWide = isWide,
+                keyPrefix = "settings_identity_cloud",
+                first = {
+                    ObsidianPanel(maxWidth = panelMaxWidth) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Icon(
-                                imageVector = if (state.isCloudSignedIn) Icons.Default.CloudDone else Icons.Default.CloudQueue,
-                                contentDescription = null,
-                                tint = if (state.isCloudSignedIn) primaryColor else onSurfaceVariantColor,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = state.cloudSyncStatus,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = onSurfaceVariantColor,
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 modifier = Modifier.weight(1f)
-                            )
+                            ) {
+                                val acc = state.activeAccount
+                                if (acc != null) {
+                                    CyberAvatarPortrait(avatarId = acc.avatarId, modifier = Modifier.size(48.dp))
+                                    Column {
+                                        Text(acc.displayName, style = MaterialTheme.typography.titleMedium, color = onSurfaceColor)
+                                        Text("@${acc.handle} • Personal Memory Active", style = MaterialTheme.typography.labelSmall, color = positiveColor)
+                                    }
+                                } else {
+                                    Column {
+                                        Text("Guest Profile", style = MaterialTheme.typography.titleMedium, color = onSurfaceColor)
+                                        Text("Sign in for isolated personal memory & preferences", style = MaterialTheme.typography.labelSmall, color = onSurfaceVariantColor)
+                                    }
+                                }
+                            }
+                            Button(
+                                onClick = { onOpenImeAuth(null) },
+                                colors = ButtonDefaults.buttonColors(containerColor = primaryColor, contentColor = onPrimaryColor),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("settings_ime_profile_button")
+                            ) {
+                                Text(if (state.isImeSignedIn) "Manage" else "Sign In", fontWeight = FontWeight.SemiBold)
+                            }
                         }
+                    }
+                },
+                second = {
+                    ObsidianPanel(maxWidth = panelMaxWidth) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            ObsidianSectionHeader(
+                                title = "Firebase Cloud & AI Logic",
+                                subtitle = if (state.isCloudSignedIn) {
+                                    state.cloudUserEmail ?: "Google Account connected"
+                                } else {
+                                    "Optional cloud sync • Offline Room works immediately"
+                                }
+                            )
 
-                        if (state.isCloudSignedIn) {
+                            Surface(
+                                color = positiveColor.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, positiveColor.copy(alpha = 0.45f)),
+                                shape = MaterialTheme.shapes.small,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("firebase_ai_logic_status_card")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = positiveColor,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Firebase AI Logic Active (Free Tier)",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = positiveColor
+                                        )
+                                        Text(
+                                            text = "Gemini via App Check — no API key required on Spark free tier",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = onSurfaceVariantColor
+                                        )
+                                    }
+                                }
+                            }
+
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
+                                Icon(
+                                    imageVector = if (state.isCloudSignedIn) Icons.Default.CloudDone else Icons.Default.CloudQueue,
+                                    contentDescription = null,
+                                    tint = if (state.isCloudSignedIn) primaryColor else onSurfaceVariantColor,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = state.cloudSyncStatus,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = onSurfaceVariantColor,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+
+                            if (state.isCloudSignedIn) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Button(
+                                        onClick = onSyncFirebaseCloud,
+                                        enabled = !state.isCloudSyncing,
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = primaryColor,
+                                            contentColor = onPrimaryColor
+                                        ),
+                                        contentPadding = PaddingValues(horizontal = 12.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .testTag("firebase_sync_now_button")
+                                    ) {
+                                        if (state.isCloudSyncing) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(18.dp),
+                                                color = onPrimaryColor,
+                                                strokeWidth = 2.dp
+                                            )
+                                        } else {
+                                            Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        }
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(if (state.isCloudSyncing) "Working..." else "Sync")
+                                    }
+                                    OutlinedButton(
+                                        onClick = onRestoreFirebaseCloud,
+                                        enabled = !state.isCloudSyncing,
+                                        border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.65f)),
+                                        contentPadding = PaddingValues(horizontal = 12.dp),
+                                        modifier = Modifier
+                                            .height(48.dp)
+                                            .testTag("firebase_restore_button")
+                                    ) {
+                                        Text("Restore", color = primaryColor)
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            GoogleAuthManager.signOut(
+                                                context = context,
+                                                scope = scope,
+                                                onSignOutComplete = onGoogleSignedOut
+                                            )
+                                        },
+                                        border = BorderStroke(1.dp, outlineColor),
+                                        contentPadding = PaddingValues(horizontal = 12.dp),
+                                        modifier = Modifier
+                                            .height(48.dp)
+                                            .testTag("google_sign_out_button")
+                                    ) {
+                                        Text("Sign Out", color = onSurfaceColor)
+                                    }
+                                }
+                            } else {
                                 Button(
-                                    onClick = onSyncFirebaseCloud,
-                                    enabled = !state.isCloudSyncing,
+                                    onClick = {
+                                        isGoogleSigningIn = true
+                                        GoogleAuthManager.launchInteractiveGoogleSignIn(
+                                            context = context,
+                                            scope = scope,
+                                            onAuthSuccess = { user ->
+                                                isGoogleSigningIn = false
+                                                onGoogleAuthSuccess(user)
+                                            },
+                                            onAuthError = { msg ->
+                                                isGoogleSigningIn = false
+                                                onGoogleAuthError(msg)
+                                            },
+                                            onAuthCancelled = {
+                                                isGoogleSigningIn = false
+                                            }
+                                        )
+                                    },
+                                    enabled = !isGoogleSigningIn,
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = primaryColor,
                                         contentColor = onPrimaryColor
                                     ),
                                     modifier = Modifier
-                                        .weight(1f)
+                                        .fillMaxWidth()
                                         .height(48.dp)
-                                        .testTag("firebase_sync_now_button")
+                                        .testTag("google_sign_in_button")
                                 ) {
-                                    if (state.isCloudSyncing) {
+                                    if (isGoogleSigningIn) {
                                         CircularProgressIndicator(
                                             modifier = Modifier.size(18.dp),
                                             color = onPrimaryColor,
                                             strokeWidth = 2.dp
                                         )
                                     } else {
-                                        Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Default.Security, contentDescription = null, modifier = Modifier.size(18.dp))
                                     }
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(if (state.isCloudSyncing) "Syncing..." else "Sync Now")
-                                }
-                                OutlinedButton(
-                                    onClick = {
-                                        GoogleAuthManager.signOut(
-                                            context = context,
-                                            scope = scope,
-                                            onSignOutComplete = onGoogleSignedOut
-                                        )
-                                    },
-                                    border = BorderStroke(1.dp, outlineColor),
-                                    modifier = Modifier
-                                        .height(48.dp)
-                                        .testTag("google_sign_out_button")
-                                ) {
-                                    Text("Sign Out", color = onSurfaceColor)
-                                }
-                            }
-                        } else {
-                            Button(
-                                onClick = {
-                                    isGoogleSigningIn = true
-                                    GoogleAuthManager.launchInteractiveGoogleSignIn(
-                                        context = context,
-                                        scope = scope,
-                                        onAuthSuccess = { user ->
-                                            isGoogleSigningIn = false
-                                            onGoogleAuthSuccess(user)
-                                        },
-                                        onAuthError = { msg ->
-                                            isGoogleSigningIn = false
-                                            onGoogleAuthError(msg)
-                                        },
-                                        onAuthCancelled = {
-                                            isGoogleSigningIn = false
-                                        }
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = if (isGoogleSigningIn) "Connecting..." else "Sign in with Google",
+                                        fontWeight = FontWeight.SemiBold
                                     )
-                                },
-                                enabled = !isGoogleSigningIn,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = primaryColor,
-                                    contentColor = onPrimaryColor
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp)
-                                    .testTag("google_sign_in_button")
-                            ) {
-                                if (isGoogleSigningIn) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(18.dp),
-                                        color = onPrimaryColor,
-                                        strokeWidth = 2.dp
-                                    )
-                                } else {
-                                    Icon(Icons.Default.Security, contentDescription = null, modifier = Modifier.size(18.dp))
                                 }
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    text = if (isGoogleSigningIn) "Connecting..." else "Sign in with Google",
-                                    fontWeight = FontWeight.SemiBold
-                                )
                             }
                         }
                     }
                 }
-            }
+            )
 
             // Hacker Mode Control Panel (hidden until 5-tap Icynigma Hacker unlock)
             if (state.preferences.isDeveloperUnlocked) {
@@ -554,120 +575,122 @@ fun SettingsScreen(
                 }
             }
 
-            // Living 3D Icynigma Face & AI Self-Prompting Persona Card
-            item {
-                ObsidianPanel {
-                    ObsidianSectionHeader(
-                        title = "Icynigma.ai Living 3D Face",
-                        subtitle = state.preferences.customFaceTitle
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Living3DIcynigmaPortrait(
-                            liveState = NigmaLiveState.IDLE,
-                            rmsLevel = 0.2f,
-                            stateAccent = primaryColor,
-                            crestAccent = tertiaryColor,
-                            customFacePath = state.preferences.customFacePath.ifBlank { null },
-                            modifier = Modifier.size(64.dp)
+            // Living 3D Face & Theme Gallery
+            adaptiveItemPair(
+                isWide = isWide,
+                keyPrefix = "settings_face_theme",
+                first = {
+                    ObsidianPanel(maxWidth = panelMaxWidth) {
+                        ObsidianSectionHeader(
+                            title = "Icynigma.ai Living 3D Face",
+                            subtitle = state.preferences.customFaceTitle
                         )
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = state.preferences.customFaceReflection.ifBlank {
-                                    "Using the humanized 3D Icynigma.ai default portrait. Let the AI prompt a new 3D face from how you interact."
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = onSurfaceVariantColor
+                            Living3DIcynigmaPortrait(
+                                liveState = NigmaLiveState.IDLE,
+                                rmsLevel = 0.2f,
+                                stateAccent = primaryColor,
+                                crestAccent = tertiaryColor,
+                                customFacePath = state.preferences.customFacePath.ifBlank { null },
+                                modifier = Modifier.size(64.dp)
                             )
-                        }
-                        Button(
-                            onClick = onOpenFaceEvolution,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = tertiaryColor,
-                                contentColor = MaterialTheme.colorScheme.onTertiary
-                            ),
-                            modifier = Modifier
-                                .height(48.dp)
-                                .testTag("settings_evolve_face_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.AutoAwesome,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text("Evolve", fontWeight = FontWeight.SemiBold)
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = state.preferences.customFaceReflection.ifBlank {
+                                        "Using the humanized 3D Icynigma.ai default portrait. Let the AI prompt a new 3D face from how you interact."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = onSurfaceVariantColor
+                                )
+                            }
+                            Button(
+                                onClick = onOpenFaceEvolution,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = tertiaryColor,
+                                    contentColor = MaterialTheme.colorScheme.onTertiary
+                                ),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("settings_evolve_face_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.AutoAwesome,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text("Evolve", fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     }
-                }
-            }
-
-            // Theme Gallery & Liquid Glass 3D Selector
-            item {
-                ObsidianPanel {
-                    ObsidianSectionHeader(
-                        title = "Visual Atmosphere & Liquid Glass 3D",
-                        subtitle = "Select from 4 distinct dark and light 3D glass atmospheres"
-                    )
-                    val currentThemeId = state.preferences.themePresetId
-                    val themes = listOf(
-                        Triple("void_obsidian", "Void Obsidian Slate", "Dark Cyber Void (Default)"),
-                        Triple("cryo_frost_glass", "Cryo Frost Glass", "Light Liquid Glass 3D"),
-                        Triple("solar_amber_forge", "Solar Amber Forge", "Dark Basalt & Amber"),
-                        Triple("alabaster_jade_prism", "Alabaster Jade Prism", "Light Mineral Jade 3D")
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        themes.forEach { (id, title, desc) ->
-                            val isSelected = currentThemeId == id
-                            Surface(
-                                color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant,
-                                border = BorderStroke(
-                                    width = if (isSelected) 2.dp else 1.dp,
-                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-                                ),
-                                shape = MaterialTheme.shapes.small,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(MaterialTheme.shapes.small)
-                                    .clickable { onUpdateThemePreset(id) }
-                                    .testTag("theme_preset_$id")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(12.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                },
+                second = {
+                    ObsidianPanel(maxWidth = panelMaxWidth) {
+                        ObsidianSectionHeader(
+                            title = "Visual Atmosphere & Liquid Glass 3D",
+                            subtitle = "Select from 4 distinct dark and light 3D glass atmospheres"
+                        )
+                        val currentThemeId = state.preferences.themePresetId
+                        val themes = listOf(
+                            Triple("void_obsidian", "Void Obsidian Slate", "Dark Cyber Void (Default)"),
+                            Triple("cryo_frost_glass", "Cryo Frost Glass", "Light Liquid Glass 3D"),
+                            Triple("solar_amber_forge", "Solar Amber Forge", "Dark Basalt & Amber"),
+                            Triple("alabaster_jade_prism", "Alabaster Jade Prism", "Light Mineral Jade 3D")
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            themes.forEach { (id, title, desc) ->
+                                val isSelected = currentThemeId == id
+                                Surface(
+                                    color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant,
+                                    border = BorderStroke(
+                                        width = if (isSelected) 2.dp else 1.dp,
+                                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                                    ),
+                                    shape = MaterialTheme.shapes.small,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(MaterialTheme.shapes.small)
+                                        .clickable { onUpdateThemePreset(id) }
+                                        .testTag("theme_preset_$id")
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = title,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = desc,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    if (isSelected) {
-                                        Surface(
-                                            color = MaterialTheme.colorScheme.primary,
-                                            shape = CircleShape,
-                                            modifier = Modifier.size(24.dp)
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Icon(
-                                                    imageVector = Icons.Default.AutoAwesome,
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.onPrimary,
-                                                    modifier = Modifier.size(14.dp)
-                                                )
+                                    Row(
+                                        modifier = Modifier.padding(12.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = title,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = desc,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        if (isSelected) {
+                                            Surface(
+                                                color = MaterialTheme.colorScheme.primary,
+                                                shape = CircleShape,
+                                                modifier = Modifier.size(24.dp)
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.AutoAwesome,
+                                                        contentDescription = null,
+                                                        tint = MaterialTheme.colorScheme.onPrimary,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -676,7 +699,7 @@ fun SettingsScreen(
                         }
                     }
                 }
-            }
+            )
 
             // 8 Operative Avatar States Matrix
             item {
@@ -702,289 +725,291 @@ fun SettingsScreen(
                 }
             }
 
-            // Universal Drop-In API Hub
-            item {
-                val fieldColors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = onSurfaceColor,
-                    unfocusedTextColor = onSurfaceColor,
-                    focusedBorderColor = primaryColor,
-                    unfocusedBorderColor = outlineColor,
-                    focusedLabelColor = primaryColor,
-                    unfocusedLabelColor = onSurfaceVariantColor
-                )
-                ObsidianPanel(modifier = Modifier.testTag("universal_api_hub_card")) {
-                    ObsidianSectionHeader(
-                        title = "Universal Drop-In API Hub",
-                        subtitle = "Plug in any API key or custom endpoint from any provider or website"
+            // Universal Drop-In API Hub & Recommended APIs
+            adaptiveItemPair(
+                isWide = isWide,
+                keyPrefix = "settings_api_hub_pair",
+                first = {
+                    val fieldColors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = onSurfaceColor,
+                        unfocusedTextColor = onSurfaceColor,
+                        focusedBorderColor = primaryColor,
+                        unfocusedBorderColor = outlineColor,
+                        focusedLabelColor = primaryColor,
+                        unfocusedLabelColor = onSurfaceVariantColor
                     )
-                    var providerMenuExpanded by remember { mutableStateOf(false) }
-                    val orderedProviders = remember {
-                        val priorityIds = listOf("openai", "claude", "openrouter", "google_ai_studio", "mistral", "deepseek", "huggingface", "groq", "claude_code", "opencode", "custom", "auto")
-                        priorityIds.mapNotNull { pid -> UniversalCatalog.providers.firstOrNull { it.id == pid } } +
-                            UniversalCatalog.providers.filter { p -> p.id !in priorityIds }
-                    }
-                    val selectedSpec = UniversalCatalog.providers.firstOrNull { it.id == activeUniversalId }
-
-                    ExposedDropdownMenuBox(
-                        expanded = providerMenuExpanded,
-                        onExpandedChange = { providerMenuExpanded = !providerMenuExpanded },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        OutlinedTextField(
-                            value = selectedSpec?.let { "${it.displayName} (${it.endpointHint})" } ?: "Select API Provider",
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text("Quick-Fill API Provider") },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = providerMenuExpanded) },
-                            colors = fieldColors,
-                            modifier = Modifier
-                                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
-                                .fillMaxWidth()
-                                .testTag("universal_provider_dropdown")
+                    ObsidianPanel(maxWidth = panelMaxWidth, modifier = Modifier.testTag("universal_api_hub_card")) {
+                        ObsidianSectionHeader(
+                            title = "Universal Drop-In API Hub",
+                            subtitle = "Plug in any API key or custom endpoint from any provider or website"
                         )
-                        ExposedDropdownMenu(
+                        var providerMenuExpanded by remember { mutableStateOf(false) }
+                        val orderedProviders = remember {
+                            val priorityIds = listOf("openai", "claude", "openrouter", "google_ai_studio", "mistral", "deepseek", "huggingface", "groq", "claude_code", "opencode", "custom", "auto")
+                            priorityIds.mapNotNull { pid -> UniversalCatalog.providers.firstOrNull { it.id == pid } } +
+                                UniversalCatalog.providers.filter { p -> p.id !in priorityIds }
+                        }
+                        val selectedSpec = UniversalCatalog.providers.firstOrNull { it.id == activeUniversalId }
+
+                        ExposedDropdownMenuBox(
                             expanded = providerMenuExpanded,
-                            onDismissRequest = { providerMenuExpanded = false },
-                            containerColor = surfaceColor
+                            onExpandedChange = { providerMenuExpanded = !providerMenuExpanded },
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            orderedProviders.forEach { provider ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Column {
-                                            Text(provider.displayName, color = onSurfaceColor, fontWeight = FontWeight.Medium)
-                                            Text(provider.endpointHint, style = MaterialTheme.typography.labelSmall, color = primaryColor)
-                                        }
-                                    },
-                                    onClick = {
-                                        activeUniversalId = provider.id
-                                        providerMenuExpanded = false
-                                    },
-                                    modifier = Modifier.testTag("universal_provider_${provider.id}")
-                                )
+                            OutlinedTextField(
+                                value = selectedSpec?.let { "${it.displayName} (${it.endpointHint})" } ?: "Select API Provider",
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text("Quick-Fill API Provider") },
+                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = providerMenuExpanded) },
+                                colors = fieldColors,
+                                modifier = Modifier
+                                    .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                    .fillMaxWidth()
+                                    .testTag("universal_provider_dropdown")
+                            )
+                            ExposedDropdownMenu(
+                                expanded = providerMenuExpanded,
+                                onDismissRequest = { providerMenuExpanded = false },
+                                containerColor = surfaceColor
+                            ) {
+                                orderedProviders.forEach { provider ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Column {
+                                                Text(provider.displayName, color = onSurfaceColor, fontWeight = FontWeight.Medium)
+                                                Text(provider.endpointHint, style = MaterialTheme.typography.labelSmall, color = primaryColor)
+                                            }
+                                        },
+                                        onClick = {
+                                            activeUniversalId = provider.id
+                                            providerMenuExpanded = false
+                                        },
+                                        modifier = Modifier.testTag("universal_provider_${provider.id}")
+                                    )
+                                }
                             }
                         }
-                    }
 
-                    if (selectedSpec != null) {
-                        Text(
-                            text = "${selectedSpec.displayName} • ${selectedSpec.tagline}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = onSurfaceVariantColor
-                        )
-                    }
-
-                    when (activeUniversalId) {
-                        "google_ai_studio" -> OutlinedTextField(
-                            value = googleStudioKeyInput,
-                            onValueChange = { googleStudioKeyInput = it },
-                            label = { Text("Google AI Studio / Gemini API Key") },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            colors = fieldColors,
-                            modifier = Modifier.fillMaxWidth().testTag("universal_key_input")
-                        )
-                        "openai" -> OutlinedTextField(
-                            value = openAiKeyInput,
-                            onValueChange = { openAiKeyInput = it },
-                            label = { Text("ChatGPT / OpenAI API Key") },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            colors = fieldColors,
-                            modifier = Modifier.fillMaxWidth().testTag("universal_key_input")
-                        )
-                        "claude", "claude_code" -> OutlinedTextField(
-                            value = claudeKeyInput,
-                            onValueChange = { claudeKeyInput = it },
-                            label = { Text("Anthropic Claude API Key") },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            colors = fieldColors,
-                            modifier = Modifier.fillMaxWidth().testTag("universal_key_input")
-                        )
-                        "opencode" -> OutlinedTextField(
-                            value = openCodeKeyInput,
-                            onValueChange = { openCodeKeyInput = it },
-                            label = { Text("Open Code API Key") },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            colors = fieldColors,
-                            modifier = Modifier.fillMaxWidth().testTag("universal_key_input")
-                        )
-                        "mistral" -> OutlinedTextField(
-                            value = mistralKeyInput,
-                            onValueChange = { mistralKeyInput = it },
-                            label = { Text("Mistral API Key") },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            colors = fieldColors,
-                            modifier = Modifier.fillMaxWidth().testTag("universal_key_input")
-                        )
-                        "deepseek" -> OutlinedTextField(
-                            value = deepSeekKeyInput,
-                            onValueChange = { deepSeekKeyInput = it },
-                            label = { Text("DeepSeek API Key") },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            colors = fieldColors,
-                            modifier = Modifier.fillMaxWidth().testTag("universal_key_input")
-                        )
-                        "huggingface" -> OutlinedTextField(
-                            value = huggingFaceKeyInput,
-                            onValueChange = { huggingFaceKeyInput = it },
-                            label = { Text("Hugging Face Inference API Token") },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            colors = fieldColors,
-                            modifier = Modifier.fillMaxWidth().testTag("universal_key_input")
-                        )
-                        "openrouter" -> OutlinedTextField(
-                            value = openRouterKeyInput,
-                            onValueChange = { openRouterKeyInput = it },
-                            label = { Text("OpenRouter API Key (Workers & Free Models)") },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            colors = fieldColors,
-                            modifier = Modifier.fillMaxWidth().testTag("universal_key_input")
-                        )
-                        "groq" -> OutlinedTextField(
-                            value = groqKeyInput,
-                            onValueChange = { groqKeyInput = it },
-                            label = { Text("Groq API Key") },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            colors = fieldColors,
-                            modifier = Modifier.fillMaxWidth().testTag("universal_key_input")
-                        )
-                        "custom" -> {
-                            OutlinedTextField(
-                                value = customBaseUrlInput,
-                                onValueChange = { customBaseUrlInput = it },
-                                label = { Text("Custom API Base URL (or http://127.0.0.1:8080/v1)") },
-                                singleLine = true,
-                                colors = fieldColors,
-                                modifier = Modifier.fillMaxWidth().testTag("universal_custom_url_input")
+                        if (selectedSpec != null) {
+                            Text(
+                                text = "${selectedSpec.displayName} • ${selectedSpec.tagline}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = onSurfaceVariantColor
                             )
-                            OutlinedTextField(
-                                value = customKeyInput,
-                                onValueChange = { customKeyInput = it },
-                                label = { Text("Custom API Key (Optional for local servers)") },
+                        }
+
+                        when (activeUniversalId) {
+                            "google_ai_studio" -> OutlinedTextField(
+                                value = googleStudioKeyInput,
+                                onValueChange = { googleStudioKeyInput = it },
+                                label = { Text("Google AI Studio / Gemini API Key") },
                                 singleLine = true,
                                 visualTransformation = PasswordVisualTransformation(),
                                 colors = fieldColors,
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.fillMaxWidth().testTag("universal_key_input")
                             )
-                            OutlinedTextField(
-                                value = customModelInput,
-                                onValueChange = { customModelInput = it },
-                                label = { Text("Model ID (e.g. local-gguf or provider model)") },
+                            "openai" -> OutlinedTextField(
+                                value = openAiKeyInput,
+                                onValueChange = { openAiKeyInput = it },
+                                label = { Text("ChatGPT / OpenAI API Key") },
                                 singleLine = true,
+                                visualTransformation = PasswordVisualTransformation(),
                                 colors = fieldColors,
-                                modifier = Modifier.fillMaxWidth().testTag("universal_custom_model_input")
+                                modifier = Modifier.fillMaxWidth().testTag("universal_key_input")
                             )
+                            "claude", "claude_code" -> OutlinedTextField(
+                                value = claudeKeyInput,
+                                onValueChange = { claudeKeyInput = it },
+                                label = { Text("Anthropic Claude API Key") },
+                                singleLine = true,
+                                visualTransformation = PasswordVisualTransformation(),
+                                colors = fieldColors,
+                                modifier = Modifier.fillMaxWidth().testTag("universal_key_input")
+                            )
+                            "opencode" -> OutlinedTextField(
+                                value = openCodeKeyInput,
+                                onValueChange = { openCodeKeyInput = it },
+                                label = { Text("Open Code API Key") },
+                                singleLine = true,
+                                visualTransformation = PasswordVisualTransformation(),
+                                colors = fieldColors,
+                                modifier = Modifier.fillMaxWidth().testTag("universal_key_input")
+                            )
+                            "mistral" -> OutlinedTextField(
+                                value = mistralKeyInput,
+                                onValueChange = { mistralKeyInput = it },
+                                label = { Text("Mistral API Key") },
+                                singleLine = true,
+                                visualTransformation = PasswordVisualTransformation(),
+                                colors = fieldColors,
+                                modifier = Modifier.fillMaxWidth().testTag("universal_key_input")
+                            )
+                            "deepseek" -> OutlinedTextField(
+                                value = deepSeekKeyInput,
+                                onValueChange = { deepSeekKeyInput = it },
+                                label = { Text("DeepSeek API Key") },
+                                singleLine = true,
+                                visualTransformation = PasswordVisualTransformation(),
+                                colors = fieldColors,
+                                modifier = Modifier.fillMaxWidth().testTag("universal_key_input")
+                            )
+                            "huggingface" -> OutlinedTextField(
+                                value = huggingFaceKeyInput,
+                                onValueChange = { huggingFaceKeyInput = it },
+                                label = { Text("Hugging Face Inference API Token") },
+                                singleLine = true,
+                                visualTransformation = PasswordVisualTransformation(),
+                                colors = fieldColors,
+                                modifier = Modifier.fillMaxWidth().testTag("universal_key_input")
+                            )
+                            "openrouter" -> OutlinedTextField(
+                                value = openRouterKeyInput,
+                                onValueChange = { openRouterKeyInput = it },
+                                label = { Text("OpenRouter API Key (Workers & Free Models)") },
+                                singleLine = true,
+                                visualTransformation = PasswordVisualTransformation(),
+                                colors = fieldColors,
+                                modifier = Modifier.fillMaxWidth().testTag("universal_key_input")
+                            )
+                            "groq" -> OutlinedTextField(
+                                value = groqKeyInput,
+                                onValueChange = { groqKeyInput = it },
+                                label = { Text("Groq API Key") },
+                                singleLine = true,
+                                visualTransformation = PasswordVisualTransformation(),
+                                colors = fieldColors,
+                                modifier = Modifier.fillMaxWidth().testTag("universal_key_input")
+                            )
+                            "custom" -> {
+                                OutlinedTextField(
+                                    value = customBaseUrlInput,
+                                    onValueChange = { customBaseUrlInput = it },
+                                    label = { Text("Custom API Base URL (or http://127.0.0.1:8080/v1)") },
+                                    singleLine = true,
+                                    colors = fieldColors,
+                                    modifier = Modifier.fillMaxWidth().testTag("universal_custom_url_input")
+                                )
+                                OutlinedTextField(
+                                    value = customKeyInput,
+                                    onValueChange = { customKeyInput = it },
+                                    label = { Text("Custom API Key (Optional for local servers)") },
+                                    singleLine = true,
+                                    visualTransformation = PasswordVisualTransformation(),
+                                    colors = fieldColors,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                OutlinedTextField(
+                                    value = customModelInput,
+                                    onValueChange = { customModelInput = it },
+                                    label = { Text("Model ID (e.g. local-gguf or provider model)") },
+                                    singleLine = true,
+                                    colors = fieldColors,
+                                    modifier = Modifier.fillMaxWidth().testTag("universal_custom_model_input")
+                                )
+                            }
+                        }
+
+                        Button(
+                            onClick = {
+                                onSaveUniversalConfig(
+                                    activeUniversalId,
+                                    googleStudioKeyInput,
+                                    openAiKeyInput,
+                                    claudeKeyInput,
+                                    openCodeKeyInput,
+                                    mistralKeyInput,
+                                    deepSeekKeyInput,
+                                    huggingFaceKeyInput,
+                                    openRouterKeyInput,
+                                    customBaseUrlInput,
+                                    customKeyInput,
+                                    customModelInput
+                                )
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = primaryColor, contentColor = onPrimaryColor),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("save_universal_api_button")
+                        ) {
+                            Text("Save & Activate Provider", fontWeight = FontWeight.SemiBold)
                         }
                     }
-
-                    Button(
-                        onClick = {
-                            onSaveUniversalConfig(
-                                activeUniversalId,
-                                googleStudioKeyInput,
-                                openAiKeyInput,
-                                claudeKeyInput,
-                                openCodeKeyInput,
-                                mistralKeyInput,
-                                deepSeekKeyInput,
-                                huggingFaceKeyInput,
-                                openRouterKeyInput,
-                                customBaseUrlInput,
-                                customKeyInput,
-                                customModelInput
-                            )
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = primaryColor, contentColor = onPrimaryColor),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("save_universal_api_button")
-                    ) {
-                        Text("Save & Activate Provider", fontWeight = FontWeight.SemiBold)
+                },
+                second = {
+                    val visibleRecommendations = remember(state.preferences.isDeveloperUnlocked) {
+                        UniversalCatalog.recommendations.filter { rec ->
+                            rec.mcpUrl == null && (rec.id != "rec_linux_llama_tool" || state.preferences.isDeveloperUnlocked)
+                        }
                     }
-                }
-            }
-
-            // Recommended APIs, Skills & Tools
-            item {
-                val visibleRecommendations = remember(state.preferences.isDeveloperUnlocked) {
-                    UniversalCatalog.recommendations.filter { rec ->
-                        rec.mcpUrl == null && (rec.id != "rec_linux_llama_tool" || state.preferences.isDeveloperUnlocked)
-                    }
-                }
-                ObsidianPanel(modifier = Modifier.testTag("recommended_connectors_card")) {
-                    ObsidianSectionHeader(
-                        title = "Recommended APIs, Skills & Tools",
-                        subtitle = "Curated third-party API providers and companion workflows ready to connect"
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        visibleRecommendations.forEach { rec ->
-                            Surface(
-                                color = surfaceVariantColor.copy(alpha = 0.72f),
-                                border = BorderStroke(1.dp, outlineColor),
-                                shape = MaterialTheme.shapes.small,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(12.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                    ObsidianPanel(maxWidth = panelMaxWidth, modifier = Modifier.testTag("recommended_connectors_card")) {
+                        ObsidianSectionHeader(
+                            title = "Recommended APIs, Skills & Tools",
+                            subtitle = "Curated third-party API providers and companion workflows ready to connect"
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            visibleRecommendations.forEach { rec ->
+                                Surface(
+                                    color = surfaceVariantColor.copy(alpha = 0.72f),
+                                    border = BorderStroke(1.dp, outlineColor),
+                                    shape = MaterialTheme.shapes.small,
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(12.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
                                         ) {
-                                            Surface(
-                                                color = primaryColor.copy(alpha = 0.16f),
-                                                shape = MaterialTheme.shapes.extraSmall
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                                             ) {
+                                                Surface(
+                                                    color = primaryColor.copy(alpha = 0.16f),
+                                                    shape = MaterialTheme.shapes.extraSmall
+                                                ) {
+                                                    Text(
+                                                        text = rec.category.uppercase(),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = primaryColor,
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    )
+                                                }
                                                 Text(
-                                                    text = rec.category.uppercase(),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = primaryColor,
-                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    text = rec.title,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    color = onSurfaceColor
                                                 )
                                             }
                                             Text(
-                                                text = rec.title,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                color = onSurfaceColor
+                                                text = rec.description,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = onSurfaceVariantColor
                                             )
                                         }
-                                        Text(
-                                            text = rec.description,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = onSurfaceVariantColor
-                                        )
-                                    }
-                                    Spacer(Modifier.width(8.dp))
-                                    when {
-                                        rec.providerId != null -> OutlinedButton(
-                                            onClick = { activeUniversalId = rec.providerId },
-                                            border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.65f)),
-                                            modifier = Modifier.height(48.dp)
-                                        ) {
-                                            Text("Use", color = primaryColor)
-                                        }
-                                        rec.id == "rec_linux_llama_tool" && state.preferences.isDeveloperUnlocked -> OutlinedButton(
-                                            onClick = onOpenTerminal,
-                                            border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.65f)),
-                                            modifier = Modifier.height(48.dp)
-                                        ) {
-                                            Text("Shell", color = primaryColor)
+                                        Spacer(Modifier.width(8.dp))
+                                        when {
+                                            rec.providerId != null -> OutlinedButton(
+                                                onClick = { activeUniversalId = rec.providerId },
+                                                border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.65f)),
+                                                modifier = Modifier.height(48.dp)
+                                            ) {
+                                                Text("Use", color = primaryColor)
+                                            }
+                                            rec.id == "rec_linux_llama_tool" && state.preferences.isDeveloperUnlocked -> OutlinedButton(
+                                                onClick = onOpenTerminal,
+                                                border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.65f)),
+                                                modifier = Modifier.height(48.dp)
+                                            ) {
+                                                Text("Shell", color = primaryColor)
+                                            }
                                         }
                                     }
                                 }
@@ -992,59 +1017,116 @@ fun SettingsScreen(
                         }
                     }
                 }
-            }
+            )
 
-            // Zero-URL Ollama Auto-Connect Configuration
-            item {
-                val hasCloudSecret = BuildConfig.OLLAMA_API_KEY.isNotBlank() &&
-                    !BuildConfig.OLLAMA_API_KEY.endsWith("_DEFAULT_VALUE", ignoreCase = true)
-                val hasSharedHost = BuildConfig.OLLAMA_SHARED_HOST.isNotBlank() &&
-                    !BuildConfig.OLLAMA_SHARED_HOST.endsWith("_DEFAULT_VALUE", ignoreCase = true)
+            // Zero-URL Ollama & Optional Free Cloud Keys
+            adaptiveItemPair(
+                isWide = isWide,
+                keyPrefix = "settings_ollama_cloud_keys",
+                first = {
+                    val hasCloudSecret = BuildConfig.OLLAMA_API_KEY.isNotBlank() &&
+                        !BuildConfig.OLLAMA_API_KEY.endsWith("_DEFAULT_VALUE", ignoreCase = true)
+                    val hasSharedHost = BuildConfig.OLLAMA_SHARED_HOST.isNotBlank() &&
+                        !BuildConfig.OLLAMA_SHARED_HOST.endsWith("_DEFAULT_VALUE", ignoreCase = true)
 
-                ObsidianPanel {
-                    Text("OLLAMA ZERO-URL AUTO-CONNECT", style = MaterialTheme.typography.labelSmall, color = primaryColor)
-                    Text(
-                        text = "Active Route: ${state.activeOllamaEndpointLabel} — connects automatically to creator Ollama models without entering a URL.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (state.isOllamaReachable) positiveColor else onSurfaceVariantColor
-                    )
-                    Text(
-                        text = buildString {
-                            append("Secrets Status: ")
-                            append(if (hasCloudSecret) "Ollama Cloud Ready" else "Ollama Cloud Unset")
-                            append(" • ")
-                            append(if (hasSharedHost) "Shared Host Ready" else "Shared Host Unset")
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (hasCloudSecret || hasSharedHost) positiveColor else onSurfaceVariantColor
-                    )
-                    SettingSwitchRow(
-                        title = "Auto-Discover Local & LAN Ollama",
-                        subtitle = "Automatically scans localhost, loopback & mDNS LAN nodes with zero configuration",
-                        checked = state.preferences.ollamaAutoConnect,
-                        onCheckedChange = onToggleOllamaAutoConnect,
-                        switchModifier = Modifier.testTag("ollama_auto_connect_switch")
-                    )
-                    TextButton(
-                        onClick = { showAdvancedHostOverride = !showAdvancedHostOverride },
-                        modifier = Modifier.height(48.dp)
-                    ) {
+                    ObsidianPanel(maxWidth = panelMaxWidth) {
+                        Text("OLLAMA ZERO-URL AUTO-CONNECT", style = MaterialTheme.typography.labelSmall, color = primaryColor)
                         Text(
-                            text = if (showAdvancedHostOverride) {
-                                "Hide Optional Custom Host Override"
-                            } else {
-                                "Advanced: Optional Custom Host Override"
-                            },
-                            color = primaryColor
+                            text = "Active Route: ${state.activeOllamaEndpointLabel} — connects automatically to creator Ollama models without entering a URL.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (state.isOllamaReachable) positiveColor else onSurfaceVariantColor
                         )
+                        Text(
+                            text = buildString {
+                                append("Secrets Status: ")
+                                append(if (hasCloudSecret) "Ollama Cloud Ready" else "Ollama Cloud Unset")
+                                append(" • ")
+                                append(if (hasSharedHost) "Shared Host Ready" else "Shared Host Unset")
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (hasCloudSecret || hasSharedHost) positiveColor else onSurfaceVariantColor
+                        )
+                        SettingSwitchRow(
+                            title = "Auto-Discover Local & LAN Ollama",
+                            subtitle = "Automatically scans localhost, loopback & mDNS LAN nodes with zero configuration",
+                            checked = state.preferences.ollamaAutoConnect,
+                            onCheckedChange = onToggleOllamaAutoConnect,
+                            switchModifier = Modifier.testTag("ollama_auto_connect_switch")
+                        )
+                        TextButton(
+                            onClick = { showAdvancedHostOverride = !showAdvancedHostOverride },
+                            modifier = Modifier.height(48.dp)
+                        ) {
+                            Text(
+                                text = if (showAdvancedHostOverride) {
+                                    "Hide Optional Custom Host Override"
+                                } else {
+                                    "Advanced: Optional Custom Host Override"
+                                },
+                                color = primaryColor
+                            )
+                        }
+                        if (showAdvancedHostOverride) {
+                            OutlinedTextField(
+                                value = ollamaUrlInput,
+                                onValueChange = { ollamaUrlInput = it },
+                                label = { Text("Optional Custom Host URL (leave blank for Auto)") },
+                                placeholder = { Text("Auto-Connect Enabled") },
+                                singleLine = true,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = onSurfaceColor,
+                                    unfocusedTextColor = onSurfaceColor,
+                                    focusedBorderColor = primaryColor,
+                                    unfocusedBorderColor = outlineColor,
+                                    focusedLabelColor = primaryColor,
+                                    unfocusedLabelColor = onSurfaceVariantColor
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("ollama_url_input")
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = { onUpdateOllamaUrl(ollamaUrlInput) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = primaryColor, contentColor = onPrimaryColor),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("save_ollama_url_button")
+                                ) {
+                                    Text("Apply & Scan", fontWeight = FontWeight.SemiBold)
+                                }
+                                if (ollamaUrlInput.isNotBlank() || state.preferences.ollamaBaseUrl.isNotBlank()) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            ollamaUrlInput = ""
+                                            onUpdateOllamaUrl("")
+                                        },
+                                        border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.6f)),
+                                        modifier = Modifier.height(48.dp)
+                                    ) {
+                                        Text("Use Auto", color = primaryColor)
+                                    }
+                                }
+                            }
+                        }
                     }
-                    if (showAdvancedHostOverride) {
+                },
+                second = {
+                    ObsidianPanel(maxWidth = panelMaxWidth) {
+                        ObsidianSectionHeader(
+                            title = "Free Cloud Open-Weight Keys (Optional)",
+                            subtitle = "Gemini Free Tier & Pollinations work with zero keys; add OpenRouter (:free) or Groq keys for DeepSeek R1 & Llama 3.3"
+                        )
                         OutlinedTextField(
-                            value = ollamaUrlInput,
-                            onValueChange = { ollamaUrlInput = it },
-                            label = { Text("Optional Custom Host URL (leave blank for Auto)") },
-                            placeholder = { Text("Auto-Connect Enabled") },
+                            value = openRouterKeyInput,
+                            onValueChange = { openRouterKeyInput = it },
+                            label = { Text("OpenRouter API Key (:free models)") },
                             singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedTextColor = onSurfaceColor,
                                 unfocusedTextColor = onSurfaceColor,
@@ -1055,170 +1137,257 @@ fun SettingsScreen(
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("ollama_url_input")
+                                .testTag("openrouter_key_input")
                         )
+                        OutlinedTextField(
+                            value = groqKeyInput,
+                            onValueChange = { groqKeyInput = it },
+                            label = { Text("Groq Free Tier API Key") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = onSurfaceColor,
+                                unfocusedTextColor = onSurfaceColor,
+                                focusedBorderColor = primaryColor,
+                                unfocusedBorderColor = outlineColor,
+                                focusedLabelColor = primaryColor,
+                                unfocusedLabelColor = onSurfaceVariantColor
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("groq_key_input")
+                        )
+                        OutlinedButton(
+                            onClick = { onSaveFreeCloudKeys(openRouterKeyInput, groqKeyInput) },
+                            border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.6f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("save_free_cloud_keys_button")
+                        ) {
+                            Text("Save Free Cloud Keys", color = primaryColor)
+                        }
+                    }
+                }
+            )
+
+            // Experience & Android Text-to-Speech Calibration
+            adaptiveItemPair(
+                isWide = isWide,
+                keyPrefix = "settings_experience_tts",
+                first = {
+                    ObsidianPanel(maxWidth = panelMaxWidth) {
+                        Text("EXPERIENCE & VOICE", style = MaterialTheme.typography.labelSmall, color = primaryColor)
+                        SettingSwitchRow(
+                            title = "Cloud AI Fallback",
+                            subtitle = "Automatically reach cloud AI when local servers are offline",
+                            checked = state.preferences.geminiFallbackEnabled,
+                            onCheckedChange = onToggleGeminiFallback
+                        )
+                        SettingSwitchRow(
+                            title = "Live Web Search",
+                            subtitle = "Allow real-time web lookup when needed",
+                            checked = state.preferences.webSearchEnabled,
+                            onCheckedChange = onToggleWebSearch
+                        )
+                        SettingSwitchRow(
+                            title = "Auto-Speak Live Voice Replies",
+                            subtitle = "Speak responses aloud during Live Voice conversations",
+                            checked = state.preferences.voiceAutoSpeak,
+                            onCheckedChange = onToggleVoiceAutoSpeak
+                        )
+                        SettingSwitchRow(
+                            title = "Live Chat Subtitles & Text Transcript",
+                            subtitle = "Off by default for voice-first flow; toggle on to display live captions and typed text",
+                            checked = state.preferences.liveSubtitlesEnabled,
+                            onCheckedChange = onToggleLiveSubtitles,
+                            switchModifier = Modifier.testTag("live_subtitles_switch")
+                        )
+                        SettingSwitchRow(
+                            title = "UI Sound Effects",
+                            subtitle = "Subtle synthesized chime feedback when switching tabs or finishing actions",
+                            checked = state.preferences.soundEffectsEnabled,
+                            onCheckedChange = onToggleSoundEffects,
+                            switchModifier = Modifier.testTag("sound_effects_switch")
+                        )
+                        SettingSwitchRow(
+                            title = "Route External AI Traffic via Tor",
+                            subtitle = "Routes cloud APIs through SOCKS5 127.0.0.1:${state.preferences.torSocksPort} (keeps localhost local)",
+                            checked = state.preferences.torRoutingEnabled,
+                            onCheckedChange = onToggleTorRouting,
+                            switchModifier = Modifier.testTag("tor_routing_switch")
+                        )
+                    }
+                },
+                second = {
+                    ObsidianPanel(maxWidth = panelMaxWidth) {
+                        ObsidianSectionHeader(
+                            title = "Android Text-to-Speech Service",
+                            subtitle = ttsState.statusLabel
+                        )
+                        if (!ttsState.error.isNullOrBlank()) {
+                            Text(
+                                text = ttsState.error,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = secondaryColor
+                            )
+                        }
+                        SettingSwitchRow(
+                            title = "Auto-Speak Chat Replies",
+                            subtitle = "Automatically read assistant messages aloud when they finish",
+                            checked = state.preferences.chatAutoSpeak,
+                            onCheckedChange = onToggleChatAutoSpeak
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = String.format(Locale.US, "Speech Rate: %.2fx", state.preferences.ttsSpeechRate),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = onSurfaceColor
+                            )
+                            Slider(
+                                value = state.preferences.ttsSpeechRate,
+                                onValueChange = { onUpdateTtsSettings(it, state.preferences.ttsPitch) },
+                                valueRange = 0.6f..2.0f,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = primaryColor,
+                                    activeTrackColor = primaryColor,
+                                    inactiveTrackColor = outlineColor
+                                ),
+                                modifier = Modifier.testTag("tts_rate_slider")
+                            )
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = String.format(Locale.US, "Voice Pitch: %.2fx", state.preferences.ttsPitch),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = onSurfaceColor
+                            )
+                            Slider(
+                                value = state.preferences.ttsPitch,
+                                onValueChange = { onUpdateTtsSettings(state.preferences.ttsSpeechRate, it) },
+                                valueRange = 0.7f..1.4f,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = primaryColor,
+                                    activeTrackColor = primaryColor,
+                                    inactiveTrackColor = outlineColor
+                                ),
+                                modifier = Modifier.testTag("tts_pitch_slider")
+                            )
+                        }
+
+                        var voiceMenuExpanded by remember { mutableStateOf(false) }
+                        val selectedVoiceLabel = remember(
+                            state.preferences.ttsVoiceName,
+                            ttsState.availableVoices
+                        ) {
+                            val selectedName = state.preferences.ttsVoiceName
+                            if (selectedName.isBlank()) {
+                                "System Default"
+                            } else {
+                                ttsState.availableVoices.firstOrNull { it.name == selectedName }?.label
+                                    ?: selectedName.substringAfterLast('-').ifBlank { selectedName }
+                            }
+                        }
+
+                        ExposedDropdownMenuBox(
+                            expanded = voiceMenuExpanded,
+                            onExpandedChange = { voiceMenuExpanded = !voiceMenuExpanded },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            OutlinedTextField(
+                                value = selectedVoiceLabel,
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text("Voice Picker") },
+                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = voiceMenuExpanded) },
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = onSurfaceColor,
+                                    unfocusedTextColor = onSurfaceColor,
+                                    focusedBorderColor = primaryColor,
+                                    unfocusedBorderColor = outlineColor,
+                                    focusedLabelColor = primaryColor,
+                                    unfocusedLabelColor = onSurfaceVariantColor
+                                ),
+                                modifier = Modifier
+                                    .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                    .fillMaxWidth()
+                                    .testTag("tts_voice_dropdown")
+                            )
+                            ExposedDropdownMenu(
+                                expanded = voiceMenuExpanded,
+                                onDismissRequest = { voiceMenuExpanded = false },
+                                containerColor = surfaceColor
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("System Default", color = onSurfaceColor) },
+                                    onClick = {
+                                        onSelectTtsVoice("")
+                                        voiceMenuExpanded = false
+                                    },
+                                    modifier = Modifier.testTag("tts_voice_option_default")
+                                )
+                                ttsState.availableVoices.forEachIndexed { idx, voiceOpt ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = voiceOpt.label,
+                                                color = onSurfaceColor
+                                            )
+                                        },
+                                        onClick = {
+                                            onSelectTtsVoice(voiceOpt.name)
+                                            voiceMenuExpanded = false
+                                        },
+                                        modifier = Modifier.testTag("tts_voice_option_$idx")
+                                    )
+                                }
+                            }
+                        }
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Button(
-                                onClick = { onUpdateOllamaUrl(ollamaUrlInput) },
-                                colors = ButtonDefaults.buttonColors(containerColor = primaryColor, contentColor = onPrimaryColor),
+                                onClick = { if (ttsState.isSpeaking) onStopTts() else onTestTts() },
+                                enabled = ttsState.isReady,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (ttsState.isSpeaking) secondaryColor else primaryColor,
+                                    contentColor = if (ttsState.isSpeaking) MaterialTheme.colorScheme.onSecondary else onPrimaryColor
+                                ),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
-                                    .testTag("save_ollama_url_button")
+                                    .testTag("test_tts_button")
                             ) {
-                                Text("Apply & Scan", fontWeight = FontWeight.SemiBold)
+                                Icon(
+                                    imageVector = if (ttsState.isSpeaking) Icons.Default.Stop else Icons.AutoMirrored.Filled.VolumeUp,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = if (ttsState.isSpeaking) "Stop Speech" else "Test Android TTS",
+                                    fontWeight = FontWeight.SemiBold
+                                )
                             }
-                            if (ollamaUrlInput.isNotBlank() || state.preferences.ollamaBaseUrl.isNotBlank()) {
-                                OutlinedButton(
-                                    onClick = {
-                                        ollamaUrlInput = ""
-                                        onUpdateOllamaUrl("")
-                                    },
-                                    border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.6f)),
-                                    modifier = Modifier.height(48.dp)
-                                ) {
-                                    Text("Use Auto", color = primaryColor)
-                                }
+                            OutlinedButton(
+                                onClick = onResetTtsSettings,
+                                border = BorderStroke(1.dp, outlineColor),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("tts_reset_button")
+                            ) {
+                                Text("Reset 1.0x", color = onSurfaceColor)
                             }
                         }
                     }
                 }
-            }
-
-            // Routing & Capabilities Toggles
-            item {
-                ObsidianPanel {
-                    Text("EXPERIENCE & VOICE", style = MaterialTheme.typography.labelSmall, color = primaryColor)
-                    SettingSwitchRow(
-                        title = "Cloud AI Fallback",
-                        subtitle = "Automatically reach cloud AI when local servers are offline",
-                        checked = state.preferences.geminiFallbackEnabled,
-                        onCheckedChange = onToggleGeminiFallback
-                    )
-                    SettingSwitchRow(
-                        title = "Live Web Search",
-                        subtitle = "Allow real-time web lookup when needed",
-                        checked = state.preferences.webSearchEnabled,
-                        onCheckedChange = onToggleWebSearch
-                    )
-                    SettingSwitchRow(
-                        title = "Auto-Speak Live Voice Replies",
-                        subtitle = "Speak responses aloud during Live Voice conversations",
-                        checked = state.preferences.voiceAutoSpeak,
-                        onCheckedChange = onToggleVoiceAutoSpeak
-                    )
-                    SettingSwitchRow(
-                        title = "Live Chat Subtitles & Text Transcript",
-                        subtitle = "Off by default for voice-first flow; toggle on to display live captions and typed text",
-                        checked = state.preferences.liveSubtitlesEnabled,
-                        onCheckedChange = onToggleLiveSubtitles,
-                        switchModifier = Modifier.testTag("live_subtitles_switch")
-                    )
-                    SettingSwitchRow(
-                        title = "UI Sound Effects",
-                        subtitle = "Subtle synthesized chime feedback when switching tabs or finishing actions",
-                        checked = state.preferences.soundEffectsEnabled,
-                        onCheckedChange = onToggleSoundEffects,
-                        switchModifier = Modifier.testTag("sound_effects_switch")
-                    )
-                    SettingSwitchRow(
-                        title = "Route External AI Traffic via Tor",
-                        subtitle = "Routes cloud APIs through SOCKS5 127.0.0.1:${state.preferences.torSocksPort} (keeps localhost local)",
-                        checked = state.preferences.torRoutingEnabled,
-                        onCheckedChange = onToggleTorRouting,
-                        switchModifier = Modifier.testTag("tor_routing_switch")
-                    )
-                }
-            }
-
-            // Android Text-to-Speech Service Calibration
-            item {
-                ObsidianPanel {
-                    ObsidianSectionHeader(
-                        title = "Android Text-to-Speech Service",
-                        subtitle = ttsState.statusLabel
-                    )
-                    if (!ttsState.error.isNullOrBlank()) {
-                        Text(
-                            text = ttsState.error,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = secondaryColor
-                        )
-                    }
-                    SettingSwitchRow(
-                        title = "Auto-Speak Chat Replies",
-                        subtitle = "Automatically read assistant messages aloud when they finish",
-                        checked = state.preferences.chatAutoSpeak,
-                        onCheckedChange = onToggleChatAutoSpeak
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = String.format(Locale.US, "Speech Rate: %.2fx", state.preferences.ttsSpeechRate),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = onSurfaceColor
-                        )
-                        Slider(
-                            value = state.preferences.ttsSpeechRate,
-                            onValueChange = { onUpdateTtsSettings(it, state.preferences.ttsPitch) },
-                            valueRange = 0.6f..1.8f,
-                            colors = SliderDefaults.colors(
-                                thumbColor = primaryColor,
-                                activeTrackColor = primaryColor,
-                                inactiveTrackColor = outlineColor
-                            ),
-                            modifier = Modifier.testTag("tts_rate_slider")
-                        )
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = String.format(Locale.US, "Voice Pitch: %.2fx", state.preferences.ttsPitch),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = onSurfaceColor
-                        )
-                        Slider(
-                            value = state.preferences.ttsPitch,
-                            onValueChange = { onUpdateTtsSettings(state.preferences.ttsSpeechRate, it) },
-                            valueRange = 0.7f..1.4f,
-                            colors = SliderDefaults.colors(
-                                thumbColor = primaryColor,
-                                activeTrackColor = primaryColor,
-                                inactiveTrackColor = outlineColor
-                            ),
-                            modifier = Modifier.testTag("tts_pitch_slider")
-                        )
-                    }
-                    Button(
-                        onClick = { if (ttsState.isSpeaking) onStopTts() else onTestTts() },
-                        enabled = ttsState.isReady,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (ttsState.isSpeaking) secondaryColor else primaryColor,
-                            contentColor = if (ttsState.isSpeaking) MaterialTheme.colorScheme.onSecondary else onPrimaryColor
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("test_tts_button")
-                    ) {
-                        Icon(
-                            imageVector = if (ttsState.isSpeaking) Icons.Default.Stop else Icons.AutoMirrored.Filled.VolumeUp,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = if (ttsState.isSpeaking) "Stop Speech" else "Test Android TTS",
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-            }
+            )
 
             // Optional ElevenLabs Configuration
             item {
-                ObsidianPanel {
+                ObsidianPanel(maxWidth = panelMaxWidth) {
                     Text("VOICE SYNTHESIS (OPTIONAL ELEVENLABS)", style = MaterialTheme.typography.labelSmall, color = primaryColor)
                     Text(
                         text = "Native Android TTS works automatically. Add an ElevenLabs API key below to override with neural voice.",
@@ -1265,62 +1434,6 @@ fun SettingsScreen(
                             .testTag("save_elevenlabs_button")
                     ) {
                         Text("Save Voice Settings", color = primaryColor)
-                    }
-                }
-            }
-
-            // Optional Free Cloud Open-Weight LLM Keys
-            item {
-                ObsidianPanel {
-                    ObsidianSectionHeader(
-                        title = "Free Cloud Open-Weight Keys (Optional)",
-                        subtitle = "Gemini Free Tier & Pollinations work with zero keys; add OpenRouter (:free) or Groq keys for DeepSeek R1 & Llama 3.3"
-                    )
-                    OutlinedTextField(
-                        value = openRouterKeyInput,
-                        onValueChange = { openRouterKeyInput = it },
-                        label = { Text("OpenRouter API Key (:free models)") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = onSurfaceColor,
-                            unfocusedTextColor = onSurfaceColor,
-                            focusedBorderColor = primaryColor,
-                            unfocusedBorderColor = outlineColor,
-                            focusedLabelColor = primaryColor,
-                            unfocusedLabelColor = onSurfaceVariantColor
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("openrouter_key_input")
-                    )
-                    OutlinedTextField(
-                        value = groqKeyInput,
-                        onValueChange = { groqKeyInput = it },
-                        label = { Text("Groq Free Tier API Key") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = onSurfaceColor,
-                            unfocusedTextColor = onSurfaceColor,
-                            focusedBorderColor = primaryColor,
-                            unfocusedBorderColor = outlineColor,
-                            focusedLabelColor = primaryColor,
-                            unfocusedLabelColor = onSurfaceVariantColor
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("groq_key_input")
-                    )
-                    OutlinedButton(
-                        onClick = { onSaveFreeCloudKeys(openRouterKeyInput, groqKeyInput) },
-                        border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.6f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("save_free_cloud_keys_button")
-                    ) {
-                        Text("Save Free Cloud Keys", color = primaryColor)
                     }
                 }
             }
@@ -1378,7 +1491,7 @@ fun SettingsScreen(
                     }
                 }
             } else {
-                items(state.mcpConnectors, key = { it.id }) { connector ->
+                adaptiveGridItems(state.mcpConnectors, isWide = isWide, keySelector = { it.id }) { connector ->
                     val isInspecting = inspectedConnectorId == connector.id
                     Surface(
                         color = surfaceColor,

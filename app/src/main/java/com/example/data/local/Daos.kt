@@ -75,6 +75,9 @@ interface MemoryDao {
     @Query("SELECT * FROM memory_facts ORDER BY isPinned DESC, updatedAt DESC")
     suspend fun getAllFactsSnapshot(): List<MemoryFactEntity>
 
+    @Query("SELECT * FROM memory_facts WHERE accountHandle = :accountHandle ORDER BY isPinned DESC, updatedAt DESC")
+    suspend fun getAllFactsForAccountSnapshot(accountHandle: String): List<MemoryFactEntity>
+
     @Query("SELECT * FROM memory_facts WHERE isPinned = 1 ORDER BY updatedAt DESC")
     suspend fun getPinnedFactsSnapshot(): List<MemoryFactEntity>
 
@@ -237,6 +240,9 @@ interface McpDao {
 interface PromptTemplateDao {
     @Query("SELECT * FROM prompt_templates ORDER BY isPreset ASC, updatedAt DESC, id DESC")
     fun observeTemplates(): Flow<List<PromptTemplateEntity>>
+
+    @Query("SELECT * FROM prompt_templates ORDER BY isPreset ASC, updatedAt DESC, id DESC")
+    suspend fun getAllTemplatesSnapshot(): List<PromptTemplateEntity>
 
     @Query("SELECT COUNT(*) FROM prompt_templates")
     suspend fun countTemplates(): Int

@@ -72,26 +72,111 @@ export function startBrowserSpeechRecognition(
   };
 }
 
-export function speakBrowserText(text: string, onEnd?: () => void): void {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-    onEnd?.();
+export interface BrowserVoiceOption {
+  voiceURI: string;
+  name: string;
+  lang: string;
+  isDefault: boolean;
+  label: string;
+}
+
+export interface BrowserSpeechOptions {
+  rate?: number;
+  pitch?: number;
+  voiceURI?: string;
+  onStart?: () => void;
+  onEnd?: () => void;
+}
+
+export function clampTtsRate(rate?: number): number {
+  if (typeof rate !== "number" || !Number.isFinite(rate)) return 1.0;
+  return Math.min(2.0, Math.max(0.6, Math.round(rate * 100) / 100));
+}
+
+export function clampTtsPitch(pitch?: number): number {
+  if (typeof pitch !== "number" || !Number.isFinite(pitch)) return 1.0;
+  return Math.min(1.4, Math.max(0.7, Math.round(pitch * 100) / 100));
+}
+
+export function isWebSpeechSynthesisSupported(): boolean {
+  return typeof window !== "undefined" && "speechSynthesis" in window;
+}
+
+export function getBrowserVoices(): BrowserVoiceOption[] {
+  if (!isWebSpeechSynthesisSupported()) return [];
+  try {
+    const raw = window.speechSynthesis.getVoices() ?? [];
+    const seen = new Set<string>();
+    return raw
+      .filter((v) => {
+        if (!v.voiceURI || seen.has(v.voiceURI)) return false;
+        seen.add(v.voiceURI);
+        return true;
+      })
+      .sort((a, b) => {
+        if (a.default !== b.default) return a.default ? -1 : 1;
+        const langCmp = a.lang.localeCompare(b.lang);
+        return langCmp !== 0 ? langCmp : a.name.localeCompare(b.name);
+      })
+      .slice(0, 50)
+      .map((v) => ({
+        voiceURI: v.voiceURI,
+        name: v.name,
+        lang: v.lang,
+        isDefault: Boolean(v.default),
+        label: `${v.name} (${v.lang})${v.localService ? "" : " • Cloud"}`
+      }));
+  } catch {
+    return [];
+  }
+}
+
+export function subscribeBrowserVoices(onVoicesChanged: (voices: BrowserVoiceOption[]) => void): () => void {
+  onVoicesChanged(getBrowserVoices());
+  if (!isWebSpeechSynthesisSupported()) return () => {};
+  const handler = () => onVoicesChanged(getBrowserVoices());
+  const synth = window.speechSynthesis;
+  synth.addEventListener?.("voiceschanged", handler);
+  const timer = window.setTimeout(handler, 250);
+  return () => {
+    window.clearTimeout(timer);
+    synth.removeEventListener?.("voiceschanged", handler);
+  };
+}
+
+export function speakBrowserText(
+  text: string,
+  optionsOrOnEnd?: BrowserSpeechOptions | (() => void)
+): void {
+  const options: BrowserSpeechOptions =
+    typeof optionsOrOnEnd === "function" ? { onEnd: optionsOrOnEnd } : (optionsOrOnEnd ?? {});
+  if (!isWebSpeechSynthesisSupported()) {
+    options.onEnd?.();
     return;
   }
   try {
     window.speechSynthesis.cancel();
     const clean = text.replace(/[#*_`]/g, "").slice(0, 600);
     const utter = new SpeechSynthesisUtterance(clean);
-    utter.rate = 1.03;
-    utter.onend = () => onEnd?.();
-    utter.onerror = () => onEnd?.();
+    utter.rate = clampTtsRate(options.rate);
+    utter.pitch = clampTtsPitch(options.pitch);
+    if (options.voiceURI) {
+      const match = window.speechSynthesis.getVoices().find((v) => v.voiceURI === options.voiceURI);
+      if (match) {
+        utter.voice = match;
+      }
+    }
+    utter.onstart = () => options.onStart?.();
+    utter.onend = () => options.onEnd?.();
+    utter.onerror = () => options.onEnd?.();
     window.speechSynthesis.speak(utter);
   } catch {
-    onEnd?.();
+    options.onEnd?.();
   }
 }
 
 export function stopBrowserSpeech(): void {
-  if (typeof window !== "undefined" && "speechSynthesis" in window) {
+  if (isWebSpeechSynthesisSupported()) {
     try {
       window.speechSynthesis.cancel();
     } catch {

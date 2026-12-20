@@ -299,6 +299,8 @@ fun IcynigmaAppShell(
                     onToggleVoiceAutoSpeak = viewModel::setVoiceAutoSpeak,
                     onToggleChatAutoSpeak = viewModel::setChatAutoSpeak,
                     onUpdateTtsSettings = viewModel::updateTtsSettings,
+                    onSelectTtsVoice = viewModel::setTtsVoice,
+                    onResetTtsSettings = viewModel::resetTtsSettings,
                     onTestTts = viewModel::testTtsVoice,
                     onStopTts = viewModel::stopTts,
                     onSaveElevenLabs = viewModel::saveElevenLabsConfig,
@@ -323,7 +325,8 @@ fun IcynigmaAppShell(
                     onGoogleAuthSuccess = viewModel::onGoogleAuthSuccess,
                     onGoogleAuthError = viewModel::onGoogleAuthError,
                     onGoogleSignedOut = viewModel::onGoogleSignedOut,
-                    onSyncFirebaseCloud = viewModel::syncAllToFirebaseCloud
+                    onSyncFirebaseCloud = viewModel::syncAllToFirebaseCloud,
+                    onRestoreFirebaseCloud = viewModel::restoreFromFirebaseCloud
                 )
             }
 

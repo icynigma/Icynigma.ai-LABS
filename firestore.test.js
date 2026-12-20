@@ -99,12 +99,29 @@ test("User profile: owner CRUD works, cross-user & ghost fields rejected", async
     })
   );
 
-  // Owner partial update succeeds
+  // Owner partial update succeeds including TTS preferences
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).update({
       themePresetId: "cryo_frost_glass",
       hackerThemeEnabled: true,
+      ttsSpeechRate: 1.25,
+      ttsPitch: 0.95,
+      ttsVoiceName: "en-us-x-sfg-local",
       updatedAt: pastTimestamp(1000),
+    })
+  );
+
+  // Out-of-bounds ttsSpeechRate and ttsPitch rejected
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      ttsSpeechRate: 2.5,
+      updatedAt: pastTimestamp(500),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      ttsPitch: 0.5,
+      updatedAt: pastTimestamp(500),
     })
   );
 

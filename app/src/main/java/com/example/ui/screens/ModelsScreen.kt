@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -20,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
@@ -55,6 +55,8 @@ import com.example.domain.IcynigmaDefaults
 import com.example.domain.LociModelStatus
 import com.example.domain.OllamaModelInfo
 import com.example.ui.AppUiState
+import com.example.ui.base.adaptiveGridItems
+import com.example.ui.base.adaptiveItemPair
 import com.example.ui.theme.LocalIcynigmaGlassTokens
 
 @Composable
@@ -106,15 +108,16 @@ fun ModelsScreen(
         }
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
+        val isWide = maxWidth >= 760.dp
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 760.dp),
+                .widthIn(max = if (isWide) 1160.dp else 760.dp),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -131,237 +134,243 @@ fun ModelsScreen(
                 )
             }
 
-            // Always-on iEnigma AI Default Fail-Safe Card
-            item {
-                val isDefaultSelected = state.preferences.selectedModelId == IcynigmaDefaults.DEFAULT_IENIGMA_MODEL_ID
-                Surface(
-                    color = if (isDefaultSelected) primaryColor.copy(alpha = 0.14f) else surfaceColor,
-                    border = BorderStroke(
-                        width = if (isDefaultSelected) 1.5.dp else 1.dp,
-                        color = if (isDefaultSelected) primaryColor else outlineColor
-                    ),
-                    shadowElevation = elevation,
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("models_default_ienigma_card")
-                ) {
-                    Row(
+            adaptiveItemPair(
+                isWide = isWide,
+                keyPrefix = "models_primary_pair",
+                first = {
+                    val isDefaultSelected = state.preferences.selectedModelId == IcynigmaDefaults.DEFAULT_IENIGMA_MODEL_ID
+                    Surface(
+                        color = if (isDefaultSelected) primaryColor.copy(alpha = 0.14f) else surfaceColor,
+                        border = BorderStroke(
+                            width = if (isDefaultSelected) 1.5.dp else 1.dp,
+                            color = if (isDefaultSelected) primaryColor else outlineColor
+                        ),
+                        shadowElevation = elevation,
+                        shape = MaterialTheme.shapes.medium,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Text(
-                                text = "${IcynigmaDefaults.IENIGMA_DISPLAY_NAME} • Always-On Default",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = if (isDefaultSelected) primaryColor else onSurfaceColor,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = "Free cloud & built-in fail-safe using the unified iEnigma AI persona. Automatically catches failed APIs or connectors.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = onSurfaceVariantColor
-                            )
-                        }
-                        Button(
-                            onClick = { onSelectModel(IcynigmaDefaults.DEFAULT_IENIGMA_MODEL_ID) },
-                            enabled = !isDefaultSelected,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = primaryColor,
-                                contentColor = onPrimaryColor
-                            ),
-                            modifier = Modifier
-                                .height(48.dp)
-                                .testTag("models_use_default_ienigma_button")
-                        ) {
-                            Text(if (isDefaultSelected) "Active" else "Use Default")
-                        }
-                    }
-                }
-            }
-
-            // Ollama Node Status Card
-            item {
-                Surface(
-                    color = surfaceColor,
-                    border = BorderStroke(
-                        1.dp,
-                        if (state.isOllamaReachable) positiveColor.copy(alpha = 0.55f) else outlineColor
-                    ),
-                    shadowElevation = elevation,
-                    shape = MaterialTheme.shapes.medium
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = "Zero-URL Ollama • ${state.activeOllamaEndpointLabel}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = primaryColor
-                            )
-                            Text(
-                                text = state.ollamaStatusMessage,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = if (state.isOllamaReachable) positiveColor else onSurfaceVariantColor
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Button(
-                            onClick = onScanOllama,
-                            enabled = !state.isScanningOllama,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = primaryColor,
-                                contentColor = onPrimaryColor
-                            ),
-                            modifier = Modifier
-                                .height(48.dp)
-                                .testTag("scan_ollama_button")
-                        ) {
-                            if (state.isScanningOllama) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    color = onPrimaryColor,
-                                    strokeWidth = 2.dp
-                                )
-                            } else {
-                                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Scan", fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Gemini Cloud Fallback Card
-            item {
-                Surface(
-                    color = surfaceColor,
-                    border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.35f)),
-                    shadowElevation = elevation,
-                    shape = MaterialTheme.shapes.medium
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                            .testTag("models_default_ienigma_card")
                     ) {
                         Row(
-                            modifier = Modifier.weight(1f),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Icon(Icons.Default.CloudDone, contentDescription = null, tint = primaryColor)
-                            Column {
-                                Text(
-                                    text = "Cloud Free Tier Auto-Fallback",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = onSurfaceColor
-                                )
-                                Text(
-                                    text = "Routes to Gemini 3.8 Flash -> Gemini 3.5 Flash-Lite & free cloud gateways when Ollama is offline",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = onSurfaceVariantColor
-                                )
-                            }
-                        }
-                        Switch(
-                            checked = state.preferences.geminiFallbackEnabled,
-                            onCheckedChange = onToggleGeminiFallback,
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = onPrimaryColor,
-                                checkedTrackColor = primaryColor
-                            ),
-                            modifier = Modifier.testTag("gemini_fallback_switch")
-                        )
-                    }
-                }
-            }
-
-            // Loci Local AI Agent & Hardware Profiler Card
-            item {
-                val loci = state.lociRuntime
-                val hw = loci.hardware
-                Surface(
-                    color = surfaceColor,
-                    border = BorderStroke(
-                        1.dp,
-                        if (state.forceOfflineMode) primaryColor else positiveColor.copy(alpha = 0.45f)
-                    ),
-                    shadowElevation = elevation,
-                    shape = MaterialTheme.shapes.medium
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
                                 Text(
-                                    text = "LOCI LOCAL AI AGENT • INOMOKGOKO DEFAULT",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = positiveColor
+                                    text = "${IcynigmaDefaults.IENIGMA_DISPLAY_NAME} • Always-On Default",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = if (isDefaultSelected) primaryColor else onSurfaceColor,
+                                    fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
-                                    text = loci.loadedModelLabel,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = onSurfaceColor,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "${hw.availableRamMb}/${hw.totalRamMb} MB RAM • ${hw.cpuCores} Cores • Rec ${hw.recommendedQuant} • ${loci.loadedThreads} Threads",
-                                    style = MaterialTheme.typography.labelSmall,
+                                    text = "Free cloud & built-in fail-safe using the unified iEnigma AI persona. Automatically catches failed APIs or connectors.",
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = onSurfaceVariantColor
                                 )
                             }
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text(
-                                    text = "Offline Only",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (state.forceOfflineMode) primaryColor else onSurfaceVariantColor
-                                )
-                                Switch(
-                                    checked = state.forceOfflineMode,
-                                    onCheckedChange = onToggleForceOfflineMode,
-                                    colors = SwitchDefaults.colors(
-                                        checkedThumbColor = onPrimaryColor,
-                                        checkedTrackColor = primaryColor
-                                    ),
-                                    modifier = Modifier.testTag("force_offline_switch")
-                                )
+                            Spacer(Modifier.width(8.dp))
+                            Button(
+                                onClick = { onSelectModel(IcynigmaDefaults.DEFAULT_IENIGMA_MODEL_ID) },
+                                enabled = !isDefaultSelected,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = primaryColor,
+                                    contentColor = onPrimaryColor
+                                ),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("models_use_default_ienigma_button")
+                            ) {
+                                Text(if (isDefaultSelected) "Active" else "Use Default")
                             }
                         }
-                        Text(
-                            text = loci.statusMessage,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = primaryColor
-                        )
+                    }
+                },
+                second = {
+                    Surface(
+                        color = surfaceColor,
+                        border = BorderStroke(
+                            1.dp,
+                            if (state.isOllamaReachable) positiveColor.copy(alpha = 0.55f) else outlineColor
+                        ),
+                        shadowElevation = elevation,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "Zero-URL Ollama • ${state.activeOllamaEndpointLabel}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = primaryColor
+                                )
+                                Text(
+                                    text = state.ollamaStatusMessage,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (state.isOllamaReachable) positiveColor else onSurfaceVariantColor
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Button(
+                                onClick = onScanOllama,
+                                enabled = !state.isScanningOllama,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = primaryColor,
+                                    contentColor = onPrimaryColor
+                                ),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("scan_ollama_button")
+                            ) {
+                                if (state.isScanningOllama) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        color = onPrimaryColor,
+                                        strokeWidth = 2.dp
+                                    )
+                                } else {
+                                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Scan", fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
                     }
                 }
-            }
+            )
+
+            adaptiveItemPair(
+                isWide = isWide,
+                keyPrefix = "models_fallback_loci_pair",
+                first = {
+                    Surface(
+                        color = surfaceColor,
+                        border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.35f)),
+                        shadowElevation = elevation,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(Icons.Default.CloudDone, contentDescription = null, tint = primaryColor)
+                                Column {
+                                    Text(
+                                        text = "Cloud Free Tier Auto-Fallback",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = onSurfaceColor
+                                    )
+                                    Text(
+                                        text = "Routes to Gemini & free cloud gateways when Ollama is offline",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = onSurfaceVariantColor
+                                    )
+                                }
+                            }
+                            Switch(
+                                checked = state.preferences.geminiFallbackEnabled,
+                                onCheckedChange = onToggleGeminiFallback,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = onPrimaryColor,
+                                    checkedTrackColor = primaryColor
+                                ),
+                                modifier = Modifier.testTag("gemini_fallback_switch")
+                            )
+                        }
+                    }
+                },
+                second = {
+                    val loci = state.lociRuntime
+                    val hw = loci.hardware
+                    Surface(
+                        color = surfaceColor,
+                        border = BorderStroke(
+                            1.dp,
+                            if (state.forceOfflineMode) primaryColor else positiveColor.copy(alpha = 0.45f)
+                        ),
+                        shadowElevation = elevation,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "LOCI LOCAL AI AGENT • INOMOKGOKO DEFAULT",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = positiveColor
+                                    )
+                                    Text(
+                                        text = loci.loadedModelLabel,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = onSurfaceColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${hw.availableRamMb}/${hw.totalRamMb} MB RAM • ${hw.cpuCores} Cores • Rec ${hw.recommendedQuant} • ${loci.loadedThreads} Threads",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = onSurfaceVariantColor
+                                    )
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(
+                                        text = "Offline Only",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (state.forceOfflineMode) primaryColor else onSurfaceVariantColor
+                                    )
+                                    Switch(
+                                        checked = state.forceOfflineMode,
+                                        onCheckedChange = onToggleForceOfflineMode,
+                                        colors = SwitchDefaults.colors(
+                                            checkedThumbColor = onPrimaryColor,
+                                            checkedTrackColor = primaryColor
+                                        ),
+                                        modifier = Modifier.testTag("force_offline_switch")
+                                    )
+                                }
+                            }
+                            Text(
+                                text = loci.statusMessage,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = primaryColor
+                            )
+                        }
+                    }
+                }
+            )
 
             // Companion Focus & Linux Terminal Launcher
             item {
@@ -391,7 +400,7 @@ fun ModelsScreen(
                 }
             }
 
-            items(CrewMember.entries, key = { it.id }) { member ->
+            adaptiveGridItems(CrewMember.entries, isWide = isWide, keySelector = { it.id }) { member ->
                 val isLocked = state.lockedCrew == member
                 val isInstalled = discoveredNames.any {
                     it.equals(member.primaryTag, true) || it.equals(member.baseTag, true)
@@ -457,7 +466,7 @@ fun ModelsScreen(
                 )
             }
 
-            items(IcynigmaDefaults.topFreeCloudModels, key = { it.id }) { preset ->
+            adaptiveGridItems(IcynigmaDefaults.topFreeCloudModels, isWide = isWide, keySelector = { it.id }) { preset ->
                 val isSelectedPrimary = state.preferences.selectedModelId.equals(preset.id, ignoreCase = true)
                 val isSelectedFallback = state.preferences.preferredCloudModel.equals(preset.id, ignoreCase = true)
                 val hasOptionalKey = when (preset.provider) {
@@ -541,7 +550,7 @@ fun ModelsScreen(
                 )
             }
 
-            items(mergedModels, key = { it.name }) { model ->
+            adaptiveGridItems(mergedModels, isWide = isWide, keySelector = { it.name }) { model ->
                 val isSelected = state.preferences.selectedModelId.equals(model.name, ignoreCase = true)
                 val isPulled = discoveredNames.any { it.equals(model.name, ignoreCase = true) }
                 val isPullingThis = state.isPullingOllamaModel.equals(model.name, ignoreCase = true)
@@ -666,7 +675,7 @@ fun ModelsScreen(
                 }
             }
 
-            items(state.lociRuntime.models, key = { "loci_${it.spec.id}" }) { item ->
+            adaptiveGridItems(state.lociRuntime.models, isWide = isWide, keySelector = { "loci_${it.spec.id}" }) { item ->
                 val isLoaded = item.status == LociModelStatus.LOADED
                 val isDownloading = item.status == LociModelStatus.DOWNLOADING
                 val isOnDisk = item.localFilePath != null
@@ -801,7 +810,7 @@ fun ModelsScreen(
                 }
             }
 
-            items(state.ggufModels, key = { it.id }) { gguf ->
+            adaptiveGridItems(state.ggufModels, isWide = isWide, keySelector = { it.id }) { gguf ->
                 Surface(
                     color = surfaceVariantColor,
                     border = BorderStroke(

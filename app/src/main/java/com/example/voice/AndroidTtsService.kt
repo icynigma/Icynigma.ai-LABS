@@ -19,12 +19,21 @@ import java.util.UUID
 
 private const val TAG = "AndroidTtsService"
 
+data class TtsVoiceOption(
+    val name: String,
+    val label: String,
+    val localeTag: String,
+    val isNetwork: Boolean = false
+)
+
 data class TtsPlaybackState(
     val isReady: Boolean = false,
     val isSpeaking: Boolean = false,
     val activeMessageId: Long? = null,
     val speechRate: Float = 1.0f,
     val pitch: Float = 1.0f,
+    val availableVoices: List<TtsVoiceOption> = emptyList(),
+    val selectedVoiceName: String = "",
     val statusLabel: String = "Initializing Android TTS...",
     val error: String? = null
 )
@@ -66,10 +75,16 @@ class AndroidTtsService(context: Context) {
                     )
                     engine?.setSpeechRate(_state.value.speechRate)
                     engine?.setPitch(_state.value.pitch)
+                    val voiceOptions = buildVoiceOptions(engine)
+                    val desiredVoice = _state.value.selectedVoiceName
+                    if (desiredVoice.isNotBlank()) {
+                        applyVoiceInternal(engine, desiredVoice)
+                    }
                     attachProgressListener(engine)
                     _state.update {
                         it.copy(
                             isReady = true,
+                            availableVoices = voiceOptions,
                             statusLabel = "Android TextToSpeech Ready",
                             error = null
                         )
@@ -155,6 +170,69 @@ class AndroidTtsService(context: Context) {
         val clamped = pitch.coerceIn(0.7f, 1.4f)
         tts?.setPitch(clamped)
         _state.update { it.copy(pitch = clamped) }
+    }
+
+    fun setVoice(voiceName: String) {
+        val cleanName = voiceName.trim().take(128)
+        _state.update { it.copy(selectedVoiceName = cleanName) }
+        val engine = tts
+        if (_state.value.isReady && engine != null) {
+            applyVoiceInternal(engine, cleanName)
+        }
+    }
+
+    private fun applyVoiceInternal(engine: TextToSpeech?, voiceName: String) {
+        if (engine == null) return
+        if (voiceName.isBlank()) {
+            val langRes = engine.setLanguage(Locale.US)
+            if (langRes == TextToSpeech.LANG_MISSING_DATA || langRes == TextToSpeech.LANG_NOT_SUPPORTED) {
+                engine.language = Locale.getDefault()
+            }
+            return
+        }
+        val matched = runCatching {
+            engine.voices?.firstOrNull { it.name == voiceName }
+        }.getOrNull()
+        if (matched != null) {
+            runCatching { engine.voice = matched }
+        }
+    }
+
+    private fun buildVoiceOptions(engine: TextToSpeech?): List<TtsVoiceOption> {
+        val voices = runCatching { engine?.voices }.getOrNull().orEmpty()
+        if (voices.isEmpty()) return emptyList()
+        val deviceLang = Locale.getDefault().language
+        return voices
+            .asSequence()
+            .filter { voice ->
+                voice.name.isNotBlank() &&
+                    (voice.locale.language == "en" || voice.locale.language == deviceLang)
+            }
+            .distinctBy { it.name }
+            .sortedWith(
+                compareBy<android.speech.tts.Voice>(
+                    { it.locale.language != deviceLang },
+                    { it.locale.toLanguageTag() != "en-US" },
+                    { it.isNetworkConnectionRequired },
+                    { it.name }
+                )
+            )
+            .take(40)
+            .map { voice ->
+                val shortCode = voice.name
+                    .substringAfterLast('-')
+                    .substringAfterLast('#')
+                    .take(16)
+                    .ifBlank { voice.name.take(16) }
+                val modeTag = if (voice.isNetworkConnectionRequired) "Network" else "Local"
+                TtsVoiceOption(
+                    name = voice.name,
+                    label = "${voice.locale.toLanguageTag()} • $modeTag ($shortCode)",
+                    localeTag = voice.locale.toLanguageTag(),
+                    isNetwork = voice.isNetworkConnectionRequired
+                )
+            }
+            .toList()
     }
 
     fun speak(

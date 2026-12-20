@@ -31,6 +31,7 @@ data class AppPreferences(
     val torSocksPort: Int = 9050,
     val ttsSpeechRate: Float = 1.0f,
     val ttsPitch: Float = 1.0f,
+    val ttsVoiceName: String = "",
     val elevenLabsApiKey: String = "",
     val elevenLabsVoiceId: String = IcynigmaDefaults.DEFAULT_ELEVENLABS_VOICE,
     val openRouterApiKey: String = "",
@@ -75,6 +76,7 @@ class SettingsStore(private val context: Context) {
         val TOR_SOCKS_PORT = intPreferencesKey("tor_socks_port")
         val TTS_SPEECH_RATE = floatPreferencesKey("tts_speech_rate")
         val TTS_PITCH = floatPreferencesKey("tts_pitch")
+        val TTS_VOICE_NAME = stringPreferencesKey("tts_voice_name")
         val ELEVENLABS_API_KEY = stringPreferencesKey("elevenlabs_api_key")
         val ELEVENLABS_VOICE_ID = stringPreferencesKey("elevenlabs_voice_id")
         val OPENROUTER_API_KEY = stringPreferencesKey("openrouter_api_key")
@@ -120,6 +122,7 @@ class SettingsStore(private val context: Context) {
             torSocksPort = prefs[Keys.TOR_SOCKS_PORT] ?: 9050,
             ttsSpeechRate = prefs[Keys.TTS_SPEECH_RATE] ?: 1.0f,
             ttsPitch = prefs[Keys.TTS_PITCH] ?: 1.0f,
+            ttsVoiceName = prefs[Keys.TTS_VOICE_NAME] ?: "",
             elevenLabsApiKey = prefs[Keys.ELEVENLABS_API_KEY] ?: "",
             elevenLabsVoiceId = prefs[Keys.ELEVENLABS_VOICE_ID]
                 ?: IcynigmaDefaults.DEFAULT_ELEVENLABS_VOICE,
@@ -224,6 +227,50 @@ class SettingsStore(private val context: Context) {
         context.dataStore.edit {
             it[Keys.TTS_SPEECH_RATE] = speechRate.coerceIn(0.6f, 2.0f)
             it[Keys.TTS_PITCH] = pitch.coerceIn(0.7f, 1.4f)
+        }
+    }
+
+    suspend fun updateTtsVoiceName(voiceName: String) {
+        context.dataStore.edit {
+            it[Keys.TTS_VOICE_NAME] = voiceName.trim().take(128)
+        }
+    }
+
+    suspend fun resetTtsSettings() {
+        context.dataStore.edit {
+            it[Keys.TTS_SPEECH_RATE] = 1.0f
+            it[Keys.TTS_PITCH] = 1.0f
+            it[Keys.TTS_VOICE_NAME] = ""
+        }
+    }
+
+    suspend fun restoreCloudPreferences(
+        selectedModelId: String?,
+        themePresetId: String?,
+        hackerThemeEnabled: Boolean?,
+        webSearchEnabled: Boolean?,
+        voiceAutoSpeak: Boolean?,
+        geminiFallbackEnabled: Boolean?,
+        ttsSpeechRate: Float?,
+        ttsPitch: Float?,
+        ttsVoiceName: String?
+    ) {
+        context.dataStore.edit { prefs ->
+            selectedModelId?.trim()?.takeIf { it.isNotEmpty() }?.take(128)?.let {
+                prefs[Keys.SELECTED_MODEL_ID] = it
+            }
+            themePresetId?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                prefs[Keys.THEME_PRESET_ID] = it
+            }
+            if (hackerThemeEnabled != null && prefs[Keys.IS_DEVELOPER_UNLOCKED] == true) {
+                prefs[Keys.HACKER_THEME_ENABLED] = hackerThemeEnabled
+            }
+            webSearchEnabled?.let { prefs[Keys.WEB_SEARCH_ENABLED] = it }
+            voiceAutoSpeak?.let { prefs[Keys.VOICE_AUTO_SPEAK] = it }
+            geminiFallbackEnabled?.let { prefs[Keys.GEMINI_FALLBACK_ENABLED] = it }
+            ttsSpeechRate?.let { prefs[Keys.TTS_SPEECH_RATE] = it.coerceIn(0.6f, 2.0f) }
+            ttsPitch?.let { prefs[Keys.TTS_PITCH] = it.coerceIn(0.7f, 1.4f) }
+            ttsVoiceName?.let { prefs[Keys.TTS_VOICE_NAME] = it.trim().take(128) }
         }
     }
 

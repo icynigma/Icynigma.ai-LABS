@@ -13,8 +13,10 @@ import {
   Shield,
   Sliders,
   Sparkles,
+  Square,
   Terminal,
-  Trash2
+  Trash2,
+  Volume2
 } from "lucide-react";
 import {
   RECOMMENDED_CONNECTORS,
@@ -29,6 +31,7 @@ import {
   type UniversalProviderId
 } from "../types/models";
 import type { OllamaModelTag } from "../services/aiRouter";
+import type { BrowserVoiceOption } from "../services/webSpeechAndCam";
 
 export const ModelsView: React.FC<{
   prefs: AppPreferences;
@@ -61,7 +64,7 @@ export const ModelsView: React.FC<{
   ];
 
   return (
-    <div className="max-w-4xl mx-auto w-full p-4 space-y-4 overflow-y-auto h-full">
+    <div className="max-w-6xl mx-auto w-full p-3 sm:p-4 lg:p-6 space-y-4 overflow-y-auto h-full">
       <div className="obsidian-glass-panel rounded-2xl p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -72,7 +75,7 @@ export const ModelsView: React.FC<{
               Connect your local Ollama server, llama-server, or drop-in API provider.
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={onOpenTerminal}
@@ -122,7 +125,7 @@ export const ModelsView: React.FC<{
         <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: "var(--primary)" }}>
           Available Models ({discoveredModels.length > 0 ? `${discoveredModels.length} live` : "Presets"})
         </h3>
-        <div className="grid sm:grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
           {(discoveredModels.length > 0
             ? discoveredModels
             : defaultCatalog.map((name) => ({ name, sizeLabel: "Preset" }))
@@ -180,148 +183,152 @@ export const MemoryView: React.FC<{
   const [content, setContent] = useState("");
 
   return (
-    <div className="max-w-4xl mx-auto w-full p-4 space-y-4 overflow-y-auto h-full">
-      <div className="obsidian-glass-panel rounded-2xl p-4 space-y-3">
-        <div className="flex items-center gap-2">
-          <Database className="w-4 h-4" style={{ color: "var(--primary)" }} />
-          <div>
-            <h2 className="text-base font-bold" style={{ color: "var(--text-primary)" }}>
-              Personal Memory & Knowledge ({facts.length})
-            </h2>
-            <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-              Isolated per profile — starts as a clean slate and grows organically from your conversations.
-            </p>
+    <div className="max-w-6xl mx-auto w-full p-3 sm:p-4 lg:p-6 overflow-y-auto h-full">
+      <div className="grid grid-cols-1 lg:grid-cols-[1.2fr_0.8fr] gap-4 items-start">
+        <div className="obsidian-glass-panel rounded-2xl p-4 space-y-3">
+          <div className="flex items-center gap-2">
+            <Database className="w-4 h-4" style={{ color: "var(--primary)" }} />
+            <div>
+              <h2 className="text-base font-bold" style={{ color: "var(--text-primary)" }}>
+                Personal Memory & Knowledge ({facts.length})
+              </h2>
+              <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                Isolated per profile — starts as a clean slate and grows organically from your conversations.
+              </p>
+            </div>
           </div>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!title.trim() || !content.trim()) return;
+              onAddFact("User Memory", title.trim(), content.trim());
+              setTitle("");
+              setContent("");
+            }}
+            className="grid sm:grid-cols-3 gap-2"
+          >
+            <input
+              type="text"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Title or topic"
+              className="rounded-xl px-3 py-2 text-sm border bg-transparent min-h-[44px]"
+              style={{ borderColor: "var(--border)", color: "var(--text-primary)" }}
+            />
+            <input
+              type="text"
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
+              placeholder="What should Icynigma remember?"
+              className="rounded-xl px-3 py-2 text-sm border bg-transparent min-h-[44px]"
+              style={{ borderColor: "var(--border)", color: "var(--text-primary)" }}
+            />
+            <button
+              type="submit"
+              className="rounded-xl px-4 py-2 text-sm font-semibold flex items-center justify-center gap-1 min-h-[44px]"
+              style={{ background: "var(--primary)", color: "var(--primary-fg)" }}
+            >
+              <Plus className="w-4 h-4" /> Remember
+            </button>
+          </form>
+
+          {facts.length === 0 ? (
+            <div
+              className="p-4 rounded-xl border text-center space-y-1"
+              style={{ background: "var(--surface-elevated)", borderColor: "var(--border)" }}
+            >
+              <p className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>
+                Clean Slate Memory
+              </p>
+              <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                No pre-loaded memories yet. Chat naturally or add preferences above so Icynigma can adapt to you.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {facts.map((f) => (
+                <div
+                  key={f.id}
+                  className="p-3 rounded-xl border flex items-start justify-between gap-3"
+                  style={{ background: "var(--surface-elevated)", borderColor: "var(--border)" }}
+                >
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-bold uppercase" style={{ color: "var(--tertiary)" }}>
+                      {f.category}
+                    </span>
+                    <p className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>
+                      {f.title}
+                    </p>
+                    <p className="text-xs mt-0.5 break-words" style={{ color: "var(--text-secondary)" }}>
+                      {f.content}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => onTogglePinFact(f)}
+                      aria-label="Toggle pin"
+                      className="p-2.5 rounded-lg min-w-[44px] min-h-[44px] flex items-center justify-center"
+                      style={{ color: f.isPinned ? "var(--primary)" : "var(--text-muted)" }}
+                    >
+                      <Pin className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onDeleteFact(f.id)}
+                      aria-label="Delete fact"
+                      className="p-2.5 rounded-lg min-w-[44px] min-h-[44px] flex items-center justify-center"
+                      style={{ color: "var(--text-muted)" }}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!title.trim() || !content.trim()) return;
-            onAddFact("User Memory", title.trim(), content.trim());
-            setTitle("");
-            setContent("");
-          }}
-          className="grid sm:grid-cols-3 gap-2"
-        >
-          <input
-            type="text"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="Title or topic"
-            className="rounded-xl px-3 py-2 text-sm border bg-transparent min-h-[44px]"
-            style={{ borderColor: "var(--border)", color: "var(--text-primary)" }}
-          />
-          <input
-            type="text"
-            value={content}
-            onChange={(e) => setContent(e.target.value)}
-            placeholder="What should Icynigma remember?"
-            className="rounded-xl px-3 py-2 text-sm border bg-transparent min-h-[44px]"
-            style={{ borderColor: "var(--border)", color: "var(--text-primary)" }}
-          />
-          <button
-            type="submit"
-            className="rounded-xl px-4 py-2 text-sm font-semibold flex items-center justify-center gap-1 min-h-[44px]"
-            style={{ background: "var(--primary)", color: "var(--primary-fg)" }}
-          >
-            <Plus className="w-4 h-4" /> Remember
-          </button>
-        </form>
-
-        {facts.length === 0 ? (
-          <div
-            className="p-4 rounded-xl border text-center space-y-1"
-            style={{ background: "var(--surface-elevated)", borderColor: "var(--border)" }}
-          >
-            <p className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>
-              Clean Slate Memory
-            </p>
+        {/* Learned Session Memories */}
+        <div className="obsidian-glass-panel rounded-2xl p-4 space-y-2.5">
+          <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: "var(--primary)" }}>
+            Conversation Context Memories ({sessions.length})
+          </h3>
+          {sessions.length === 0 ? (
             <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-              No pre-loaded memories yet. Chat naturally or add preferences above so Icynigma can adapt to you.
+              Session insights appear automatically as you talk with Icynigma.
             </p>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {facts.map((f) => (
-              <div
-                key={f.id}
-                className="p-3 rounded-xl border flex items-start justify-between gap-3"
-                style={{ background: "var(--surface-elevated)", borderColor: "var(--border)" }}
-              >
-                <div className="min-w-0">
-                  <span className="text-[11px] font-bold uppercase" style={{ color: "var(--tertiary)" }}>
-                    {f.category}
-                  </span>
-                  <p className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>
-                    {f.title}
-                  </p>
-                  <p className="text-xs mt-0.5 break-words" style={{ color: "var(--text-secondary)" }}>
-                    {f.content}
-                  </p>
-                </div>
-                <div className="flex items-center gap-1 shrink-0">
+          ) : (
+            <div className="space-y-2">
+              {sessions.map((s) => (
+                <div
+                  key={s.id}
+                  className="p-3 rounded-xl border flex items-start justify-between gap-3"
+                  style={{ background: "var(--surface-elevated)", borderColor: "var(--border)" }}
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-mono" style={{ color: "var(--primary)" }}>
+                      {s.memoryKey}
+                    </p>
+                    <p className="text-xs mt-1 break-words" style={{ color: "var(--text-primary)" }}>
+                      {s.summary}
+                    </p>
+                  </div>
                   <button
                     type="button"
-                    onClick={() => onTogglePinFact(f)}
-                    aria-label="Toggle pin"
-                    className="p-2 rounded-lg"
-                    style={{ color: f.isPinned ? "var(--primary)" : "var(--text-muted)" }}
-                  >
-                    <Pin className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onDeleteFact(f.id)}
-                    aria-label="Delete fact"
-                    className="p-2 rounded-lg"
+                    onClick={() => onDeleteSession(s.id)}
+                    aria-label="Delete session memory"
+                    className="p-2.5 rounded-lg min-w-[44px] min-h-[44px] flex items-center justify-center shrink-0"
                     style={{ color: "var(--text-muted)" }}
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Learned Session Memories */}
-      <div className="obsidian-glass-panel rounded-2xl p-4 space-y-2.5">
-        <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: "var(--primary)" }}>
-          Conversation Context Memories ({sessions.length})
-        </h3>
-        {sessions.length === 0 ? (
-          <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-            Session insights appear automatically as you talk with Icynigma.
-          </p>
-        ) : (
-          sessions.map((s) => (
-            <div
-              key={s.id}
-              className="p-3 rounded-xl border flex items-start justify-between gap-3"
-              style={{ background: "var(--surface-elevated)", borderColor: "var(--border)" }}
-            >
-              <div>
-                <p className="text-xs font-mono" style={{ color: "var(--primary)" }}>
-                  {s.memoryKey}
-                </p>
-                <p className="text-xs mt-1" style={{ color: "var(--text-primary)" }}>
-                  {s.summary}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => onDeleteSession(s.id)}
-                aria-label="Delete session memory"
-                className="p-2 rounded-lg"
-                style={{ color: "var(--text-muted)" }}
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
+              ))}
             </div>
-          ))
-        )}
+          )}
+        </div>
       </div>
     </div>
   );
@@ -330,8 +337,12 @@ export const MemoryView: React.FC<{
 export const SettingsView: React.FC<{
   prefs: AppPreferences;
   connectors: McpConnector[];
+  availableVoices?: BrowserVoiceOption[];
+  isSpeakingTts?: boolean;
   onSelectTheme: (id: ThemePresetId) => void;
   onUpdatePrefs: (patch: Partial<AppPreferences>) => void;
+  onTestTts?: () => void;
+  onStopTts?: () => void;
   onAddConnector: (name: string, url: string) => void;
   onDeleteConnector: (id: number) => void;
   onToggleConnector?: (connector: McpConnector) => void;
@@ -340,8 +351,12 @@ export const SettingsView: React.FC<{
 }> = ({
   prefs,
   connectors,
+  availableVoices = [],
+  isSpeakingTts = false,
   onSelectTheme,
   onUpdatePrefs,
+  onTestTts,
+  onStopTts,
   onAddConnector,
   onDeleteConnector,
   onToggleConnector,
@@ -404,158 +419,308 @@ export const SettingsView: React.FC<{
   };
 
   return (
-    <div className="max-w-4xl mx-auto w-full p-4 space-y-4 overflow-y-auto h-full">
-      {/* Personal Profile Switch (Clean Slate Per User) */}
-      <div className="obsidian-glass-panel rounded-2xl p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-bold" style={{ color: "var(--text-primary)" }}>
-              Personal Profile & Workspace
-            </h2>
-            <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-              Each profile keeps its own private memory, preferences, and conversations.
-            </p>
+    <div className="max-w-6xl mx-auto w-full p-3 sm:p-4 lg:p-6 space-y-4 overflow-y-auto h-full">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+        {/* Personal Profile Switch (Clean Slate Per User) */}
+        <div className="obsidian-glass-panel rounded-2xl p-4 space-y-3 h-full">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-bold" style={{ color: "var(--text-primary)" }}>
+                Personal Profile & Workspace
+              </h2>
+              <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                Each profile keeps its own private memory, preferences, and conversations.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onOpenSideModule("terminal")}
+              className="px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 min-h-[44px]"
+              style={{ background: "var(--primary)", color: "var(--primary-fg)" }}
+            >
+              <Terminal className="w-3.5 h-3.5" /> Linux Terminal
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => onOpenSideModule("terminal")}
-            className="px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 min-h-[40px]"
-            style={{ background: "var(--primary)", color: "var(--primary-fg)" }}
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              onUpdatePrefs({ activeAccountHandle: profileInput.trim().toLowerCase() || "guest" });
+            }}
+            className="flex flex-col sm:flex-row gap-2"
           >
-            <Terminal className="w-3.5 h-3.5" /> Linux Terminal
-          </button>
+            <input
+              type="text"
+              value={profileInput}
+              onChange={(e) => setProfileInput(e.target.value)}
+              placeholder="Profile name (e.g. guest, alex)"
+              className="flex-1 rounded-xl px-3 py-2 text-sm border bg-transparent min-h-[44px]"
+              style={{ borderColor: "var(--border)", color: "var(--text-primary)" }}
+            />
+            <button
+              type="submit"
+              className="px-4 py-2 rounded-xl text-xs font-semibold border min-h-[44px]"
+              style={{ borderColor: "var(--border-bright)", color: "var(--primary)", background: "var(--surface-elevated)" }}
+            >
+              Switch Profile
+            </button>
+          </form>
         </div>
 
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            onUpdatePrefs({ activeAccountHandle: profileInput.trim().toLowerCase() || "guest" });
-          }}
-          className="flex gap-2"
-        >
-          <input
-            type="text"
-            value={profileInput}
-            onChange={(e) => setProfileInput(e.target.value)}
-            placeholder="Profile name (e.g. guest, alex)"
-            className="flex-1 rounded-xl px-3 py-2 text-sm border bg-transparent min-h-[44px]"
-            style={{ borderColor: "var(--border)", color: "var(--text-primary)" }}
-          />
-          <button
-            type="submit"
-            className="px-4 py-2 rounded-xl text-xs font-semibold border min-h-[44px]"
-            style={{ borderColor: "var(--border-bright)", color: "var(--primary)", background: "var(--surface-elevated)" }}
-          >
-            Switch Profile
-          </button>
-        </form>
-      </div>
-
-      {/* Appearance & Themes */}
-      <div className="obsidian-glass-panel rounded-2xl p-4 space-y-3">
-        <div className="flex items-center gap-2">
-          <Palette className="w-4 h-4" style={{ color: "var(--primary)" }} />
-          <h2 className="text-base font-bold" style={{ color: "var(--text-primary)" }}>
-            Appearance & Glass Themes
-          </h2>
-        </div>
-        <div className="grid sm:grid-cols-2 gap-2.5">
-          {THEME_PRESETS.map((preset) => {
-            const active = prefs.themePresetId === preset.id;
-            return (
-              <button
-                key={preset.id}
-                type="button"
-                onClick={() => onSelectTheme(preset.id)}
-                className="p-3.5 rounded-xl border text-left flex items-center justify-between gap-3 min-h-[56px]"
-                style={{
-                  background: active ? "var(--surface-elevated)" : "var(--surface)",
-                  borderColor: active ? "var(--primary)" : "var(--border)"
-                }}
-              >
-                <div>
-                  <p className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>
-                    {preset.name}
-                  </p>
-                  <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-                    {preset.subtitle}
-                  </p>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <span className="w-4 h-4 rounded-full" style={{ background: preset.swatchPrimary }} />
-                  <span className="w-4 h-4 rounded-full" style={{ background: preset.swatchSecondary }} />
-                </div>
-              </button>
-            );
-          })}
+        {/* Appearance & Themes */}
+        <div className="obsidian-glass-panel rounded-2xl p-4 space-y-3">
+          <div className="flex items-center gap-2">
+            <Palette className="w-4 h-4" style={{ color: "var(--primary)" }} />
+            <h2 className="text-base font-bold" style={{ color: "var(--text-primary)" }}>
+              Appearance & Glass Themes
+            </h2>
+          </div>
+          <div className="grid sm:grid-cols-2 gap-2.5">
+            {THEME_PRESETS.map((preset) => {
+              const active = prefs.themePresetId === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => onSelectTheme(preset.id)}
+                  className="p-3.5 rounded-xl border text-left flex items-center justify-between gap-3 min-h-[56px]"
+                  style={{
+                    background: active ? "var(--surface-elevated)" : "var(--surface)",
+                    borderColor: active ? "var(--primary)" : "var(--border)"
+                  }}
+                >
+                  <div>
+                    <p className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>
+                      {preset.name}
+                    </p>
+                    <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                      {preset.subtitle}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="w-4 h-4 rounded-full" style={{ background: preset.swatchPrimary }} />
+                    <span className="w-4 h-4 rounded-full" style={{ background: preset.swatchSecondary }} />
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
-      {/* Live Voice, Subtitles & Privacy Toggles */}
-      <div className="obsidian-glass-panel rounded-2xl p-4 space-y-3">
-        <h3 className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>
-          Voice, Subtitles & Network Preferences
-        </h3>
-        <div className="grid sm:grid-cols-2 gap-2.5">
-          <label
-            className="p-3 rounded-xl border flex items-center justify-between gap-3 cursor-pointer"
-            style={{ background: "var(--surface-elevated)", borderColor: "var(--border)" }}
-          >
-            <div>
-              <p className="text-xs font-semibold" style={{ color: "var(--text-primary)" }}>
-                Live Chat Subtitles
-              </p>
-              <p className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                Off by default for natural spoken conversation
-              </p>
-            </div>
-            <input
-              type="checkbox"
-              checked={prefs.liveSubtitlesEnabled}
-              onChange={(e) => onUpdatePrefs({ liveSubtitlesEnabled: e.target.checked })}
-            />
-          </label>
-
-          <label
-            className="p-3 rounded-xl border flex items-center justify-between gap-3 cursor-pointer"
-            style={{ background: "var(--surface-elevated)", borderColor: "var(--border)" }}
-          >
-            <div>
-              <p className="text-xs font-semibold" style={{ color: "var(--text-primary)" }}>
-                UI Sound Effects
-              </p>
-              <p className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                Subtle chimes when switching views
-              </p>
-            </div>
-            <input
-              type="checkbox"
-              checked={prefs.soundEffectsEnabled}
-              onChange={(e) => onUpdatePrefs({ soundEffectsEnabled: e.target.checked })}
-            />
-          </label>
-
-          <label
-            className="p-3 rounded-xl border flex items-center justify-between gap-3 cursor-pointer"
-            style={{ background: "var(--surface-elevated)", borderColor: "var(--border)" }}
-          >
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+        {/* Speech Synthesis & Voice Picker */}
+        <div className="obsidian-glass-panel rounded-2xl p-4 space-y-3.5">
+          <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Shield className="w-4 h-4 shrink-0" style={{ color: prefs.torRoutingEnabled ? "var(--positive)" : "var(--text-muted)" }} />
+              <Volume2 className="w-4 h-4" style={{ color: "var(--primary)" }} />
               <div>
-                <p className="text-xs font-semibold" style={{ color: "var(--text-primary)" }}>
-                  Tor SOCKS5 Routing
-                </p>
+                <h3 className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>
+                  Speech Synthesis & Voice
+                </h3>
                 <p className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                  Route via local Tor proxy when active in Terminal
+                  Tune Web Speech API rate, pitch, and system voice
                 </p>
               </div>
             </div>
+            <button
+              type="button"
+              onClick={() =>
+                onUpdatePrefs({
+                  ttsSpeechRate: 1.0,
+                  ttsPitch: 1.0,
+                  ttsVoiceURI: ""
+                })
+              }
+              className="px-3 py-1.5 rounded-xl text-xs font-semibold border min-h-[40px]"
+              style={{ borderColor: "var(--border)", color: "var(--primary)", background: "var(--surface-elevated)" }}
+            >
+              Reset 1.0x
+            </button>
+          </div>
+
+          <div className="space-y-1">
+            <div className="flex items-center justify-between text-xs font-semibold" style={{ color: "var(--text-primary)" }}>
+              <label htmlFor="tts-rate-slider">Speech Rate</label>
+              <span className="font-mono" style={{ color: "var(--primary)" }}>
+                {prefs.ttsSpeechRate.toFixed(2)}x
+              </span>
+            </div>
             <input
-              type="checkbox"
-              checked={prefs.torRoutingEnabled}
-              onChange={(e) => onUpdatePrefs({ torRoutingEnabled: e.target.checked })}
+              id="tts-rate-slider"
+              type="range"
+              min={0.6}
+              max={2.0}
+              step={0.05}
+              value={prefs.ttsSpeechRate}
+              onChange={(e) => onUpdatePrefs({ ttsSpeechRate: Number(e.target.value) })}
+              className="w-full accent-[var(--primary)] cursor-pointer min-h-[36px]"
             />
-          </label>
+          </div>
+
+          <div className="space-y-1">
+            <div className="flex items-center justify-between text-xs font-semibold" style={{ color: "var(--text-primary)" }}>
+              <label htmlFor="tts-pitch-slider">Voice Pitch</label>
+              <span className="font-mono" style={{ color: "var(--primary)" }}>
+                {prefs.ttsPitch.toFixed(2)}x
+              </span>
+            </div>
+            <input
+              id="tts-pitch-slider"
+              type="range"
+              min={0.7}
+              max={1.4}
+              step={0.05}
+              value={prefs.ttsPitch}
+              onChange={(e) => onUpdatePrefs({ ttsPitch: Number(e.target.value) })}
+              className="w-full accent-[var(--primary)] cursor-pointer min-h-[36px]"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label htmlFor="tts-voice-picker" className="text-xs font-semibold block" style={{ color: "var(--text-primary)" }}>
+              Voice Picker
+            </label>
+            <select
+              id="tts-voice-picker"
+              value={prefs.ttsVoiceURI}
+              onChange={(e) => onUpdatePrefs({ ttsVoiceURI: e.target.value })}
+              className="w-full rounded-xl px-3 py-2 text-sm border bg-transparent min-h-[44px]"
+              style={{
+                borderColor: "var(--border)",
+                color: "var(--text-primary)",
+                background: "var(--surface-elevated)"
+              }}
+            >
+              <option value="">System Default Voice</option>
+              {availableVoices.map((v) => (
+                <option key={v.voiceURI} value={v.voiceURI}>
+                  {v.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => (isSpeakingTts ? onStopTts?.() : onTestTts?.())}
+              className="flex-1 px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 min-h-[48px]"
+              style={{
+                background: isSpeakingTts ? "var(--secondary)" : "var(--primary)",
+                color: isSpeakingTts ? "#FFFFFF" : "var(--primary-fg)"
+              }}
+            >
+              {isSpeakingTts ? <Square className="w-3.5 h-3.5" /> : <Volume2 className="w-4 h-4" />}
+              {isSpeakingTts ? "Stop Voice" : "Test Voice"}
+            </button>
+          </div>
+        </div>
+
+        {/* Live Voice, Subtitles & Privacy Toggles */}
+        <div className="obsidian-glass-panel rounded-2xl p-4 space-y-3">
+          <h3 className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>
+            Voice, Subtitles & Network Preferences
+          </h3>
+          <div className="grid sm:grid-cols-2 gap-2.5">
+            <label
+              className="p-3 rounded-xl border flex items-center justify-between gap-3 cursor-pointer min-h-[48px]"
+              style={{ background: "var(--surface-elevated)", borderColor: "var(--border)" }}
+            >
+              <div>
+                <p className="text-xs font-semibold" style={{ color: "var(--text-primary)" }}>
+                  Auto-Speak Chat Replies
+                </p>
+                <p className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
+                  Read new chat replies aloud
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                checked={prefs.chatAutoSpeak}
+                onChange={(e) => onUpdatePrefs({ chatAutoSpeak: e.target.checked })}
+              />
+            </label>
+
+            <label
+              className="p-3 rounded-xl border flex items-center justify-between gap-3 cursor-pointer min-h-[48px]"
+              style={{ background: "var(--surface-elevated)", borderColor: "var(--border)" }}
+            >
+              <div>
+                <p className="text-xs font-semibold" style={{ color: "var(--text-primary)" }}>
+                  Auto-Speak Live Turns
+                </p>
+                <p className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
+                  Speak responses in Live mode
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                checked={prefs.voiceAutoSpeak}
+                onChange={(e) => onUpdatePrefs({ voiceAutoSpeak: e.target.checked })}
+              />
+            </label>
+
+            <label
+              className="p-3 rounded-xl border flex items-center justify-between gap-3 cursor-pointer min-h-[48px]"
+              style={{ background: "var(--surface-elevated)", borderColor: "var(--border)" }}
+            >
+              <div>
+                <p className="text-xs font-semibold" style={{ color: "var(--text-primary)" }}>
+                  Live Chat Subtitles
+                </p>
+                <p className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
+                  Off by default for natural voice
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                checked={prefs.liveSubtitlesEnabled}
+                onChange={(e) => onUpdatePrefs({ liveSubtitlesEnabled: e.target.checked })}
+              />
+            </label>
+
+            <label
+              className="p-3 rounded-xl border flex items-center justify-between gap-3 cursor-pointer min-h-[48px]"
+              style={{ background: "var(--surface-elevated)", borderColor: "var(--border)" }}
+            >
+              <div>
+                <p className="text-xs font-semibold" style={{ color: "var(--text-primary)" }}>
+                  UI Sound Effects
+                </p>
+                <p className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
+                  Subtle chimes switching views
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                checked={prefs.soundEffectsEnabled}
+                onChange={(e) => onUpdatePrefs({ soundEffectsEnabled: e.target.checked })}
+              />
+            </label>
+
+            <label
+              className="p-3 rounded-xl border flex items-center justify-between gap-3 cursor-pointer min-h-[48px] sm:col-span-2"
+              style={{ background: "var(--surface-elevated)", borderColor: "var(--border)" }}
+            >
+              <div className="flex items-center gap-2">
+                <Shield className="w-4 h-4 shrink-0" style={{ color: prefs.torRoutingEnabled ? "var(--positive)" : "var(--text-muted)" }} />
+                <div>
+                  <p className="text-xs font-semibold" style={{ color: "var(--text-primary)" }}>
+                    Tor SOCKS5 Routing
+                  </p>
+                  <p className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
+                    Route via local Tor proxy when active in Terminal
+                  </p>
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={prefs.torRoutingEnabled}
+                onChange={(e) => onUpdatePrefs({ torRoutingEnabled: e.target.checked })}
+              />
+            </label>
+          </div>
         </div>
       </div>
 

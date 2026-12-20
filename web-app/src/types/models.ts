@@ -227,6 +227,9 @@ export interface AppPreferences {
   webSearchEnabled: boolean;
   voiceAutoSpeak: boolean;
   chatAutoSpeak: boolean;
+  ttsSpeechRate: number;
+  ttsPitch: number;
+  ttsVoiceURI: string;
   soundEffectsEnabled: boolean;
   liveSubtitlesEnabled: boolean;
   torRoutingEnabled: boolean;
@@ -260,6 +263,9 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   webSearchEnabled: true,
   voiceAutoSpeak: true,
   chatAutoSpeak: false,
+  ttsSpeechRate: 1.0,
+  ttsPitch: 1.0,
+  ttsVoiceURI: "",
   soundEffectsEnabled: true,
   liveSubtitlesEnabled: false,
   torRoutingEnabled: false,
