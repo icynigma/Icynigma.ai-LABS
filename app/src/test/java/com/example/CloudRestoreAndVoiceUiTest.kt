@@ -151,7 +151,7 @@ class CloudRestoreAndVoiceUiTest {
                                 ttsPitch = 0.95f,
                                 ttsVoiceName = selectedVoice
                             ),
-                            isCloudSignedIn = true,
+                            cloudUserUid = "alex-uid",
                             cloudUserEmail = "alex@example.com",
                             cloudSyncStatus = "Cloud ready"
                         ),
@@ -241,12 +241,11 @@ class CloudRestoreAndVoiceUiTest {
         // Verify wide ModelsScreen side-by-side cards
         composeRule.runOnIdle { stage = "models" }
         composeRule.waitForIdle()
-        val firstCloudBounds = composeRule
-            .onNodeWithTag("cloud_model_card_${IcynigmaDefaults.topFreeCloudModels[0].id}")
-            .fetchSemanticsNode().boundsInRoot
-        val secondCloudBounds = composeRule
-            .onNodeWithTag("cloud_model_card_${IcynigmaDefaults.topFreeCloudModels[1].id}")
-            .fetchSemanticsNode().boundsInRoot
+        val firstTag = "cloud_model_card_${IcynigmaDefaults.topFreeCloudModels[0].id}"
+        val secondTag = "cloud_model_card_${IcynigmaDefaults.topFreeCloudModels[1].id}"
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag(firstTag))
+        val firstCloudBounds = composeRule.onNodeWithTag(firstTag).fetchSemanticsNode().boundsInRoot
+        val secondCloudBounds = composeRule.onNodeWithTag(secondTag).fetchSemanticsNode().boundsInRoot
         assertTrue("Models cards should arrange horizontally on 1024dp wide viewport", secondCloudBounds.left > firstCloudBounds.right)
     }
 }
