@@ -52,7 +52,8 @@ class HybridAiRouter(
     private val freeCloudLlmClient: FreeCloudLlmClient,
     private val webAndMcpClient: WebSearchAndMcpClient,
     private val lociModelManager: LociLocalModelManager,
-    private val universalLlmClient: UniversalLlmClient = UniversalLlmClient()
+    private val universalLlmClient: UniversalLlmClient = UniversalLlmClient(),
+    private val isOnlineProvider: () -> Boolean = { isInternetAvailable(context) }
 ) {
     private val offlineAgentEngine = LocalOfflineAgentEngine(repository)
 
@@ -73,7 +74,7 @@ class HybridAiRouter(
     ): Flow<StreamRoutingEvent> = flow {
         val toolNotes = mutableListOf<String>()
         val traceLines = mutableListOf<String>()
-        val isOnline = !forceOfflineMode && isInternetAvailable(context)
+        val isOnline = !forceOfflineMode && isOnlineProvider()
         val lociState = lociModelManager.runtimeState.value
         val normalizedAccount = accountHandle.trim().lowercase(Locale.US).ifBlank { "guest" }
 
@@ -482,7 +483,7 @@ class HybridAiRouter(
         accountHandle: String = "guest",
         forceOfflineMode: Boolean = false
     ): Flow<StreamRoutingEvent> = flow {
-        val isOnline = !forceOfflineMode && isInternetAvailable(context)
+        val isOnline = !forceOfflineMode && isOnlineProvider()
         val normalizedAccount = accountHandle.trim().lowercase(Locale.US).ifBlank { "guest" }
         val decodedBitmap = if (attachment != null && attachment.isImage) {
             loadScaledBitmap(Uri.parse(attachment.uriString))

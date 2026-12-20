@@ -6,11 +6,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 ## [1.0.0] - 2026-12-20
 
 ### Added
-- **Adaptive 5-Scene Idle Prompt Stage**: Cycles through Alien Abduction & Laser Dogfight, Orbital Signal Relay, Quantum Core Reactor, Cyber Asteroid Runner, and Deep-Space Sonar Radar every 5th user prompt.
-- **Live Connectivity & Model Mood Engine**: Uses Android `ConnectivityManager.NetworkCallback` and active route state to shift prompt animation colors, pace, and badges across Offline, Original AI, Cloud LLM, Local Engine, and Hacker Mode.
+- **Adaptive 5-Scene In-Bar Prompt Animations**: Cycles through Alien Abduction & Laser Dogfight, Orbital Signal Relay, Quantum Core Reactor, Cyber Asteroid Runner, and Deep-Space Sonar Radar directly inside the empty chat prompt bar (disappears as soon as the user types), rotating every 5th user prompt.
+- **Live Connectivity & Model Mood Engine**: Uses Android `ConnectivityManager.NetworkCallback` and active route state to shift prompt animation colors, pace, and badges across Offline, Original iEnigma AI, Cloud LLM, Local Engine, and Hacker Mode.
 - **Real-Time Audio Frequency Wave Visualizer**: Layered harmonic waves and 32-band symmetrical spectrum bars in LiveView plus compact inline voice recording waveform strip.
 - **Icynigma Hacker Mode UI**: Full green-on-black `JetBrains Mono` terminal theme with sharp corners, automatically activated on 5-tap unlock with a toggle switch in Settings.
-- **First-Run Starter Model Picker**: Prompts new users to pick from the top 5 public Apache 2.0 models before chatting.
+- **Always-On Default iEnigma AI & Verified Fail-Safe**: New and signed-in users start immediately on free **iEnigma AI** (`ienigma-ai/default`) with a unified system prompt across every backend and verified HTTP 502/503 + `ConnectException` failover to `iEnigma AI` cloud safety nets.
 - **Firebase Hosting Hardening & Default-Deny Rules**: Security headers in `firebase.json`, plus `firestore.rules` and `storage.rules`.
 - **GitHub Release Kit**: Tag-triggered `.github/workflows/release.yml`, `RELEASE_NOTES.md`, `CHANGELOG.md`, and `SECURITY.md`.
 

@@ -26,14 +26,14 @@ private const val TAG = "FreeCloudLlmClient"
  * - OpenRouter (:free tier: DeepSeek R1, Llama 3.3 70B, Qwen 2.5 72B, Gemma 3 27B)
  * - Groq Free Tier (Llama 3.3 70B Versatile, Qwen QwQ 32B)
  */
-class FreeCloudLlmClient {
+open class FreeCloudLlmClient {
     private val httpClient = AppNetworkProxy.buildClient(
         connectTimeoutMs = 10_000L,
         readTimeoutMs = 35_000L,
         writeTimeoutMs = 15_000L
     )
 
-    fun streamChatCompletion(
+    open fun streamChatCompletion(
         provider: CloudLlmProvider,
         modelId: String,
         turns: List<OllamaChatTurn>,

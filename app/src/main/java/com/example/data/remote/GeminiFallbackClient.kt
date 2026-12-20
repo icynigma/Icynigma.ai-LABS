@@ -19,7 +19,7 @@ import kotlin.math.roundToInt
 
 private const val TAG = "GeminiFallbackClient"
 
-class GeminiFallbackClient {
+open class GeminiFallbackClient {
     private fun createModel(modelName: String, systemInstructionText: String) =
         Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
             modelName = modelName,
@@ -32,7 +32,7 @@ class GeminiFallbackClient {
             }
         )
 
-    fun streamGenerate(
+    open fun streamGenerate(
         systemPrompt: String,
         historyTurns: List<OllamaChatTurn>,
         userPrompt: String,
