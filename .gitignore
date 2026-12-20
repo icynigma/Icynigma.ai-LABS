@@ -21,8 +21,6 @@ debug.keystore
 web-app/node_modules/
 web-app/dist/
 web-app/tsconfig.tsbuildinfo
-icynigma-agentic-clone/node_modules
-icynigma-agentic-clone/dist/
-icynigma-agentic-clone/tsconfig.tsbuildinfo
+icynigma-agentic-clone/
 .aistudio/
 *-debug.log

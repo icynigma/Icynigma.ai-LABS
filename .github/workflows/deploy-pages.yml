@@ -38,16 +38,6 @@ jobs:
       - name: Build Web App
         run: npm --prefix web-app run build
 
-      - name: Install, test, and build Dual-Agent Clone
-        run: |
-          npm --prefix icynigma-agentic-clone install --no-audit --no-fund
-          npm --prefix icynigma-agentic-clone run lint
-          npm --prefix icynigma-agentic-clone test
-          npm --prefix icynigma-agentic-clone run build
-          mkdir -p web-app/dist/dual-agent
-          cp -r icynigma-agentic-clone/dist/* web-app/dist/dual-agent/
-          touch web-app/dist/.nojekyll
-
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
