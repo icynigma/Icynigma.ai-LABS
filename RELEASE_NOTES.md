@@ -29,7 +29,7 @@
 
 ```bash
 # Push to GitHub (triggers .github/workflows/release.yml)
-bash scripts/push_to_github.sh https://github.com/inomokgoko/Icynigma.ai-LABS.git
+bash scripts/push_to_github.sh https://github.com/Icynigma/Icynigma.ai-LABS.git
 
 # Mirror all branches & tags to Gitea
 bash scripts/mirror_to_gitea.sh https://<your-gitea-host>/<your-username>/Icynigma.ai-LABS.git

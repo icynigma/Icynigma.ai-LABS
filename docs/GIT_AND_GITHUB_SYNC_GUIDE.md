@@ -21,7 +21,7 @@ gh repo create Icynigma.ai-LABS --public --source=. --remote=origin --push
 git push origin --tags
 
 # 3. Configure GitHub Pages to build and deploy automatically via GitHub Actions
-gh api repos/:owner/Icynigma.ai-LABS/pages -f source='{"branch":"main","path":"/"}'
+gh api -X PUT repos/:owner/Icynigma.ai-LABS/pages -f build_type=workflow -f cname=icynigma.co.za
 ```
 
 Alternatively, use the included helper script:

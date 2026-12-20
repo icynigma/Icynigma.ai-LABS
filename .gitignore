@@ -23,4 +23,5 @@ web-app/dist/
 web-app/tsconfig.tsbuildinfo
 icynigma-agentic-clone/
 .aistudio/
+public/assets/aistudio/
 *-debug.log
