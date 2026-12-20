@@ -93,7 +93,7 @@ data class AppUiState(
     val tapTimestampsMs: List<Long> = emptyList(),
     val tapBpmResult: Double? = null,
     val activeRouteOrigin: RouteOrigin = RouteOrigin.OLLAMA_PRIMARY,
-    val activeRouteModel: String = IcynigmaDefaults.DEFAULT_PRIMARY_MODEL,
+    val activeRouteModel: String = "",
     val composerText: String = "",
     val pendingAttachment: PendingAttachment? = null,
     val webSearchToggleForNextPrompt: Boolean = false,
@@ -165,7 +165,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val tapTimestampsMs: List<Long> = emptyList(),
         val tapBpmResult: Double? = null,
         val activeRouteOrigin: RouteOrigin = RouteOrigin.OLLAMA_PRIMARY,
-        val activeRouteModel: String = IcynigmaDefaults.DEFAULT_PRIMARY_MODEL,
+        val activeRouteModel: String = "",
         val composerText: String = "",
         val pendingAttachment: PendingAttachment? = null,
         val webSearchToggleForNextPrompt: Boolean = false,
@@ -549,7 +549,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (rawPrompt.isEmpty() || (state.isGenerating && !isFullDuplexTurn)) return
 
         // Handle shell prefix (!) or slash commands before model inference
-        if (overridePrompt == null && (rawPrompt.startsWith("/") || rawPrompt.startsWith("!"))) {
+        if (overridePrompt == null && (rawPrompt.startsWith("/") || (rawPrompt.startsWith("!") && state.preferences.isDeveloperUnlocked))) {
             val normalizedRaw = if (rawPrompt.startsWith("!")) {
                 "/sh ${rawPrompt.removePrefix("!").trim()}"
             } else {
@@ -802,7 +802,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val existing = repository.findFactForAccount(normalizedAccount, "Preference", title)
             if (existing != null) {
                 repository.updateMemoryFact(
-                    existing.copy(content = content, isPinned = true, updatedAt = System.currentTimeMillis())
+                    existing.copy(content = content, isPinned = false, updatedAt = System.currentTimeMillis())
                 )
             } else {
                 repository.saveMemoryFact(
@@ -811,7 +811,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         category = "Preference",
                         title = title,
                         content = content,
-                        isPinned = true
+                        isPinned = false
                     )
                 )
             }
@@ -966,6 +966,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 SlashHandleResult(consumed = true)
             }
             "/terminal" -> {
+                if (!state.preferences.isDeveloperUnlocked) {
+                    return SlashHandleResult(consumed = true)
+                }
                 if (arg.isBlank()) {
                     openTerminal()
                 } else {
@@ -977,6 +980,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 SlashHandleResult(consumed = true)
             }
             "/sh" -> {
+                if (!state.preferences.isDeveloperUnlocked) {
+                    return SlashHandleResult(consumed = true)
+                }
                 if (arg.isBlank()) {
                     openTerminal()
                 } else {
@@ -1006,11 +1012,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     appendLine("- **`/oracle`, `/rogue`, `/forge`, `/eye`, `/pulse`** — Switch companion focus")
                     appendLine("- **`/auto`** — Restore automatic persona switching")
                     appendLine("- **`/council <question>`** — Gather multiple perspectives cleanly")
-                    appendLine("- **`/terminal` · `/sh <cmd>` · `!<cmd>`** — Open or run commands in the Linux Terminal")
+                    if (state.preferences.isDeveloperUnlocked) {
+                        appendLine("- **`/terminal` · `/sh <cmd>` · `!<cmd>`** — Open or run commands in the Linux Terminal")
+                    }
                     appendLine("- **`/tor on|off`** — Toggle Tor SOCKS5 routing for external requests")
                     appendLine("- **`/bpm 113` · `/key F minor` · `/tap`** — Music tempo & key helpers")
                     appendLine("- **`/remember <fact>` · `/memories` · `/forget <id>`** — Manage your personal memory")
-                    appendLine("- **`/read <url>` · `/mcp <query>` · `/new`** — Webpage reader, MCP runner & fresh conversation")
+                    appendLine("- **`/read <url>` · `/new`** — Webpage reader & fresh conversation")
                 }
                 postLocalToolMessage("Commands", helpText)
                 SlashHandleResult(consumed = true)
@@ -1019,7 +1027,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun selectStarterModel(modelId: String) {
+        viewModelScope.launch {
+            settingsStore.updateSelectedModel(modelId)
+            settingsStore.updatePreferredCloudModel(modelId)
+            ephemeralState.update {
+                it.copy(
+                    activeRouteModel = modelId,
+                    statusBanner = "Model selected: ${modelId.substringAfterLast('/').substringBefore(':')}"
+                )
+            }
+        }
+    }
+
     fun openTerminal() {
+        if (!uiState.value.preferences.isDeveloperUnlocked) return
         SoundEffectsEngine.playRouteSwitch()
         ephemeralState.update { it.copy(pendingSideRoute = NavRoutes.TERMINAL) }
     }
@@ -1368,7 +1390,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     category = category,
                     title = title.trim(),
                     content = content.trim(),
-                    isPinned = true
+                    isPinned = false
                 )
             )
             SoundEffectsEngine.playUiConfirm()
@@ -1403,7 +1425,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     summary = summary.trim(),
                     contextTags = tags.trim(),
                     importanceScore = 4,
-                    isPinned = true
+                    isPinned = false
                 )
             )
         }

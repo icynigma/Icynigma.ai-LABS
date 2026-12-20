@@ -43,11 +43,16 @@ import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -89,6 +94,7 @@ import com.example.ui.theme.LocalIcynigmaGlassTokens
 import com.example.voice.TtsPlaybackState
 import java.util.Locale
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     state: AppUiState,
@@ -251,6 +257,13 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = onSurfaceVariantColor
                     )
+                    if (!isDev && titleTaps in 2..4) {
+                        Text(
+                            text = "Tap ${5 - titleTaps} more times to unlock Icynigma Developer",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = primaryColor
+                        )
+                    }
                 }
             }
 
@@ -294,50 +307,45 @@ fun SettingsScreen(
                 }
             }
 
-            // Linux Terminal & Direct App Daemon Bridge Launcher
-            item {
-                ObsidianPanel {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
+            // Linux Terminal & Direct App Daemon Bridge Launcher (hidden until 5-tap Icynigma Developer unlock)
+            if (state.preferences.isDeveloperUnlocked) {
+                item {
+                    ObsidianPanel {
                         Row(
-                            modifier = Modifier.weight(1f),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Icon(Icons.Default.Terminal, contentDescription = null, tint = primaryColor)
-                            Column {
-                                Text(
-                                    text = "Linux Terminal & Daemons",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = onSurfaceColor
-                                )
-                                Text(
-                                    text = "Run Linux shell commands, local Ollama/llama-server instances, or Tor proxy",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = onSurfaceVariantColor
-                                )
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.Terminal, contentDescription = null, tint = primaryColor)
+                                Column {
+                                    Text(
+                                        text = "Linux Terminal & Daemons",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = onSurfaceColor
+                                    )
+                                    Text(
+                                        text = "Run Linux shell commands, local Ollama/llama-server instances, or Tor proxy",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = onSurfaceVariantColor
+                                    )
+                                }
+                            }
+                            Button(
+                                onClick = onOpenTerminal,
+                                colors = ButtonDefaults.buttonColors(containerColor = primaryColor, contentColor = onPrimaryColor),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("open_terminal_button")
+                            ) {
+                                Text("Open Shell", fontWeight = FontWeight.SemiBold)
                             }
                         }
-                        Button(
-                            onClick = onOpenTerminal,
-                            colors = ButtonDefaults.buttonColors(containerColor = primaryColor, contentColor = onPrimaryColor),
-                            modifier = Modifier
-                                .height(48.dp)
-                                .testTag("open_terminal_button")
-                        ) {
-                            Text("Open Shell", fontWeight = FontWeight.SemiBold)
-                        }
                     }
-                    SettingSwitchRow(
-                        title = "Route External AI Traffic via Tor",
-                        subtitle = "Routes cloud APIs through SOCKS5 127.0.0.1:${state.preferences.torSocksPort} (keeps localhost local)",
-                        checked = state.preferences.torRoutingEnabled,
-                        onCheckedChange = onToggleTorRouting,
-                        switchModifier = Modifier.testTag("tor_routing_switch")
-                    )
                 }
             }
 
@@ -504,36 +512,54 @@ fun SettingsScreen(
                         title = "Universal Drop-In API Hub",
                         subtitle = "Plug in any API key or custom endpoint from any provider or website"
                     )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    var providerMenuExpanded by remember { mutableStateOf(false) }
+                    val orderedProviders = remember {
+                        val priorityIds = listOf("openai", "claude", "openrouter", "google_ai_studio", "mistral", "deepseek", "huggingface", "groq", "claude_code", "opencode", "custom", "auto")
+                        priorityIds.mapNotNull { pid -> UniversalCatalog.providers.firstOrNull { it.id == pid } } +
+                            UniversalCatalog.providers.filter { p -> p.id !in priorityIds }
+                    }
+                    val selectedSpec = UniversalCatalog.providers.firstOrNull { it.id == activeUniversalId }
+
+                    ExposedDropdownMenuBox(
+                        expanded = providerMenuExpanded,
+                        onExpandedChange = { providerMenuExpanded = !providerMenuExpanded },
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        UniversalCatalog.providers.forEach { provider ->
-                            val isSelected = activeUniversalId == provider.id
-                            FilterChip(
-                                selected = isSelected,
-                                onClick = { activeUniversalId = provider.id },
-                                label = { Text(provider.displayName) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    containerColor = surfaceVariantColor.copy(alpha = 0.72f),
-                                    labelColor = onSurfaceVariantColor,
-                                    selectedContainerColor = primaryColor.copy(alpha = 0.18f),
-                                    selectedLabelColor = primaryColor
-                                ),
-                                border = FilterChipDefaults.filterChipBorder(
-                                    enabled = true,
-                                    selected = isSelected,
-                                    borderColor = outlineColor,
-                                    selectedBorderColor = primaryColor.copy(alpha = 0.75f)
-                                ),
-                                modifier = Modifier.testTag("universal_provider_${provider.id}")
-                            )
+                        OutlinedTextField(
+                            value = selectedSpec?.let { "${it.displayName} (${it.endpointHint})" } ?: "Select API Provider",
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("Quick-Fill API Provider") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = providerMenuExpanded) },
+                            colors = fieldColors,
+                            modifier = Modifier
+                                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                .fillMaxWidth()
+                                .testTag("universal_provider_dropdown")
+                        )
+                        ExposedDropdownMenu(
+                            expanded = providerMenuExpanded,
+                            onDismissRequest = { providerMenuExpanded = false },
+                            containerColor = surfaceColor
+                        ) {
+                            orderedProviders.forEach { provider ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Column {
+                                            Text(provider.displayName, color = onSurfaceColor, fontWeight = FontWeight.Medium)
+                                            Text(provider.endpointHint, style = MaterialTheme.typography.labelSmall, color = primaryColor)
+                                        }
+                                    },
+                                    onClick = {
+                                        activeUniversalId = provider.id
+                                        providerMenuExpanded = false
+                                    },
+                                    modifier = Modifier.testTag("universal_provider_${provider.id}")
+                                )
+                            }
                         }
                     }
 
-                    val selectedSpec = UniversalCatalog.providers.firstOrNull { it.id == activeUniversalId }
                     if (selectedSpec != null) {
                         Text(
                             text = "${selectedSpec.displayName} • ${selectedSpec.tagline}",
@@ -681,15 +707,20 @@ fun SettingsScreen(
                 }
             }
 
-            // Recommended APIs, MCPs, Skills & Tools
+            // Recommended APIs, Skills & Tools
             item {
+                val visibleRecommendations = remember(state.preferences.isDeveloperUnlocked) {
+                    UniversalCatalog.recommendations.filter { rec ->
+                        rec.mcpUrl == null && (rec.id != "rec_linux_llama_tool" || state.preferences.isDeveloperUnlocked)
+                    }
+                }
                 ObsidianPanel(modifier = Modifier.testTag("recommended_connectors_card")) {
                     ObsidianSectionHeader(
-                        title = "Recommended APIs, MCPs, Skills & Tools",
-                        subtitle = "Curated third-party bridges and workflows ready to connect"
+                        title = "Recommended APIs, Skills & Tools",
+                        subtitle = "Curated third-party API providers and companion workflows ready to connect"
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        UniversalCatalog.recommendations.forEach { rec ->
+                        visibleRecommendations.forEach { rec ->
                             Surface(
                                 color = surfaceVariantColor.copy(alpha = 0.72f),
                                 border = BorderStroke(1.dp, outlineColor),
@@ -739,27 +770,14 @@ fun SettingsScreen(
                                         rec.providerId != null -> OutlinedButton(
                                             onClick = { activeUniversalId = rec.providerId },
                                             border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.65f)),
-                                            modifier = Modifier.height(40.dp)
+                                            modifier = Modifier.height(48.dp)
                                         ) {
                                             Text("Use", color = primaryColor)
                                         }
-                                        rec.mcpUrl != null -> OutlinedButton(
-                                            onClick = {
-                                                onAddRecommendedMcp(
-                                                    rec.mcpName ?: rec.title,
-                                                    rec.mcpUrl,
-                                                    rec.mcpTools.orEmpty()
-                                                )
-                                            },
-                                            border = BorderStroke(1.dp, positiveColor.copy(alpha = 0.65f)),
-                                            modifier = Modifier.height(40.dp)
-                                        ) {
-                                            Text("Add MCP", color = positiveColor)
-                                        }
-                                        rec.id == "rec_linux_llama_tool" -> OutlinedButton(
+                                        rec.id == "rec_linux_llama_tool" && state.preferences.isDeveloperUnlocked -> OutlinedButton(
                                             onClick = onOpenTerminal,
                                             border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.65f)),
-                                            modifier = Modifier.height(40.dp)
+                                            modifier = Modifier.height(48.dp)
                                         ) {
                                             Text("Shell", color = primaryColor)
                                         }
@@ -900,6 +918,13 @@ fun SettingsScreen(
                         checked = state.preferences.soundEffectsEnabled,
                         onCheckedChange = onToggleSoundEffects,
                         switchModifier = Modifier.testTag("sound_effects_switch")
+                    )
+                    SettingSwitchRow(
+                        title = "Route External AI Traffic via Tor",
+                        subtitle = "Routes cloud APIs through SOCKS5 127.0.0.1:${state.preferences.torSocksPort} (keeps localhost local)",
+                        checked = state.preferences.torRoutingEnabled,
+                        onCheckedChange = onToggleTorRouting,
+                        switchModifier = Modifier.testTag("tor_routing_switch")
                     )
                 }
             }
@@ -1488,25 +1513,32 @@ fun SettingsScreen(
     }
 
     if (showAddConnectorDialog) {
-        var name by remember { mutableStateOf("OpenAI API") }
-        var selectedService by remember { mutableStateOf("OpenAI") }
-        var url by remember { mutableStateOf("https://api.openai.com/v1") }
-
-        fun updateService(service: String) {
-            selectedService = service
-            url = when (service) {
-                "OpenAI" -> "https://api.openai.com/v1"
-                "Anthropic Claude" -> "https://api.anthropic.com/v1"
-                "Groq" -> "https://api.groq.com/openai/v1"
-                "OpenRouter" -> "https://openrouter.ai/api/v1"
-                "Mistral" -> "https://api.mistral.ai/v1"
-                "DeepSeek" -> "https://api.deepseek.com/v1"
-                "Hugging Face" -> "https://api-inference.huggingface.co/models"
-                "Ollama Local" -> "http://127.0.0.1:11434"
-                else -> "https://api.openai.com/v1"
-            }
-            name = "$service API"
+        val quickFillServices = remember {
+            listOf(
+                Triple("OpenAI", "OpenAI API", "https://api.openai.com/v1"),
+                Triple("Anthropic", "Anthropic Claude API", "https://api.anthropic.com/v1"),
+                Triple("OpenRouter", "OpenRouter API", "https://openrouter.ai/api/v1"),
+                Triple("Google AI Studio", "Google AI Studio API", "https://generativelanguage.googleapis.com/v1beta"),
+                Triple("Groq", "Groq API", "https://api.groq.com/openai/v1"),
+                Triple("Mistral", "Mistral API", "https://api.mistral.ai/v1"),
+                Triple("DeepSeek", "DeepSeek API", "https://api.deepseek.com/v1"),
+                Triple("Hugging Face", "Hugging Face Router API", "https://router.huggingface.co/v1"),
+                Triple("Ollama Local", "Ollama Local API", "http://127.0.0.1:11434")
+            )
         }
+        var selectedService by remember { mutableStateOf("OpenAI") }
+        var name by remember { mutableStateOf("OpenAI API") }
+        var url by remember { mutableStateOf("https://api.openai.com/v1") }
+        var dropdownExpanded by remember { mutableStateOf(false) }
+
+        val dialogFieldColors = OutlinedTextFieldDefaults.colors(
+            focusedTextColor = onSurfaceColor,
+            unfocusedTextColor = onSurfaceColor,
+            focusedBorderColor = primaryColor,
+            unfocusedBorderColor = outlineColor,
+            focusedLabelColor = primaryColor,
+            unfocusedLabelColor = onSurfaceVariantColor
+        )
 
         AlertDialog(
             onDismissRequest = { showAddConnectorDialog = false },
@@ -1514,25 +1546,45 @@ fun SettingsScreen(
             title = { Text("Add Custom API Connection", color = onSurfaceColor) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Select Service (Auto-Resolves Endpoint URL):", style = MaterialTheme.typography.bodySmall, color = onSurfaceVariantColor)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ExposedDropdownMenuBox(
+                        expanded = dropdownExpanded,
+                        onExpandedChange = { dropdownExpanded = !dropdownExpanded },
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        listOf("OpenAI", "Anthropic Claude", "Groq", "OpenRouter", "Mistral", "DeepSeek", "Hugging Face", "Ollama Local").forEach { svc ->
-                            FilterChip(
-                                selected = selectedService == svc,
-                                onClick = { updateService(svc) },
-                                label = { Text(svc) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    containerColor = surfaceVariantColor,
-                                    labelColor = onSurfaceVariantColor,
-                                    selectedContainerColor = primaryColor.copy(alpha = 0.18f),
-                                    selectedLabelColor = primaryColor
+                        OutlinedTextField(
+                            value = selectedService,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("Quick-Fill Provider") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = dropdownExpanded) },
+                            colors = dialogFieldColors,
+                            modifier = Modifier
+                                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                .fillMaxWidth()
+                                .testTag("add_api_provider_dropdown")
+                        )
+                        ExposedDropdownMenu(
+                            expanded = dropdownExpanded,
+                            onDismissRequest = { dropdownExpanded = false },
+                            containerColor = surfaceColor
+                        ) {
+                            quickFillServices.forEach { (svcLabel, defaultName, endpoint) ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Column {
+                                            Text(svcLabel, color = onSurfaceColor, fontWeight = FontWeight.Medium)
+                                            Text(endpoint, style = MaterialTheme.typography.labelSmall, color = primaryColor)
+                                        }
+                                    },
+                                    onClick = {
+                                        selectedService = svcLabel
+                                        name = defaultName
+                                        url = endpoint
+                                        dropdownExpanded = false
+                                    },
+                                    modifier = Modifier.testTag("add_api_quickfill_${svcLabel.lowercase(Locale.US).replace(' ', '_')}")
                                 )
-                            )
+                            }
                         }
                     }
 
@@ -1541,28 +1593,16 @@ fun SettingsScreen(
                         onValueChange = { name = it },
                         label = { Text("Connection Name") },
                         singleLine = true,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = onSurfaceColor,
-                            unfocusedTextColor = onSurfaceColor,
-                            focusedBorderColor = primaryColor,
-                            unfocusedBorderColor = outlineColor,
-                            focusedLabelColor = primaryColor,
-                            unfocusedLabelColor = onSurfaceVariantColor
-                        )
+                        colors = dialogFieldColors,
+                        modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = url,
                         onValueChange = { url = it },
                         label = { Text("Auto-Resolved Service Endpoint URL") },
                         singleLine = true,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = onSurfaceColor,
-                            unfocusedTextColor = onSurfaceColor,
-                            focusedBorderColor = primaryColor,
-                            unfocusedBorderColor = outlineColor,
-                            focusedLabelColor = primaryColor,
-                            unfocusedLabelColor = onSurfaceVariantColor
-                        )
+                        colors = dialogFieldColors,
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
             },

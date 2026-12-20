@@ -81,24 +81,6 @@ object UniversalCatalog {
             providerId = "claude_code"
         ),
         RecommendedConnectorSpec(
-            id = "rec_github_mcp",
-            title = "GitHub Repo MCP",
-            category = "MCP",
-            description = "Inspect repositories, issues, and commits directly over Model Context Protocol.",
-            mcpName = "GitHub Repo MCP",
-            mcpUrl = "http://127.0.0.1:3002/mcp/github",
-            mcpTools = "github_search_repos, github_read_file, github_list_prs"
-        ),
-        RecommendedConnectorSpec(
-            id = "rec_filesystem_mcp",
-            title = "Linux Shell & Filesystem MCP",
-            category = "MCP",
-            description = "Expose your local Linux terminal workspace and local scripts to AI tools.",
-            mcpName = "Linux Workspace MCP",
-            mcpUrl = "http://127.0.0.1:3003/mcp/fs",
-            mcpTools = "fs_list_dir, fs_read_file, shell_status"
-        ),
-        RecommendedConnectorSpec(
             id = "rec_memory_skill",
             title = "Clean-Slate Personal Memory Skill",
             category = "Skill",
@@ -112,40 +94,92 @@ object UniversalCatalog {
         )
     )
 
-    private fun resolveGoogleKey(prefs: AppPreferences): String =
-        prefs.googleAiStudioApiKey.ifBlank {
-            runCatching { com.example.BuildConfig.GOOGLE_AI_STUDIO_API_KEY }.getOrDefault("")
+    fun sanitizeSecret(raw: String?): String {
+        val trimmed = raw?.trim().orEmpty()
+        if (trimmed.isEmpty()) return ""
+        val lower = trimmed.lowercase(Locale.US)
+        if (lower == "placeholder" ||
+            lower.endsWith("_default_value") ||
+            lower.startsWith("your_") ||
+            lower == "none" ||
+            lower == "changeme" ||
+            lower == "replace_me"
+        ) {
+            return ""
+        }
+        return trimmed
+    }
+
+    fun sanitizeBaseUrl(raw: String?): String = sanitizeSecret(raw)
+
+    internal fun resolveGoogleKey(prefs: AppPreferences): String =
+        sanitizeSecret(prefs.googleAiStudioApiKey).ifBlank {
+            sanitizeSecret(runCatching { com.example.BuildConfig.GOOGLE_AI_STUDIO_API_KEY }.getOrDefault(""))
         }
 
-    private fun resolveOpenAiKey(prefs: AppPreferences): String =
-        prefs.openAiApiKey.ifBlank { runCatching { com.example.BuildConfig.OPENAI_API_KEY }.getOrDefault("") }
+    internal fun resolveOpenAiKey(prefs: AppPreferences): String =
+        sanitizeSecret(prefs.openAiApiKey).ifBlank {
+            sanitizeSecret(runCatching { com.example.BuildConfig.OPENAI_API_KEY }.getOrDefault(""))
+        }
 
-    private fun resolveClaudeKey(prefs: AppPreferences): String =
-        prefs.claudeApiKey.ifBlank { runCatching { com.example.BuildConfig.CLAUDE_API_KEY }.getOrDefault("") }
+    internal fun resolveClaudeKey(prefs: AppPreferences): String =
+        sanitizeSecret(prefs.claudeApiKey).ifBlank {
+            sanitizeSecret(runCatching { com.example.BuildConfig.CLAUDE_API_KEY }.getOrDefault(""))
+        }
 
-    private fun resolveOpenCodeKey(prefs: AppPreferences): String =
-        prefs.openCodeApiKey.ifBlank { runCatching { com.example.BuildConfig.OPENCODE_API_KEY }.getOrDefault("") }
+    internal fun resolveOpenCodeKey(prefs: AppPreferences): String =
+        sanitizeSecret(prefs.openCodeApiKey).ifBlank {
+            sanitizeSecret(runCatching { com.example.BuildConfig.OPENCODE_API_KEY }.getOrDefault(""))
+        }
 
-    private fun resolveMistralKey(prefs: AppPreferences): String =
-        prefs.mistralApiKey.ifBlank { runCatching { com.example.BuildConfig.MISTRAL_API_KEY }.getOrDefault("") }
+    internal fun resolveMistralKey(prefs: AppPreferences): String =
+        sanitizeSecret(prefs.mistralApiKey).ifBlank {
+            sanitizeSecret(runCatching { com.example.BuildConfig.MISTRAL_API_KEY }.getOrDefault(""))
+        }
 
-    private fun resolveDeepSeekKey(prefs: AppPreferences): String =
-        prefs.deepSeekApiKey.ifBlank { runCatching { com.example.BuildConfig.DEEPSEEK_API_KEY }.getOrDefault("") }
+    internal fun resolveDeepSeekKey(prefs: AppPreferences): String =
+        sanitizeSecret(prefs.deepSeekApiKey).ifBlank {
+            sanitizeSecret(runCatching { com.example.BuildConfig.DEEPSEEK_API_KEY }.getOrDefault(""))
+        }
 
-    private fun resolveHuggingFaceKey(prefs: AppPreferences): String =
-        prefs.huggingFaceApiKey.ifBlank { runCatching { com.example.BuildConfig.HUGGINGFACE_API_KEY }.getOrDefault("") }
+    internal fun resolveHuggingFaceKey(prefs: AppPreferences): String =
+        sanitizeSecret(prefs.huggingFaceApiKey).ifBlank {
+            sanitizeSecret(runCatching { com.example.BuildConfig.HUGGINGFACE_API_KEY }.getOrDefault(""))
+        }
 
-    private fun resolveOpenRouterKey(prefs: AppPreferences): String =
-        prefs.openRouterApiKey.ifBlank { runCatching { com.example.BuildConfig.OPENROUTER_API_KEY }.getOrDefault("") }
+    internal fun resolveOpenRouterKey(prefs: AppPreferences): String =
+        sanitizeSecret(prefs.openRouterApiKey).ifBlank {
+            sanitizeSecret(runCatching { com.example.BuildConfig.OPENROUTER_API_KEY }.getOrDefault(""))
+        }
 
-    private fun resolveGroqKey(prefs: AppPreferences): String =
-        prefs.groqApiKey.ifBlank { runCatching { com.example.BuildConfig.GROQ_API_KEY }.getOrDefault("") }
+    internal fun resolveGroqKey(prefs: AppPreferences): String =
+        sanitizeSecret(prefs.groqApiKey).ifBlank {
+            sanitizeSecret(runCatching { com.example.BuildConfig.GROQ_API_KEY }.getOrDefault(""))
+        }
 
-    private fun resolveCustomKey(prefs: AppPreferences): String =
-        prefs.customApiKey.ifBlank { runCatching { com.example.BuildConfig.CUSTOM_API_KEY }.getOrDefault("") }
+    internal fun resolveCustomKey(prefs: AppPreferences): String =
+        sanitizeSecret(prefs.customApiKey).ifBlank {
+            sanitizeSecret(runCatching { com.example.BuildConfig.CUSTOM_API_KEY }.getOrDefault(""))
+        }
 
-    private fun resolveCustomBaseUrl(prefs: AppPreferences): String =
-        prefs.customApiBaseUrl.ifBlank { runCatching { com.example.BuildConfig.CUSTOM_API_BASE_URL }.getOrDefault("") }
+    internal fun resolveCustomBaseUrl(prefs: AppPreferences): String =
+        sanitizeBaseUrl(prefs.customApiBaseUrl).ifBlank {
+            sanitizeBaseUrl(runCatching { com.example.BuildConfig.CUSTOM_API_BASE_URL }.getOrDefault(""))
+        }
+
+    private fun isLocalUrl(url: String): Boolean {
+        val lower = url.lowercase(Locale.US)
+        return lower.contains("127.0.0.1") ||
+            lower.contains("localhost") ||
+            lower.contains("10.0.2.2") ||
+            lower.contains(".local")
+    }
+
+    fun hasValidCustomEndpoint(prefs: AppPreferences): Boolean {
+        val base = resolveCustomBaseUrl(prefs)
+        if (base.isBlank()) return false
+        return resolveCustomKey(prefs).isNotBlank() || isLocalUrl(base)
+    }
 
     fun hasAnyDropInCredentials(prefs: AppPreferences): Boolean {
         return resolveGoogleKey(prefs).isNotBlank() ||
@@ -157,7 +191,7 @@ object UniversalCatalog {
             resolveHuggingFaceKey(prefs).isNotBlank() ||
             resolveOpenRouterKey(prefs).isNotBlank() ||
             resolveGroqKey(prefs).isNotBlank() ||
-            resolveCustomBaseUrl(prefs).isNotBlank()
+            hasValidCustomEndpoint(prefs)
     }
 }
 
@@ -179,40 +213,27 @@ class UniversalLlmClient {
         val displayLabel: String
     )
 
-    private fun resolveGoogleKey(prefs: AppPreferences): String =
-        prefs.googleAiStudioApiKey.ifBlank {
-            runCatching { com.example.BuildConfig.GOOGLE_AI_STUDIO_API_KEY }.getOrDefault("")
-        }
+    private fun resolveGoogleKey(prefs: AppPreferences): String = UniversalCatalog.resolveGoogleKey(prefs)
 
-    private fun resolveOpenAiKey(prefs: AppPreferences): String =
-        prefs.openAiApiKey.ifBlank { runCatching { com.example.BuildConfig.OPENAI_API_KEY }.getOrDefault("") }
+    private fun resolveOpenAiKey(prefs: AppPreferences): String = UniversalCatalog.resolveOpenAiKey(prefs)
 
-    private fun resolveClaudeKey(prefs: AppPreferences): String =
-        prefs.claudeApiKey.ifBlank { runCatching { com.example.BuildConfig.CLAUDE_API_KEY }.getOrDefault("") }
+    private fun resolveClaudeKey(prefs: AppPreferences): String = UniversalCatalog.resolveClaudeKey(prefs)
 
-    private fun resolveOpenCodeKey(prefs: AppPreferences): String =
-        prefs.openCodeApiKey.ifBlank { runCatching { com.example.BuildConfig.OPENCODE_API_KEY }.getOrDefault("") }
+    private fun resolveOpenCodeKey(prefs: AppPreferences): String = UniversalCatalog.resolveOpenCodeKey(prefs)
 
-    private fun resolveMistralKey(prefs: AppPreferences): String =
-        prefs.mistralApiKey.ifBlank { runCatching { com.example.BuildConfig.MISTRAL_API_KEY }.getOrDefault("") }
+    private fun resolveMistralKey(prefs: AppPreferences): String = UniversalCatalog.resolveMistralKey(prefs)
 
-    private fun resolveDeepSeekKey(prefs: AppPreferences): String =
-        prefs.deepSeekApiKey.ifBlank { runCatching { com.example.BuildConfig.DEEPSEEK_API_KEY }.getOrDefault("") }
+    private fun resolveDeepSeekKey(prefs: AppPreferences): String = UniversalCatalog.resolveDeepSeekKey(prefs)
 
-    private fun resolveHuggingFaceKey(prefs: AppPreferences): String =
-        prefs.huggingFaceApiKey.ifBlank { runCatching { com.example.BuildConfig.HUGGINGFACE_API_KEY }.getOrDefault("") }
+    private fun resolveHuggingFaceKey(prefs: AppPreferences): String = UniversalCatalog.resolveHuggingFaceKey(prefs)
 
-    private fun resolveOpenRouterKey(prefs: AppPreferences): String =
-        prefs.openRouterApiKey.ifBlank { runCatching { com.example.BuildConfig.OPENROUTER_API_KEY }.getOrDefault("") }
+    private fun resolveOpenRouterKey(prefs: AppPreferences): String = UniversalCatalog.resolveOpenRouterKey(prefs)
 
-    private fun resolveGroqKey(prefs: AppPreferences): String =
-        prefs.groqApiKey.ifBlank { runCatching { com.example.BuildConfig.GROQ_API_KEY }.getOrDefault("") }
+    private fun resolveGroqKey(prefs: AppPreferences): String = UniversalCatalog.resolveGroqKey(prefs)
 
-    private fun resolveCustomKey(prefs: AppPreferences): String =
-        prefs.customApiKey.ifBlank { runCatching { com.example.BuildConfig.CUSTOM_API_KEY }.getOrDefault("") }
+    private fun resolveCustomKey(prefs: AppPreferences): String = UniversalCatalog.resolveCustomKey(prefs)
 
-    private fun resolveCustomBaseUrl(prefs: AppPreferences): String =
-        prefs.customApiBaseUrl.ifBlank { runCatching { com.example.BuildConfig.CUSTOM_API_BASE_URL }.getOrDefault("") }
+    private fun resolveCustomBaseUrl(prefs: AppPreferences): String = UniversalCatalog.resolveCustomBaseUrl(prefs)
 
     fun resolveActiveTarget(prefs: AppPreferences): ResolvedTarget? {
         val selected = prefs.activeUniversalProvider.trim().lowercase(Locale.US)
@@ -256,7 +277,7 @@ class UniversalLlmClient {
             "huggingface" -> resolveHuggingFaceKey(prefs).isNotBlank()
             "openrouter" -> resolveOpenRouterKey(prefs).isNotBlank()
             "groq" -> resolveGroqKey(prefs).isNotBlank()
-            "custom" -> resolveCustomBaseUrl(prefs).isNotBlank()
+            "custom" -> UniversalCatalog.hasValidCustomEndpoint(prefs)
             else -> false
         }
     }

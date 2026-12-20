@@ -8,6 +8,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -78,6 +81,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -97,6 +101,7 @@ import com.example.ui.AppUiState
 import com.example.ui.components.CameraXVisionDialog
 import com.example.ui.components.CyberAvatarPortrait
 import com.example.ui.components.IcynigmaLogoMark
+import com.example.ui.components.IdlePromptAlienAnimation
 import com.example.ui.theme.LocalIcynigmaGlassTokens
 import com.example.voice.TtsPlaybackState
 
@@ -129,6 +134,7 @@ fun ChatScreen(
     onOpenImeAuth: (String?) -> Unit,
     onNavigateToLive: () -> Unit,
     onOpenTerminal: () -> Unit = {},
+    onSelectStarterModel: (String) -> Unit = {},
     onDismissBanner: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -591,6 +597,15 @@ fun ChatScreen(
                         }
                     }
 
+                    // Interactive Alien UFO Prompt Bar (visible across prompt bar when idle / empty)
+                    AnimatedVisibility(
+                        visible = state.composerText.isEmpty(),
+                        enter = fadeIn(animationSpec = tween(300)),
+                        exit = fadeOut(animationSpec = tween(160))
+                    ) {
+                        IdlePromptAlienAnimation(modifier = Modifier.fillMaxWidth())
+                    }
+
                     // Input + Send / Stop Row
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -602,10 +617,13 @@ fun ChatScreen(
                             onValueChange = onComposerChange,
                             placeholder = {
                                 Text(
-                                    text = if (state.isImeSignedIn) {
-                                        "Message Icynigma, run !cmd or @web..."
-                                    } else {
-                                        "Ask Icynigma (Guest max 7,000 chars)..."
+                                    text = when {
+                                        state.isImeSignedIn && state.preferences.isDeveloperUnlocked ->
+                                            "Message Icynigma, run !cmd or @web..."
+                                        state.isImeSignedIn ->
+                                            "Message Icynigma or @web..."
+                                        else ->
+                                            "Ask Icynigma (Guest max 7,000 chars)..."
                                     },
                                     color = glassTokens.textMutedColor
                                 )
@@ -814,6 +832,64 @@ fun ChatScreen(
             }
         )
     }
+
+    if (state.preferences.selectedModelId.isBlank()) {
+        AlertDialog(
+            onDismissRequest = {},
+            containerColor = surfaceColor,
+            title = {
+                Text(
+                    text = "Choose Your Starting LLM",
+                    color = onSurfaceColor,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Pick one of the top 5 free public open-source Apache 2.0 models to begin chatting. You can change this anytime in Models or add API keys in Settings.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = onSurfaceVariantColor
+                    )
+                    IcynigmaDefaults.topFreeCloudModels.forEach { preset ->
+                        Surface(
+                            color = surfaceVariantColor.copy(alpha = 0.72f),
+                            border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.45f)),
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(MaterialTheme.shapes.small)
+                                .clickable { onSelectStarterModel(preset.id) }
+                                .testTag("starter_model_option_${preset.id}")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = preset.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = onSurfaceColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = preset.tierBadge,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = primaryColor
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            modifier = Modifier.testTag("starter_model_picker_dialog")
+        )
+    }
 }
 
 @Composable
@@ -882,13 +958,15 @@ private fun ChatHeaderBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                IconButton(
-                    onClick = onOpenTerminal,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("chat_open_terminal_button")
-                ) {
-                    Icon(Icons.Default.Terminal, contentDescription = "Open Linux Terminal", tint = primaryColor)
+                if (state.preferences.isDeveloperUnlocked) {
+                    IconButton(
+                        onClick = onOpenTerminal,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("chat_open_terminal_button")
+                    ) {
+                        Icon(Icons.Default.Terminal, contentDescription = "Open Linux Terminal", tint = primaryColor)
+                    }
                 }
                 IconButton(
                     onClick = onOpenThreads,

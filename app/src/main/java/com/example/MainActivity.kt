@@ -194,6 +194,7 @@ fun IcynigmaAppShell(
                     onOpenImeAuth = viewModel::openImeAuthSheet,
                     onNavigateToLive = { navigateTo(NavRoutes.LIVE) },
                     onOpenTerminal = { viewModel.openTerminal() },
+                    onSelectStarterModel = viewModel::selectStarterModel,
                     onDismissBanner = viewModel::clearBanners
                 )
             }

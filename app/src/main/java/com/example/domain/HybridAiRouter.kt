@@ -17,6 +17,7 @@ import com.example.data.remote.FreeCloudLlmClient
 import com.example.data.remote.GeminiFallbackClient
 import com.example.data.remote.OllamaChatTurn
 import com.example.data.remote.OllamaClient
+import com.example.data.remote.UniversalCatalog
 import com.example.data.remote.UniversalLlmClient
 import com.example.data.remote.WebSearchAndMcpClient
 import kotlinx.coroutines.CancellationException
@@ -193,6 +194,7 @@ class HybridAiRouter(
         val isLocalUniversalCustom = universalTarget?.providerId == "custom" &&
             isLocalhostUrl(prefs.customApiBaseUrl)
         if (universalTarget != null &&
+            prefs.activeUniversalProvider.isNotBlank() &&
             prefs.activeUniversalProvider != "auto" &&
             (isOnline || isLocalUniversalCustom)
         ) {
@@ -319,7 +321,8 @@ class HybridAiRouter(
         }
 
         // 10. Auto mode fallback to dropped-in Universal API credentials (if user supplied any)
-        if (!streamedAnyToken && universalTarget != null && prefs.activeUniversalProvider == "auto" &&
+        if (!streamedAnyToken && universalTarget != null &&
+            (prefs.activeUniversalProvider == "auto" || prefs.activeUniversalProvider.isBlank()) &&
             (isOnline || isLocalUniversalCustom)
         ) {
             try {
@@ -602,7 +605,11 @@ class HybridAiRouter(
 
         val universalTarget = universalLlmClient.resolveActiveTarget(prefs)
         val isLocalUniversalCustom = universalTarget?.providerId == "custom" && isLocalhostUrl(prefs.customApiBaseUrl)
-        if (universalTarget != null && prefs.activeUniversalProvider != "auto" && (isOnline || isLocalUniversalCustom)) {
+        if (universalTarget != null &&
+            prefs.activeUniversalProvider.isNotBlank() &&
+            prefs.activeUniversalProvider != "auto" &&
+            (isOnline || isLocalUniversalCustom)
+        ) {
             val ok = runCatching {
                 var got = false
                 universalLlmClient.streamChat(universalTarget.providerId, prefs, systemPrompt, turns).collect {
@@ -689,7 +696,8 @@ class HybridAiRouter(
 
         // If user selected a specific local Ollama model explicitly (not default primary), try it first
         val customPrimary = prefs.selectedModelId
-        if (!customPrimary.equals(IcynigmaDefaults.DEFAULT_PRIMARY_MODEL, true) &&
+        if (customPrimary.isNotBlank() &&
+            !customPrimary.equals(IcynigmaDefaults.DEFAULT_PRIMARY_MODEL, true) &&
             findCloudPreset(customPrimary) == null
         ) {
             candidates.add(customPrimary)
@@ -725,27 +733,29 @@ class HybridAiRouter(
         hasImage: Boolean
     ): Triple<CloudLlmProvider, String, String>? {
         if (hasImage) return null
+        fun keyFor(provider: CloudLlmProvider): String = when (provider) {
+            CloudLlmProvider.OPENROUTER_FREE -> UniversalCatalog.resolveOpenRouterKey(prefs)
+            CloudLlmProvider.GROQ_FREE -> UniversalCatalog.resolveGroqKey(prefs)
+            CloudLlmProvider.POLLINATIONS_FREE -> ""
+            CloudLlmProvider.FIREBASE_GEMINI -> ""
+        }
+        fun canCallProvider(preset: FreeLlmPreset, key: String): Boolean = when (preset.provider) {
+            CloudLlmProvider.OPENROUTER_FREE, CloudLlmProvider.GROQ_FREE -> key.isNotBlank()
+            CloudLlmProvider.POLLINATIONS_FREE -> true
+            CloudLlmProvider.FIREBASE_GEMINI -> false
+        }
+
         if (selectedPreset != null && selectedPreset.provider != CloudLlmProvider.FIREBASE_GEMINI) {
-            val key = when (selectedPreset.provider) {
-                CloudLlmProvider.OPENROUTER_FREE -> prefs.openRouterApiKey
-                CloudLlmProvider.GROQ_FREE -> prefs.groqApiKey
-                CloudLlmProvider.POLLINATIONS_FREE -> ""
-                CloudLlmProvider.FIREBASE_GEMINI -> ""
-            }
-            if (!selectedPreset.requiresOptionalKey || key.isNotBlank()) {
+            val key = keyFor(selectedPreset.provider)
+            if (canCallProvider(selectedPreset, key)) {
                 return Triple(selectedPreset.provider, selectedPreset.id, key)
             }
         }
 
         val prefCloud = findCloudPreset(prefs.preferredCloudModel)
         if (prefCloud != null && prefCloud.provider != CloudLlmProvider.FIREBASE_GEMINI) {
-            val key = when (prefCloud.provider) {
-                CloudLlmProvider.OPENROUTER_FREE -> prefs.openRouterApiKey
-                CloudLlmProvider.GROQ_FREE -> prefs.groqApiKey
-                CloudLlmProvider.POLLINATIONS_FREE -> ""
-                CloudLlmProvider.FIREBASE_GEMINI -> ""
-            }
-            if (!prefCloud.requiresOptionalKey || key.isNotBlank()) {
+            val key = keyFor(prefCloud.provider)
+            if (canCallProvider(prefCloud, key)) {
                 return Triple(prefCloud.provider, prefCloud.id, key)
             }
         }

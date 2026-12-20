@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import android.graphics.BitmapFactory
 import androidx.compose.animation.animateColor
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -24,7 +25,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -126,8 +129,19 @@ fun Living3DIcynigmaPortrait(
     customFacePath: String? = null,
     isCameraEnabled: Boolean = false
 ) {
-    var matrixBurstTrigger by remember { mutableStateOf(0L) }
-    val isMatrixBurstActive = (System.currentTimeMillis() - matrixBurstTrigger) < 2200L
+    var matrixBurstTrigger by remember { mutableIntStateOf(0) }
+    val matrixBurstProgress = remember { Animatable(0f) }
+    LaunchedEffect(matrixBurstTrigger) {
+        if (matrixBurstTrigger > 0) {
+            matrixBurstProgress.snapTo(0f)
+            matrixBurstProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 1200, easing = FastOutSlowInEasing)
+            )
+            matrixBurstProgress.snapTo(0f)
+        }
+    }
+    val isMatrixBurstActive = matrixBurstProgress.value > 0f && matrixBurstProgress.value < 1f
 
     val customBitmap by produceState<ImageBitmap?>(initialValue = null, key1 = customFacePath) {
         value = if (customFacePath.isNullOrBlank()) {
@@ -245,7 +259,7 @@ fun Living3DIcynigmaPortrait(
     Box(
         modifier = modifier
             .clip(CircleShape)
-            .clickable { matrixBurstTrigger = System.currentTimeMillis() }
+            .clickable { matrixBurstTrigger += 1 }
             .background(
                 Brush.radialGradient(
                     colors = listOf(
@@ -575,7 +589,7 @@ fun Living3DIcynigmaPortrait(
             Canvas(modifier = Modifier.fillMaxSize().clip(CircleShape)) {
                 val cx = size.width * 0.5f
                 val cy = size.height * 0.5f
-                val progress = ((System.currentTimeMillis() - matrixBurstTrigger) / 2200f).coerceIn(0f, 1f)
+                val progress = matrixBurstProgress.value.coerceIn(0f, 1f)
                 val radius = size.width * 0.48f * progress
                 drawCircle(
                     color = Color(0xFF00FF88).copy(alpha = 0.5f * (1f - progress)),

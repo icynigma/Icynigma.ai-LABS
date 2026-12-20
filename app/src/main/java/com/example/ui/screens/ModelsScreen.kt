@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.remote.UniversalCatalog
 import com.example.domain.CrewMember
 import com.example.domain.IcynigmaDefaults
 import com.example.domain.LociModelStatus
@@ -321,14 +322,16 @@ fun ModelsScreen(
                         style = MaterialTheme.typography.labelSmall,
                         color = primaryColor
                     )
-                    OutlinedButton(
-                        onClick = onOpenTerminal,
-                        border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.6f)),
-                        modifier = Modifier
-                            .height(48.dp)
-                            .testTag("models_open_terminal_button")
-                    ) {
-                        Text("Linux Terminal", color = primaryColor)
+                    if (state.preferences.isDeveloperUnlocked) {
+                        OutlinedButton(
+                            onClick = onOpenTerminal,
+                            border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.6f)),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("models_open_terminal_button")
+                        ) {
+                            Text("Linux Terminal", color = primaryColor)
+                        }
                     }
                 }
             }
@@ -389,10 +392,10 @@ fun ModelsScreen(
                 }
             }
 
-            // Top-Rated Free Cloud LLMs Section
+            // Top 5 Public Free Apache 2.0 LLMs Section
             item {
                 Text(
-                    text = "TOP-RATED FREE CLOUD LLMS",
+                    text = "TOP 5 PUBLIC FREE APACHE 2.0 LLMS",
                     style = MaterialTheme.typography.labelSmall,
                     color = primaryColor,
                     modifier = Modifier.padding(top = 6.dp)
@@ -403,8 +406,8 @@ fun ModelsScreen(
                 val isSelectedPrimary = state.preferences.selectedModelId.equals(preset.id, ignoreCase = true)
                 val isSelectedFallback = state.preferences.preferredCloudModel.equals(preset.id, ignoreCase = true)
                 val hasOptionalKey = when (preset.provider) {
-                    com.example.domain.CloudLlmProvider.OPENROUTER_FREE -> state.preferences.openRouterApiKey.isNotBlank()
-                    com.example.domain.CloudLlmProvider.GROQ_FREE -> state.preferences.groqApiKey.isNotBlank()
+                    com.example.domain.CloudLlmProvider.OPENROUTER_FREE -> UniversalCatalog.resolveOpenRouterKey(state.preferences).isNotBlank()
+                    com.example.domain.CloudLlmProvider.GROQ_FREE -> UniversalCatalog.resolveGroqKey(state.preferences).isNotBlank()
                     else -> true
                 }
 

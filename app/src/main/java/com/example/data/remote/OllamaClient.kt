@@ -424,11 +424,8 @@ class OllamaClient {
 
     companion object {
         internal fun activeSecretOrNull(raw: String?): String? {
-            val trimmed = raw?.trim().orEmpty()
-            if (trimmed.isEmpty() || trimmed.endsWith("_DEFAULT_VALUE", ignoreCase = true)) {
-                return null
-            }
-            return trimmed
+            val cleaned = UniversalCatalog.sanitizeSecret(raw)
+            return cleaned.ifEmpty { null }
         }
 
         internal fun normalizeBaseUrl(raw: String): String {

@@ -119,13 +119,17 @@ class FullAppVerification10xTest {
         composerText: String = "hello",
         liveMode: LivePersonaMode = LivePersonaMode.NIGMA_TURN,
         showTapTempo: Boolean = false,
-        liveSubtitlesEnabled: Boolean = false
+        liveSubtitlesEnabled: Boolean = false,
+        selectedModelId: String = IcynigmaDefaults.topFreeCloudModels.first().id,
+        isDeveloperUnlocked: Boolean = false
     ): AppUiState {
         val acc = if (signedIn) sampleAccount() else null
         return AppUiState(
             preferences = AppPreferences(
                 themePresetId = themePresetId,
-                liveSubtitlesEnabled = liveSubtitlesEnabled
+                liveSubtitlesEnabled = liveSubtitlesEnabled,
+                selectedModelId = selectedModelId,
+                isDeveloperUnlocked = isDeveloperUnlocked
             ),
             activeAccount = acc,
             savedAccounts = listOfNotNull(acc),
@@ -236,7 +240,7 @@ class FullAppVerification10xTest {
         composeRule.setContent {
             IcynigmaTheme(themePresetId = activeTheme) {
                 ChatScreen(
-                    state = sampleState(themePresetId = activeTheme),
+                    state = sampleState(themePresetId = activeTheme, isDeveloperUnlocked = true),
                     ttsState = TtsPlaybackState(isReady = true),
                     onComposerChange = {},
                     onSendPrompt = { sentCount++ },
@@ -345,6 +349,8 @@ class FullAppVerification10xTest {
             }
         }
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("idle_prompt_alien_animation").assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodesWithTag("chat_open_terminal_button").fetchSemanticsNodes().size)
         composeRule.onNodeWithTag("studio_tap_pad_button").performClick()
         composeRule.onNodeWithText("Send Grid to Chat").performClick()
         composeRule.onNodeWithText("Close").performClick()
@@ -476,7 +482,7 @@ class FullAppVerification10xTest {
         composeRule.setContent {
             IcynigmaTheme(themePresetId = "cryo_frost_glass") {
                 ModelsScreen(
-                    state = sampleState(themePresetId = "cryo_frost_glass"),
+                    state = sampleState(themePresetId = "cryo_frost_glass", isDeveloperUnlocked = true),
                     onScanOllama = { scanned = true },
                     onSelectModel = {},
                     onPullOllamaModel = {},
@@ -549,7 +555,7 @@ class FullAppVerification10xTest {
                     )
                 } else {
                     SettingsScreen(
-                        state = sampleState(themePresetId = activeTheme),
+                        state = sampleState(themePresetId = activeTheme, isDeveloperUnlocked = true),
                         ttsState = TtsPlaybackState(isReady = true),
                         onOpenImeAuth = {},
                         onOpenFaceEvolution = {},
@@ -603,16 +609,21 @@ class FullAppVerification10xTest {
 
         composeRule.onNode(listMatcher).performScrollToNode(hasTestTag("open_terminal_button"))
         composeRule.onNodeWithTag("open_terminal_button").performClick()
-        composeRule.onNodeWithTag("tor_routing_switch").performClick()
 
         composeRule.onNode(listMatcher).performScrollToNode(hasTestTag("theme_preset_cryo_frost_glass"))
         composeRule.onNodeWithTag("theme_preset_cryo_frost_glass").performClick()
+
+        composeRule.onNode(listMatcher).performScrollToNode(hasTestTag("universal_provider_dropdown"))
+        composeRule.onNodeWithTag("universal_provider_dropdown").assertIsDisplayed()
 
         composeRule.onNode(listMatcher).performScrollToNode(hasTestTag("save_universal_api_button"))
         composeRule.onNodeWithTag("save_universal_api_button").performClick()
 
         composeRule.onNode(listMatcher).performScrollToNode(hasTestTag("recommended_connectors_card"))
         composeRule.onNodeWithTag("recommended_connectors_card").assertIsDisplayed()
+
+        composeRule.onNode(listMatcher).performScrollToNode(hasTestTag("tor_routing_switch"))
+        composeRule.onNodeWithTag("tor_routing_switch").performSemanticsAction(SemanticsActions.OnClick)
 
         composeRule.onNode(listMatcher).performScrollToNode(hasTestTag("test_tts_button"))
         composeRule.onNodeWithTag("test_tts_button").performClick()
@@ -910,7 +921,11 @@ class FullAppVerification10xTest {
         ).forEach { expectedId ->
             assertTrue("Missing provider $expectedId", ids.contains(expectedId))
         }
-        assertTrue(UniversalCatalog.recommendations.size >= 4)
+        assertTrue(UniversalCatalog.recommendations.size >= 3)
+        assertTrue(UniversalCatalog.recommendations.none { it.mcpUrl != null })
+        assertEquals("", UniversalCatalog.sanitizeSecret("placeholder"))
+        assertEquals("", UniversalCatalog.sanitizeSecret("OPENAI_API_KEY_DEFAULT_VALUE"))
+        assertEquals("sk-real-key", UniversalCatalog.sanitizeSecret("sk-real-key"))
         assertEquals("ICynigma cannot respond at this time.", HybridAiRouter.SILENT_UNAVAILABLE_MESSAGE)
     }
 }

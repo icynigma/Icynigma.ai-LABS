@@ -77,6 +77,13 @@ fun MemoryScreen(
     var selectedTab by remember { mutableIntStateOf(0) }
     var showAddFactDialog by remember { mutableStateOf(false) }
     var showAddSessionMemoryDialog by remember { mutableStateOf(false) }
+    val showPinned = state.preferences.isDeveloperUnlocked
+    val visibleFacts = remember(state.memoryFacts, showPinned) {
+        if (showPinned) state.memoryFacts else state.memoryFacts.filter { !it.isPinned }
+    }
+    val visibleSessionMemories = remember(state.sessionMemories, showPinned) {
+        if (showPinned) state.sessionMemories else state.sessionMemories.filter { !it.isPinned }
+    }
 
     Box(
         modifier = modifier
@@ -117,13 +124,13 @@ fun MemoryScreen(
                 Tab(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
-                    text = { Text("Vault (${state.memoryFacts.size})") },
+                    text = { Text("Vault (${visibleFacts.size})") },
                     modifier = Modifier.testTag("tab_memory_vault")
                 )
                 Tab(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    text = { Text("Sessions (${state.sessionMemories.size})") },
+                    text = { Text("Sessions (${visibleSessionMemories.size})") },
                     modifier = Modifier.testTag("tab_session_memories")
                 )
             }
@@ -152,7 +159,7 @@ fun MemoryScreen(
                         }
                     }
 
-                    if (state.memoryFacts.isEmpty()) {
+                    if (visibleFacts.isEmpty()) {
                         item {
                             Surface(
                                 color = surfaceColor,
@@ -181,7 +188,7 @@ fun MemoryScreen(
                         }
                     }
 
-                    items(state.memoryFacts.filter { !it.isPinned }, key = { it.id }) { fact ->
+                    items(visibleFacts, key = { it.id }) { fact ->
                         Surface(
                             color = surfaceColor,
                             border = BorderStroke(
@@ -214,15 +221,17 @@ fun MemoryScreen(
                                         )
                                     }
                                     Row {
-                                        IconButton(
-                                            onClick = { onTogglePinFact(fact) },
-                                            modifier = Modifier.minimumInteractiveComponentSize()
-                                        ) {
-                                            Icon(
-                                                Icons.Default.PushPin,
-                                                contentDescription = "Pin memory fact",
-                                                tint = if (fact.isPinned) positiveColor else onSurfaceVariantColor
-                                            )
+                                        if (showPinned) {
+                                            IconButton(
+                                                onClick = { onTogglePinFact(fact) },
+                                                modifier = Modifier.minimumInteractiveComponentSize()
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.PushPin,
+                                                    contentDescription = "Pin memory fact",
+                                                    tint = if (fact.isPinned) positiveColor else onSurfaceVariantColor
+                                                )
+                                            }
                                         }
                                         IconButton(
                                             onClick = { onDeleteFact(fact.id) },
@@ -274,7 +283,7 @@ fun MemoryScreen(
                         }
                     }
 
-                    if (state.sessionMemories.isEmpty()) {
+                    if (visibleSessionMemories.isEmpty()) {
                         item {
                             Surface(
                                 color = surfaceColor,
@@ -303,7 +312,7 @@ fun MemoryScreen(
                         }
                     }
 
-                    items(state.sessionMemories.filter { !it.isPinned }, key = { it.id }) { mem ->
+                    items(visibleSessionMemories, key = { it.id }) { mem ->
                         Surface(
                             color = surfaceColor,
                             border = BorderStroke(
@@ -336,15 +345,17 @@ fun MemoryScreen(
                                         )
                                     }
                                     Row {
-                                        IconButton(
-                                            onClick = { onTogglePinSessionMemory(mem) },
-                                            modifier = Modifier.minimumInteractiveComponentSize()
-                                        ) {
-                                            Icon(
-                                                Icons.Default.PushPin,
-                                                contentDescription = "Pin session memory",
-                                                tint = if (mem.isPinned) positiveColor else onSurfaceVariantColor
-                                            )
+                                        if (showPinned) {
+                                            IconButton(
+                                                onClick = { onTogglePinSessionMemory(mem) },
+                                                modifier = Modifier.minimumInteractiveComponentSize()
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.PushPin,
+                                                    contentDescription = "Pin session memory",
+                                                    tint = if (mem.isPinned) positiveColor else onSurfaceVariantColor
+                                                )
+                                            }
                                         }
                                         IconButton(
                                             onClick = { onDeleteSessionMemory(mem.id) },

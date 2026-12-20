@@ -95,7 +95,7 @@ class LocalOfflineAgentEngine(
                         category = "User Memory",
                         title = content.take(40),
                         content = content,
-                        isPinned = true
+                        isPinned = false
                     )
                 )
                 return OfflineToolOutcome(
