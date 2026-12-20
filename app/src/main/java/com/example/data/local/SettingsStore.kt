@@ -63,7 +63,8 @@ data class AppPreferences(
     // Tracks total user prompts sent so the idle prompt animation rotates to a fresh scene every 5th prompt
     val userPromptCount: Int = 0,
     val customCrewPersonasJson: String = "[]",
-    val activeCustomPersonaId: String = ""
+    val activeCustomPersonaId: String = "",
+    val visualWorkflowsJson: String = "[]"
 )
 
 class SettingsStore(private val context: Context) {
@@ -114,6 +115,7 @@ class SettingsStore(private val context: Context) {
         val USER_PROMPT_COUNT = intPreferencesKey("user_prompt_count")
         val CUSTOM_CREW_PERSONAS_JSON = stringPreferencesKey("custom_crew_personas_json")
         val ACTIVE_CUSTOM_PERSONA_ID = stringPreferencesKey("active_custom_persona_id")
+        val VISUAL_WORKFLOWS_JSON = stringPreferencesKey("visual_workflows_json")
     }
 
     val preferences: Flow<AppPreferences> = context.dataStore.data.map { prefs ->
@@ -167,7 +169,8 @@ class SettingsStore(private val context: Context) {
             hackerThemeEnabled = prefs[Keys.HACKER_THEME_ENABLED] ?: false,
             userPromptCount = (prefs[Keys.USER_PROMPT_COUNT] ?: 0).coerceAtLeast(0),
             customCrewPersonasJson = prefs[Keys.CUSTOM_CREW_PERSONAS_JSON] ?: "[]",
-            activeCustomPersonaId = prefs[Keys.ACTIVE_CUSTOM_PERSONA_ID] ?: ""
+            activeCustomPersonaId = prefs[Keys.ACTIVE_CUSTOM_PERSONA_ID] ?: "",
+            visualWorkflowsJson = prefs[Keys.VISUAL_WORKFLOWS_JSON] ?: "[]"
         )
     }
 
@@ -259,6 +262,10 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setActiveCustomPersonaId(personaId: String) {
         context.dataStore.edit { it[Keys.ACTIVE_CUSTOM_PERSONA_ID] = personaId.trim() }
+    }
+
+    suspend fun saveVisualWorkflowsJson(json: String) {
+        context.dataStore.edit { it[Keys.VISUAL_WORKFLOWS_JSON] = json }
     }
 
     suspend fun setLiveSubtitlesEnabled(enabled: Boolean) {

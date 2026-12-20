@@ -53,6 +53,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Public
@@ -148,6 +149,7 @@ fun ChatScreen(
     onOpenImeAuth: (String?) -> Unit,
     onNavigateToLive: () -> Unit,
     onOpenTerminal: () -> Unit = {},
+    onOpenWorkflows: () -> Unit = {},
     onSelectStarterModel: (String) -> Unit = {},
     onApplyTemplate: (PromptTemplateEntity) -> Unit = { tpl -> onComposerChange(tpl.content) },
     onSaveTemplate: (String, String, String) -> Unit = { _, _, _ -> },
@@ -266,6 +268,7 @@ fun ChatScreen(
                 state = state,
                 onOpenThreads = { showThreadsSheet = true },
                 onOpenTerminal = onOpenTerminal,
+                onOpenWorkflows = onOpenWorkflows,
                 onOpenImeAuth = { onOpenImeAuth(null) }
             )
 
@@ -1016,6 +1019,7 @@ private fun ChatHeaderBar(
     state: AppUiState,
     onOpenThreads: () -> Unit,
     onOpenTerminal: () -> Unit,
+    onOpenWorkflows: () -> Unit,
     onOpenImeAuth: () -> Unit
 ) {
     val glassTokens = LocalIcynigmaGlassTokens.current
@@ -1088,6 +1092,14 @@ private fun ChatHeaderBar(
                     ) {
                         Icon(Icons.Default.Terminal, contentDescription = "Open Linux Terminal", tint = primaryColor)
                     }
+                }
+                IconButton(
+                    onClick = onOpenWorkflows,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("chat_open_workflows_button")
+                ) {
+                    Icon(Icons.Default.Hub, contentDescription = "Open Visual Workflow Builder", tint = primaryColor)
                 }
                 IconButton(
                     onClick = onOpenThreads,

@@ -48,6 +48,7 @@ import com.example.ui.screens.ModelsScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.TerminalScreen
 import com.example.ui.theme.IcynigmaTheme
+import com.example.ui.workflows.WorkflowScreen
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -94,6 +95,7 @@ fun IcynigmaAppShell(
     viewModel: AppViewModel = viewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val workflowRunState by viewModel.workflowRunState.collectAsStateWithLifecycle()
     val terminalState by viewModel.terminalState.collectAsStateWithLifecycle()
     val liveState by viewModel.voiceEngine.liveState.collectAsStateWithLifecycle()
     val rmsLevel by viewModel.voiceEngine.rmsLevel.collectAsStateWithLifecycle()
@@ -236,6 +238,7 @@ fun IcynigmaAppShell(
                     onOpenImeAuth = viewModel::openImeAuthSheet,
                     onNavigateToLive = { navigateTo(NavRoutes.LIVE) },
                     onOpenTerminal = { viewModel.openTerminal() },
+                    onOpenWorkflows = { viewModel.openWorkflows() },
                     onSelectStarterModel = viewModel::selectStarterModel,
                     onApplyTemplate = viewModel::applyPromptTemplate,
                     onSaveTemplate = viewModel::savePromptTemplate,
@@ -356,6 +359,7 @@ fun IcynigmaAppShell(
                     onSaveUniversalConfig = viewModel::saveUniversalProviderConfig,
                     onAddRecommendedMcp = viewModel::addRecommendedMcpConnector,
                     onOpenTerminal = { viewModel.openTerminal() },
+                    onOpenWorkflows = { viewModel.openWorkflows() },
                     onSetDeveloperUnlocked = viewModel::setDeveloperUnlocked,
                     onToggleHackerTheme = viewModel::setHackerThemeEnabled,
                     onGoogleAuthSuccess = viewModel::onGoogleAuthSuccess,
@@ -381,6 +385,22 @@ fun IcynigmaAppShell(
                     onBindLlamaServer = viewModel::bindTerminalLlamaServer,
                     onToggleTorRouting = viewModel::setTorRouting,
                     onSendOutputToAi = viewModel::askAiAboutTerminalOutput
+                )
+            }
+
+            composable(NavRoutes.WORKFLOWS) {
+                WorkflowScreen(
+                    workflows = state.visualWorkflows,
+                    runState = workflowRunState,
+                    connectors = state.mcpConnectors,
+                    customPersonas = state.customPersonas,
+                    onBack = { navController.popBackStack() },
+                    onSaveWorkflow = viewModel::saveWorkflow,
+                    onDeleteWorkflow = viewModel::deleteWorkflow,
+                    onImportWorkflowJson = viewModel::importWorkflowJson,
+                    onRunWorkflow = viewModel::runWorkflow,
+                    onCancelRun = viewModel::cancelWorkflowRun,
+                    onNotify = viewModel::notifyWorkflowStatus
                 )
             }
         }

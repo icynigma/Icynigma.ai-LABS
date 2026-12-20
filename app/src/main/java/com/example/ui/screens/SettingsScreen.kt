@@ -165,6 +165,7 @@ fun SettingsScreen(
     ) -> Unit = { _, _, _, _, _, _, _, _, _, _, _, _ -> },
     onAddRecommendedMcp: (name: String, url: String, tools: String) -> Unit = { _, _, _ -> },
     onOpenTerminal: () -> Unit = {},
+    onOpenWorkflows: () -> Unit = {},
     onSetDeveloperUnlocked: (Boolean) -> Unit = {},
     onToggleHackerTheme: (Boolean) -> Unit = {},
     onGoogleAuthSuccess: (FirebaseUser) -> Unit = {},
@@ -1437,6 +1438,47 @@ fun SettingsScreen(
                     panelMaxWidth = panelMaxWidth,
                     onExportJson = onExportWorkspaceJson
                 )
+            }
+
+            // Visual Workflow Automation Builder
+            item(key = "visual_workflow_builder_card") {
+                ObsidianPanel(maxWidth = panelMaxWidth) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.Hub, contentDescription = null, tint = primaryColor)
+                            Column {
+                                Text(
+                                    text = "Visual Workflow Builder",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = onSurfaceColor
+                                )
+                                Text(
+                                    text = "Chain AI agents, tool events, conditions & MCP connectors (${state.visualWorkflows.size} saved) with full TalkBack accessibility",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = onSurfaceVariantColor
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Button(
+                            onClick = onOpenWorkflows,
+                            colors = ButtonDefaults.buttonColors(containerColor = primaryColor, contentColor = onPrimaryColor),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("settings_open_workflows_button")
+                        ) {
+                            Text("Open Studio", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
             }
 
             // Optional ElevenLabs Configuration

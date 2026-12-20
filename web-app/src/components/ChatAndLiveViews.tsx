@@ -6,6 +6,7 @@ import {
   Eye,
   Mic,
   MicOff,
+  Network,
   Plus,
   Send,
   Sparkles,
@@ -51,6 +52,7 @@ export const ChatView: React.FC<{
   onSendPrompt: (text: string, imageDataUrl?: string) => void;
   onSpeakText: (text: string) => void;
   onOpenTerminal: () => void;
+  onOpenWorkflows?: () => void;
 }> = ({
   threads,
   activeThreadId,
@@ -67,7 +69,8 @@ export const ChatView: React.FC<{
   onSelectCustomPersona,
   onSendPrompt,
   onSpeakText,
-  onOpenTerminal
+  onOpenTerminal,
+  onOpenWorkflows
 }) => {
   const [composer, setComposer] = useState("");
   const [imageDataUrl, setImageDataUrl] = useState<string | undefined>(undefined);
@@ -246,6 +249,21 @@ export const ChatView: React.FC<{
           >
             <TerminalIcon className="w-3.5 h-3.5" style={{ color: "var(--primary)" }} /> Terminal
           </button>
+          {onOpenWorkflows && (
+            <button
+              type="button"
+              onClick={onOpenWorkflows}
+              aria-label="Open Visual Workflow Builder"
+              className="px-3 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1 min-h-[44px]"
+              style={{
+                background: "var(--surface-elevated)",
+                color: "var(--text-primary)",
+                borderColor: "var(--border-bright)"
+              }}
+            >
+              <Network className="w-3.5 h-3.5" style={{ color: "var(--primary)" }} /> Workflows
+            </button>
+          )}
           {threads.length > 1 && (
             <button
               type="button"

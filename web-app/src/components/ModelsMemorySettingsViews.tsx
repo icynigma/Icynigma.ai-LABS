@@ -5,6 +5,7 @@ import {
   Cpu,
   Database,
   KeyRound,
+  Network,
   Palette,
   Pin,
   Play,
@@ -498,14 +499,24 @@ export const SettingsView: React.FC<{
                 Each profile keeps its own private memory, preferences, and conversations.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => onOpenSideModule("terminal")}
-              className="px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 min-h-[44px]"
-              style={{ background: "var(--primary)", color: "var(--primary-fg)" }}
-            >
-              <Terminal className="w-3.5 h-3.5" /> Linux Terminal
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => onOpenSideModule("workflows")}
+                className="px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 min-h-[44px] border"
+                style={{ background: "var(--surface-elevated)", borderColor: "var(--border-bright)", color: "var(--primary)" }}
+              >
+                <Network className="w-3.5 h-3.5" /> Workflows
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenSideModule("terminal")}
+                className="px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 min-h-[44px]"
+                style={{ background: "var(--primary)", color: "var(--primary-fg)" }}
+              >
+                <Terminal className="w-3.5 h-3.5" /> Linux Terminal
+              </button>
+            </div>
           </div>
 
           <form

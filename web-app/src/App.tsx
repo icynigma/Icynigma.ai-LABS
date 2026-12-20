@@ -43,6 +43,7 @@ import { downloadWorkspaceJson } from "./services/workspaceExport";
 import { ChatView, LiveView } from "./components/ChatAndLiveViews";
 import { MemoryView, ModelsView, SettingsView } from "./components/ModelsMemorySettingsViews";
 import { TerminalView } from "./components/TerminalView";
+import { WorkflowBuilderView } from "./components/WorkflowBuilderView";
 
 const PREFS_KEY = "icynigma_web_preferences_v2";
 
@@ -215,6 +216,10 @@ export const App: React.FC = () => {
       navigateTo("terminal");
       return;
     }
+    if (cmd === "/workflows" || cmd === "/flow") {
+      navigateTo("workflows");
+      return;
+    }
     if (cmd === "/bpm") {
       const n = Number(arg) || 120;
       await postLocalReply("Studio", computeStudioBpmReport(n));
@@ -247,6 +252,7 @@ export const App: React.FC = () => {
         "Icynigma",
         [
           "## Commands",
+          "- `/workflows` or `/flow` — Open the Visual Workflow Automation Builder",
           "- `/terminal` or `/sh` — Open the Linux Terminal & local server bridge",
           "- `/remember <note>` · `/memories` — Save or view your personal memory",
           "- `/bpm 113` · `/key F minor` — Tempo and harmonic timing helpers",
@@ -374,6 +380,7 @@ export const App: React.FC = () => {
               })
             }
             onOpenTerminal={() => navigateTo("terminal")}
+            onOpenWorkflows={() => navigateTo("workflows")}
           />
         )}
 
@@ -578,6 +585,31 @@ export const App: React.FC = () => {
             onAskAiAboutOutput={(transcript) => {
               navigateTo("chat");
               void handleSendChat(`Review this terminal output:\n\`\`\`\n${transcript}\n\`\`\``);
+            }}
+          />
+        )}
+
+        {route === "workflows" && (
+          <WorkflowBuilderView
+            prefs={prefs}
+            connectors={connectors}
+            customPersonas={prefs.customCrewPersonas}
+            coreStore={coreStore}
+            activeThreadId={activeThreadId}
+            activeHandle={activeHandle}
+            onBack={() => navigateTo("chat")}
+            onPostToChat={async (label, text) => {
+              await coreStore.addMessage({
+                threadId: activeThreadId,
+                role: "assistant",
+                content: text,
+                providerTag: `Workflow • ${label}`,
+                createdAt: Date.now()
+              });
+              await refreshAllState(activeThreadId);
+            }}
+            onRefreshState={async () => {
+              await refreshAllState(activeThreadId);
             }}
           />
         )}

@@ -14,6 +14,7 @@ object NavRoutes {
     const val MEMORY = "memory"
     const val SETTINGS = "settings"
     const val TERMINAL = "terminal"
+    const val WORKFLOWS = "workflows"
 }
 
 enum class NigmaLiveState {

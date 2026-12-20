@@ -52,6 +52,13 @@ import com.example.domain.OllamaModelInfo
 import com.example.domain.PendingAttachment
 import com.example.domain.RouteOrigin
 import com.example.domain.StreamRoutingEvent
+import com.example.domain.WorkflowCodec
+import com.example.domain.WorkflowDefinition
+import com.example.domain.WorkflowExecutionCallbacks
+import com.example.domain.WorkflowNode
+import com.example.domain.WorkflowRunState
+import com.example.domain.WorkflowRunner
+import com.example.domain.WorkflowTemplates
 import com.example.domain.WorkspaceExportBundle
 import com.example.domain.WorkspaceExportSerializer
 import com.example.terminal.DaemonKind
@@ -139,6 +146,7 @@ data class AppUiState(
     val isGuestOverLimit: Boolean get() = !isImeSignedIn && composerText.length > IcynigmaDefaults.MAX_GUEST_CHARS
     val customPersonas: List<CustomCrewPersona> get() = CustomCrewPersonaCodec.decodeList(preferences.customCrewPersonasJson)
     val activeCustomPersona: CustomCrewPersona? get() = customPersonas.firstOrNull { it.id == preferences.activeCustomPersonaId }
+    val visualWorkflows: List<WorkflowDefinition> get() = WorkflowCodec.decodeList(preferences.visualWorkflowsJson)
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -174,8 +182,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val activeThreadId = MutableStateFlow<Long?>(null)
     private val ephemeralState = MutableStateFlow(EphemeralUiState())
     private var generationJob: Job? = null
+    private var workflowJob: Job? = null
     private var faceGenerationJob: Job? = null
     private var resolvedOllamaEndpoint: OllamaEndpointTarget? = null
+    private val _workflowRunState = MutableStateFlow(WorkflowRunState())
+    val workflowRunState: StateFlow<WorkflowRunState> = _workflowRunState.asStateFlow()
 
     private data class EphemeralUiState(
         val discoveredOllamaModels: List<OllamaModelInfo> = emptyList(),
@@ -1433,9 +1444,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 SlashHandleResult(consumed = true)
             }
+            "/workflows", "/flow" -> {
+                openWorkflows()
+                SlashHandleResult(consumed = true)
+            }
             "/help" -> {
                 val helpText = buildString {
                     appendLine("## ICYNIGMA COMMANDS")
+                    appendLine("- **`/workflows` · `/flow`** — Open the Visual Workflow Automation Builder")
                     appendLine("- **`/oracle`, `/rogue`, `/forge`, `/eye`, `/pulse`** — Switch companion focus")
                     appendLine("- **`/auto`** — Restore automatic persona switching")
                     appendLine("- **`/council <question>`** — Gather multiple perspectives cleanly")
@@ -1471,6 +1487,184 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (!uiState.value.preferences.isDeveloperUnlocked) return
         SoundEffectsEngine.playRouteSwitch()
         ephemeralState.update { it.copy(pendingSideRoute = NavRoutes.TERMINAL) }
+    }
+
+    fun openWorkflows() {
+        SoundEffectsEngine.playRouteSwitch()
+        ephemeralState.update { it.copy(pendingSideRoute = NavRoutes.WORKFLOWS) }
+    }
+
+    fun saveWorkflow(workflow: WorkflowDefinition) {
+        viewModelScope.launch {
+            val current = WorkflowCodec.decodeList(uiState.value.preferences.visualWorkflowsJson)
+                .ifEmpty { listOf(WorkflowTemplates.researchAndSaveTemplate()) }
+            val exists = current.any { it.id == workflow.id }
+            val next = if (exists) {
+                current.map { if (it.id == workflow.id) workflow else it }
+            } else {
+                listOf(workflow) + current
+            }
+            settingsStore.saveVisualWorkflowsJson(WorkflowCodec.encodeList(next))
+        }
+    }
+
+    fun deleteWorkflow(workflowId: String) {
+        viewModelScope.launch {
+            val current = WorkflowCodec.decodeList(uiState.value.preferences.visualWorkflowsJson)
+            val next = current.filterNot { it.id == workflowId }
+            settingsStore.saveVisualWorkflowsJson(WorkflowCodec.encodeList(next))
+            ephemeralState.update { it.copy(statusBanner = "Workflow deleted") }
+        }
+    }
+
+    fun importWorkflowJson(rawJson: String) {
+        viewModelScope.launch {
+            val state = uiState.value
+            val existingIds = state.visualWorkflows.map { it.id }.toSet()
+            val connectorMap = state.mcpConnectors.associate { it.id to it.name }
+            val imported = WorkflowCodec.importSingleJson(
+                rawJson = rawJson,
+                existingWorkflowIds = existingIds,
+                knownConnectorIds = connectorMap
+            )
+            if (imported.workflow == null) {
+                _workflowRunState.update {
+                    it.copy(announcementText = imported.error ?: "Workflow import failed.")
+                }
+                ephemeralState.update { it.copy(errorMessage = imported.error ?: "Workflow import failed.") }
+                return@launch
+            }
+            val current = state.visualWorkflows.ifEmpty { listOf(WorkflowTemplates.researchAndSaveTemplate()) }
+            settingsStore.saveVisualWorkflowsJson(WorkflowCodec.encodeList(listOf(imported.workflow) + current))
+            val hintMsg = if (imported.missingConnectorHints.isNotEmpty()) {
+                "Imported '${imported.workflow.name}'. Reassign connectors: ${imported.missingConnectorHints.joinToString(", ")}."
+            } else {
+                "Imported '${imported.workflow.name}'."
+            }
+            _workflowRunState.update { it.copy(announcementText = hintMsg) }
+            ephemeralState.update { it.copy(statusBanner = hintMsg) }
+            SoundEffectsEngine.playToolEvent(success = true)
+        }
+    }
+
+    fun notifyWorkflowStatus(message: String) {
+        _workflowRunState.update { it.copy(announcementText = message) }
+        ephemeralState.update { it.copy(statusBanner = message) }
+    }
+
+    fun cancelWorkflowRun() {
+        workflowJob?.cancel()
+        workflowJob = null
+        _workflowRunState.update {
+            it.copy(isRunning = false, activeNodeId = null, announcementText = "Workflow run canceled.")
+        }
+    }
+
+    fun runWorkflow(workflow: WorkflowDefinition, inputText: String) {
+        workflowJob?.cancel()
+        workflowJob = viewModelScope.launch {
+            val state = uiState.value
+            val accountHandle = state.activeAccount?.handle ?: "guest"
+            val threadId = state.activeThreadId ?: 1L
+
+            val callbacks = object : WorkflowExecutionCallbacks {
+                override suspend fun runAiAgent(node: WorkflowNode, resolvedPrompt: String): Result<String> {
+                    return runCatching {
+                        val lockedCrew = CrewMember.entries.firstOrNull {
+                            it.name.equals(node.config.personaId, ignoreCase = true)
+                        }
+                        val customPersona = state.customPersonas.firstOrNull {
+                            it.id == node.config.personaId
+                        }
+                        val sb = StringBuilder()
+                        router.streamAssistantResponse(
+                            threadId = threadId,
+                            userPrompt = resolvedPrompt,
+                            history = emptyList(),
+                            attachment = null,
+                            prefs = state.preferences,
+                            isImeSignedIn = state.isImeSignedIn,
+                            accountHandle = accountHandle,
+                            lockedCrew = lockedCrew,
+                            customPersona = customPersona,
+                            forceOfflineMode = state.forceOfflineMode
+                        ).collect { ev ->
+                            if (ev is StreamRoutingEvent.Token) sb.append(ev.delta)
+                        }
+                        val reply = sb.toString().trim()
+                        if (reply.isBlank()) error("No response from AI router")
+                        reply
+                    }
+                }
+
+                override suspend fun runWebSearch(query: String): Result<String> =
+                    webAndMcpClient.searchWeb(query)
+
+                override suspend fun readWebpage(url: String): Result<String> =
+                    webAndMcpClient.readWebpage(url)
+
+                override suspend fun saveToMemory(title: String, category: String, content: String): Result<String> =
+                    runCatching {
+                        repository.saveMemoryFact(
+                            MemoryFactEntity(
+                                accountHandle = accountHandle.lowercase(Locale.US),
+                                category = category.ifBlank { "Workflow" }.take(40),
+                                title = title.ifBlank { "Workflow Output" }.take(120),
+                                content = content.take(4000),
+                                isPinned = true
+                            )
+                        )
+                        "Saved memory fact '$title' to Vault."
+                    }
+
+                override suspend fun invokeMcpConnector(node: WorkflowNode, queryInput: String): Result<String> {
+                    val connector = state.mcpConnectors.firstOrNull { it.id == node.config.connectorId }
+                        ?: return Result.failure(IllegalStateException("Assign an MCP connector in the inspector."))
+                    return webAndMcpClient.invokeMcpOrRest(
+                        endpointUrl = connector.endpointUrl,
+                        connectorType = connector.connectorType,
+                        toolName = node.config.mcpToolName.ifBlank { "query" },
+                        queryInput = queryInput.take(1500)
+                    )
+                }
+
+                override fun playSfxAlert(message: String): String {
+                    SoundEffectsEngine.playToolEvent(success = true)
+                    return "Sound alert played. $message".trim()
+                }
+
+                override fun speakTts(text: String): String {
+                    voiceEngine.speak(
+                        text = text.take(800),
+                        elevenLabsApiKey = state.preferences.elevenLabsApiKey,
+                        elevenLabsVoiceId = state.preferences.elevenLabsVoiceId
+                    )
+                    return "Spoken via TTS: ${text.take(120)}"
+                }
+
+                override fun postToChat(label: String, text: String) {
+                    postLocalToolMessage("Workflow • $label", text)
+                }
+
+                override fun onStateUpdate(state: WorkflowRunState) {
+                    _workflowRunState.value = state
+                }
+            }
+
+            try {
+                val finished = WorkflowRunner.execute(
+                    workflow = workflow,
+                    inputOverride = inputText,
+                    availableConnectors = state.mcpConnectors,
+                    callbacks = callbacks
+                )
+                SoundEffectsEngine.playToolEvent(success = finished.summaryError == null)
+            } catch (_: CancellationException) {
+                _workflowRunState.update {
+                    it.copy(isRunning = false, activeNodeId = null, announcementText = "Workflow run canceled.")
+                }
+            }
+        }
     }
 
     fun notifyRouteSelected() {

@@ -21,6 +21,16 @@ import {
   startBrowserSpeechRecognition
 } from "../services/webSpeechAndCam";
 import { computeAdaptiveTypewriterStep } from "../services/typewriter";
+import {
+  createWorkflowTemplates,
+  defaultNodeConfig,
+  exportWorkflowJson,
+  importWorkflowJson,
+  interpolateTemplate,
+  runWorkflow,
+  validateWorkflow,
+  wouldCreateCycle
+} from "../services/workflowEngine";
 
 describe("Icynigma.ai Web Edition — Companion, Universal API Hub & Clean-Slate Memory", () => {
   it("isolates personal memory per account handle and starts with a clean slate", async () => {
@@ -188,5 +198,58 @@ describe("Icynigma.ai Web Edition — Companion, Universal API Hub & Clean-Slate
     expect(longStep.chunk).toBeGreaterThan(shortStep.chunk);
     expect(sentencePause.delayMs).toBeGreaterThan(shortStep.delayMs);
     expect(finalClamp.chunk).toBe(2);
+  });
+
+  it("validates workflow templates, blocks cycles, redacts secrets, and skips inactive branches", async () => {
+    const templates = createWorkflowTemplates();
+    for (const tpl of templates) {
+      const val = validateWorkflow(tpl);
+      expect(val.isValid).toBe(true);
+      expect(val.orderedNodeIds).toHaveLength(tpl.nodes.length);
+    }
+
+    const triage = templates.find((t) => t.id === "tpl_keyword_triage")!;
+    expect(wouldCreateCycle(triage, "out_triage", "trigger_triage")).toBe(true);
+    expect(interpolateTemplate("Hello {{input}} -> {{a.output}}", "World", "Last", { a: "Done" }))
+      .toBe("Hello World -> Done");
+
+    const secretWf = {
+      ...triage,
+      nodes: [
+        {
+          id: "mcp_1",
+          type: "MCP_CONNECTOR" as const,
+          title: "Secret Docs",
+          x: 0,
+          y: 0,
+          config: defaultNodeConfig({ connectorId: 42, connectorNameHint: "DocsMCP", promptTemplate: "Use api_key=sk_test_999" })
+        }
+      ],
+      edges: []
+    };
+    const json = exportWorkflowJson(secretWf);
+    expect(json).not.toContain("sk_test_999");
+    expect(json).toContain("[REDACTED]");
+    const imp = importWorkflowJson(json, new Set([secretWf.id]), []);
+    expect(imp.workflow).not.toBeNull();
+    expect(imp.workflow!.id).not.toBe(secretWf.id);
+    expect(imp.missingConnectorHints).toContain("DocsMCP");
+
+    const ac = new AbortController();
+    const res = await runWorkflow(triage, "URGENT check", [], ac.signal, {
+      runAiAgent: async (_n, p) => `AI:${p}`,
+      runWebSearch: async (q) => `SEARCH:${q}`,
+      readWebpage: async (u) => `PAGE:${u}`,
+      saveToMemory: async (t) => `SAVED:${t}`,
+      invokeMcpConnector: async (_n, q) => `MCP:${q}`,
+      playSfxAlert: (m) => `SFX:${m}`,
+      speakTts: (t) => `TTS:${t}`,
+      postToChat: async () => {},
+      onStateUpdate: () => {}
+    });
+    expect(res.nodeResults["tool_alert"]?.status).toBe("SUCCESS");
+    expect(res.nodeResults["agent_calm"]?.status).toBe("SKIPPED");
+    expect(res.nodeResults["out_triage"]?.status).toBe("SUCCESS");
+    expect(res.finalOutput).toContain("SFX:");
   });
 });

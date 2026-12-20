@@ -4,7 +4,8 @@ export type NavRoute =
   | "models"
   | "memory"
   | "settings"
-  | "terminal";
+  | "terminal"
+  | "workflows";
 
 export type ThemePresetId =
   | "void_obsidian"
