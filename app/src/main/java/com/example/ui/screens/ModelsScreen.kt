@@ -125,10 +125,65 @@ fun ModelsScreen(
                     color = onSurfaceColor
                 )
                 Text(
-                    text = "Local Free Ollama (inomokgoko, Qwen, DeepSeek, Llama, Gemma) + Free Cloud Tier",
+                    text = "Built-in iEnigma AI (always-on free fallback) + Local Ollama + Free Cloud Tier",
                     style = MaterialTheme.typography.bodyMedium,
                     color = onSurfaceVariantColor
                 )
+            }
+
+            // Always-on iEnigma AI Default Fail-Safe Card
+            item {
+                val isDefaultSelected = state.preferences.selectedModelId == IcynigmaDefaults.DEFAULT_IENIGMA_MODEL_ID
+                Surface(
+                    color = if (isDefaultSelected) primaryColor.copy(alpha = 0.14f) else surfaceColor,
+                    border = BorderStroke(
+                        width = if (isDefaultSelected) 1.5.dp else 1.dp,
+                        color = if (isDefaultSelected) primaryColor else outlineColor
+                    ),
+                    shadowElevation = elevation,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("models_default_ienigma_card")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(
+                                text = "${IcynigmaDefaults.IENIGMA_DISPLAY_NAME} • Always-On Default",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = if (isDefaultSelected) primaryColor else onSurfaceColor,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Free cloud & built-in fail-safe using the unified iEnigma AI persona. Automatically catches failed APIs or connectors.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = onSurfaceVariantColor
+                            )
+                        }
+                        Button(
+                            onClick = { onSelectModel(IcynigmaDefaults.DEFAULT_IENIGMA_MODEL_ID) },
+                            enabled = !isDefaultSelected,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = primaryColor,
+                                contentColor = onPrimaryColor
+                            ),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("models_use_default_ienigma_button")
+                        ) {
+                            Text(if (isDefaultSelected) "Active" else "Use Default")
+                        }
+                    }
+                }
             }
 
             // Ollama Node Status Card

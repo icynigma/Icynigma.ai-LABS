@@ -53,8 +53,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             val viewModel: AppViewModel = viewModel()
             val state by viewModel.uiState.collectAsStateWithLifecycle()
-            val isLightTheme = state.preferences.themePresetId == "cryo_frost_glass" ||
-                state.preferences.themePresetId == "alabaster_jade_prism"
+            val hackerUiActive = state.preferences.isDeveloperUnlocked && state.preferences.hackerThemeEnabled
+            val isLightTheme = !hackerUiActive && (
+                state.preferences.themePresetId == "cryo_frost_glass" ||
+                    state.preferences.themePresetId == "alabaster_jade_prism"
+                )
             LaunchedEffect(isLightTheme) {
                 enableEdgeToEdge(
                     statusBarStyle = if (isLightTheme) {
@@ -69,7 +72,10 @@ class MainActivity : ComponentActivity() {
                     }
                 )
             }
-            IcynigmaTheme(themePresetId = state.preferences.themePresetId) {
+            IcynigmaTheme(
+                themePresetId = state.preferences.themePresetId,
+                hackerThemeEnabled = hackerUiActive
+            ) {
                 IcynigmaAppShell(viewModel = viewModel)
             }
         }
@@ -294,7 +300,8 @@ fun IcynigmaAppShell(
                     onSaveUniversalConfig = viewModel::saveUniversalProviderConfig,
                     onAddRecommendedMcp = viewModel::addRecommendedMcpConnector,
                     onOpenTerminal = { viewModel.openTerminal() },
-                    onSetDeveloperUnlocked = viewModel::setDeveloperUnlocked
+                    onSetDeveloperUnlocked = viewModel::setDeveloperUnlocked,
+                    onToggleHackerTheme = viewModel::setHackerThemeEnabled
                 )
             }
 

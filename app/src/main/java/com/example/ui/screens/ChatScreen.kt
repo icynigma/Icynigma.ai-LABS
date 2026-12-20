@@ -98,10 +98,10 @@ import com.example.domain.CrewMember
 import com.example.domain.IcynigmaDefaults
 import com.example.domain.RouteOrigin
 import com.example.ui.AppUiState
+import com.example.ui.components.AdaptiveIdlePromptStage
 import com.example.ui.components.CameraXVisionDialog
 import com.example.ui.components.CyberAvatarPortrait
 import com.example.ui.components.IcynigmaLogoMark
-import com.example.ui.components.IdlePromptAlienAnimation
 import com.example.ui.theme.LocalIcynigmaGlassTokens
 import com.example.voice.TtsPlaybackState
 
@@ -597,54 +597,74 @@ fun ChatScreen(
                         }
                     }
 
-                    // Interactive Alien UFO Prompt Bar (visible across prompt bar when idle / empty)
-                    AnimatedVisibility(
-                        visible = state.composerText.isEmpty(),
-                        enter = fadeIn(animationSpec = tween(300)),
-                        exit = fadeOut(animationSpec = tween(160))
-                    ) {
-                        IdlePromptAlienAnimation(modifier = Modifier.fillMaxWidth())
-                    }
-
-                    // Input + Send / Stop Row
+                    // Input + Send / Stop Row (animation lives inside the empty prompt bar and disappears as soon as user types)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.Bottom,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        OutlinedTextField(
-                            value = state.composerText,
-                            onValueChange = onComposerChange,
-                            placeholder = {
-                                Text(
-                                    text = when {
-                                        state.isImeSignedIn && state.preferences.isDeveloperUnlocked ->
-                                            "Message Icynigma, run !cmd or @web..."
-                                        state.isImeSignedIn ->
-                                            "Message Icynigma or @web..."
-                                        else ->
-                                            "Ask Icynigma (Guest max 7,000 chars)..."
-                                    },
-                                    color = glassTokens.textMutedColor
-                                )
-                            },
-                            maxLines = 4,
-                            isError = state.isGuestOverLimit,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = onSurfaceColor,
-                                unfocusedTextColor = onSurfaceColor,
-                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                focusedBorderColor = primaryColor,
-                                unfocusedBorderColor = outlineColor,
-                                errorBorderColor = secondaryColor,
-                                cursorColor = primaryColor
-                            ),
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
                             shape = MaterialTheme.shapes.medium,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("chat_composer_input")
-                        )
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                androidx.compose.animation.AnimatedVisibility(
+                                    visible = state.composerText.isEmpty(),
+                                    enter = fadeIn(animationSpec = tween(220)),
+                                    exit = fadeOut(animationSpec = tween(100)),
+                                    modifier = Modifier.matchParentSize()
+                                ) {
+                                    AdaptiveIdlePromptStage(
+                                        userPromptCount = state.preferences.userPromptCount,
+                                        isInternetOnline = state.isInternetOnline,
+                                        forceOfflineMode = state.forceOfflineMode,
+                                        activeRouteOrigin = state.activeRouteOrigin,
+                                        selectedModelId = state.preferences.selectedModelId,
+                                        hackerThemeEnabled = state.preferences.isDeveloperUnlocked && state.preferences.hackerThemeEnabled,
+                                        embeddedInInput = true,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+
+                                OutlinedTextField(
+                                    value = state.composerText,
+                                    onValueChange = onComposerChange,
+                                    placeholder = {
+                                        Text(
+                                            text = when {
+                                                state.isImeSignedIn && state.preferences.isDeveloperUnlocked ->
+                                                    "Message Icynigma, !cmd or @web..."
+                                                state.isImeSignedIn ->
+                                                    "Message Icynigma or @web..."
+                                                else ->
+                                                    "Ask Icynigma..."
+                                            },
+                                            color = glassTokens.textMutedColor,
+                                            maxLines = 1
+                                        )
+                                    },
+                                    maxLines = 4,
+                                    isError = state.isGuestOverLimit,
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedTextColor = onSurfaceColor,
+                                        unfocusedTextColor = onSurfaceColor,
+                                        focusedContainerColor = Color.Transparent,
+                                        unfocusedContainerColor = Color.Transparent,
+                                        focusedBorderColor = primaryColor,
+                                        unfocusedBorderColor = outlineColor,
+                                        errorBorderColor = secondaryColor,
+                                        cursorColor = primaryColor
+                                    ),
+                                    shape = MaterialTheme.shapes.medium,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("chat_composer_input")
+                                )
+                            }
+                        }
 
                         Surface(
                             color = if (state.isGenerating) secondaryColor else primaryColor,
@@ -833,63 +853,7 @@ fun ChatScreen(
         )
     }
 
-    if (state.preferences.selectedModelId.isBlank()) {
-        AlertDialog(
-            onDismissRequest = {},
-            containerColor = surfaceColor,
-            title = {
-                Text(
-                    text = "Choose Your Starting LLM",
-                    color = onSurfaceColor,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = "Pick one of the top 5 free public open-source Apache 2.0 models to begin chatting. You can change this anytime in Models or add API keys in Settings.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = onSurfaceVariantColor
-                    )
-                    IcynigmaDefaults.topFreeCloudModels.forEach { preset ->
-                        Surface(
-                            color = surfaceVariantColor.copy(alpha = 0.72f),
-                            border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.45f)),
-                            shape = MaterialTheme.shapes.small,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(MaterialTheme.shapes.small)
-                                .clickable { onSelectStarterModel(preset.id) }
-                                .testTag("starter_model_option_${preset.id}")
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                Text(
-                                    text = preset.title,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = onSurfaceColor,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = preset.tierBadge,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = primaryColor
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {},
-            modifier = Modifier.testTag("starter_model_picker_dialog")
-        )
-    }
+    // Users land directly on the working iEnigma AI Default with zero blocking dialog.
 }
 
 @Composable
@@ -939,10 +903,12 @@ private fun ChatHeaderBar(
                         RouteOrigin.LOCAL_OFFLINE_AGENT -> primaryColor
                         RouteOrigin.TOOL_BRIDGE -> tertiaryColor
                     }
-                    val focusLabel = if (state.lockedCrew != null) {
-                        state.lockedCrew.codename
-                    } else {
-                        "Personal Companion"
+                    val focusLabel = when {
+                        state.preferences.isDeveloperUnlocked && state.preferences.hackerThemeEnabled -> "HACKER MODE • ROOT"
+                        state.lockedCrew != null -> state.lockedCrew.codename
+                        state.preferences.selectedModelId == IcynigmaDefaults.DEFAULT_IENIGMA_MODEL_ID ->
+                            "${IcynigmaDefaults.IENIGMA_DISPLAY_NAME} • Always-On Default"
+                        else -> "Personal Companion"
                     }
                     Text(
                         text = focusLabel,

@@ -151,6 +151,45 @@ private val AlabasterJadeLight = lightColorScheme(
     onError = Color.White
 )
 
+// 5. Hacker Mode Terminal (Matrix green-on-void monospace override)
+private val HackerVoidBg = Color(0xFF040A06)
+private val HackerSurface = Color(0xFF08140C)
+private val HackerSurfaceElevated = Color(0xFF0D2014)
+private val HackerPrimaryGreen = Color(0xFF00FF66)
+private val HackerLime = Color(0xFF7CFF00)
+private val HackerTeal = Color(0xFF00D4AA)
+private val HackerTextPrimary = Color(0xFFD6FFE3)
+private val HackerTextSecondary = Color(0xFF76B88D)
+private val HackerBorder = Color(0xFF144225)
+private val HackerBorderBright = Color(0xFF28A756)
+
+private val HackerTerminalDark = darkColorScheme(
+    primary = HackerPrimaryGreen,
+    onPrimary = HackerVoidBg,
+    primaryContainer = Color(0xFF0A2E17),
+    onPrimaryContainer = HackerPrimaryGreen,
+    secondary = HackerLime,
+    onSecondary = HackerVoidBg,
+    secondaryContainer = Color(0xFF1B3305),
+    onSecondaryContainer = HackerLime,
+    tertiary = HackerTeal,
+    onTertiary = HackerVoidBg,
+    background = HackerVoidBg,
+    onBackground = HackerTextPrimary,
+    surface = HackerSurface,
+    onSurface = HackerTextPrimary,
+    surfaceVariant = HackerSurfaceElevated,
+    onSurfaceVariant = HackerTextSecondary,
+    surfaceContainerLowest = Color(0xFF020603),
+    surfaceContainerLow = HackerSurface,
+    surfaceContainer = HackerSurfaceElevated,
+    surfaceContainerHigh = Color(0xFF122C1B),
+    outline = HackerBorder,
+    outlineVariant = HackerBorderBright,
+    error = Color(0xFFFF3B5C),
+    onError = HackerVoidBg
+)
+
 private val IcynigmaShapes = Shapes(
     extraSmall = RoundedCornerShape(6.dp),
     small = RoundedCornerShape(10.dp),
@@ -159,12 +198,35 @@ private val IcynigmaShapes = Shapes(
     extraLarge = RoundedCornerShape(24.dp)
 )
 
+private val HackerShapes = Shapes(
+    extraSmall = RoundedCornerShape(2.dp),
+    small = RoundedCornerShape(4.dp),
+    medium = RoundedCornerShape(6.dp),
+    large = RoundedCornerShape(8.dp),
+    extraLarge = RoundedCornerShape(10.dp)
+)
+
 @Composable
 fun IcynigmaTheme(
     themePresetId: String = "void_obsidian",
+    hackerThemeEnabled: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val (colorScheme, glassTokens) = when (themePresetId) {
+    val activePreset = if (hackerThemeEnabled) "hacker_terminal" else themePresetId
+    val (colorScheme, glassTokens) = when (activePreset) {
+        "hacker_terminal" -> HackerTerminalDark to IcynigmaGlassTokens(
+            isLight = false,
+            backdropBrush = Brush.verticalGradient(listOf(HackerVoidBg, HackerSurface, HackerVoidBg)),
+            specularBorderBrush = Brush.linearGradient(
+                listOf(HackerPrimaryGreen.copy(alpha = 0.85f), HackerTeal.copy(alpha = 0.55f), HackerBorder)
+            ),
+            panelBorderColor = HackerBorderBright.copy(alpha = 0.65f),
+            panelContainerColor = HackerSurface,
+            accentGlowColor = HackerPrimaryGreen,
+            statusPositiveColor = HackerPrimaryGreen,
+            statusWarningColor = HackerLime,
+            textMutedColor = Color(0xFF4D8A62)
+        )
         "cryo_frost_glass" -> CryoFrostLight to IcynigmaGlassTokens(
             isLight = true,
             backdropBrush = Brush.verticalGradient(listOf(Color(0xFFE6EEF5), Color(0xFFF7FAFC), Color(0xFFE2ECF5))),
@@ -214,9 +276,10 @@ fun IcynigmaTheme(
     CompositionLocalProvider(LocalIcynigmaGlassTokens provides glassTokens) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = IcynigmaTypography,
-            shapes = IcynigmaShapes,
+            typography = if (hackerThemeEnabled) HackerTypography else IcynigmaTypography,
+            shapes = if (hackerThemeEnabled) HackerShapes else IcynigmaShapes,
             content = content
         )
     }
 }
+

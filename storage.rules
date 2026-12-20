@@ -1,0 +1,11 @@
+rules_version = '2';
+
+// Default-deny Cloud Storage security rules for Icynigma.ai.
+// Blocks public reads/writes unless authenticated user-scoped paths are explicitly added.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

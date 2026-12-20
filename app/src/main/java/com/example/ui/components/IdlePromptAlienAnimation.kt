@@ -84,16 +84,21 @@ private data class StarSpec(
  */
 @Composable
 fun IdlePromptAlienAnimation(
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    palette: PromptAnimationPalette? = null,
+    statusBadge: String? = null,
+    embeddedInInput: Boolean = false
 ) {
     val glassTokens = LocalIcynigmaGlassTokens.current
-    val primaryColor = MaterialTheme.colorScheme.primary
-    val secondaryColor = MaterialTheme.colorScheme.secondary
-    val tertiaryColor = MaterialTheme.colorScheme.tertiary
-    val outlineColor = MaterialTheme.colorScheme.outline
-    val surfaceColor = MaterialTheme.colorScheme.surfaceContainerLowest
-    val onSurfaceVariantColor = MaterialTheme.colorScheme.onSurfaceVariant
-    val alienGlow = glassTokens.statusPositiveColor
+    val primaryColor = palette?.primary ?: MaterialTheme.colorScheme.primary
+    val secondaryColor = palette?.secondary ?: MaterialTheme.colorScheme.secondary
+    val tertiaryColor = palette?.tertiary ?: MaterialTheme.colorScheme.tertiary
+    val outlineColor = palette?.outline ?: MaterialTheme.colorScheme.outline
+    val surfaceColor = palette?.surface ?: MaterialTheme.colorScheme.surfaceContainerLowest
+    val onSurfaceVariantColor = palette?.onSurfaceVariant ?: MaterialTheme.colorScheme.onSurfaceVariant
+    val alienGlow = palette?.glow ?: glassTokens.statusPositiveColor
+    val isLight = palette?.isLight ?: glassTokens.isLight
+    val speed = (palette?.speedMultiplier ?: 1.0f).coerceIn(0.45f, 1.8f)
 
     val stars = remember {
         listOf(
@@ -118,7 +123,7 @@ fun IdlePromptAlienAnimation(
         initialValue = 0f,
         targetValue = (2.0 * PI).toFloat(),
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 7_600, easing = LinearEasing),
+            animation = tween(durationMillis = (7_600 / speed).toInt(), easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "mothership_patrol"
@@ -128,7 +133,7 @@ fun IdlePromptAlienAnimation(
         initialValue = 0f,
         targetValue = (2.0 * PI).toFloat(),
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 5_200, easing = LinearEasing),
+            animation = tween(durationMillis = (5_200 / speed).toInt(), easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "fighter_flight"
@@ -138,7 +143,7 @@ fun IdlePromptAlienAnimation(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3_400, easing = LinearEasing),
+            animation = tween(durationMillis = (3_400 / speed).toInt(), easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "abduction_cycle"
@@ -148,7 +153,7 @@ fun IdlePromptAlienAnimation(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1_900, easing = LinearEasing),
+            animation = tween(durationMillis = (1_900 / speed).toInt(), easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "laser_volley_cycle"
@@ -158,7 +163,7 @@ fun IdlePromptAlienAnimation(
         initialValue = 0f,
         targetValue = (2.0 * PI).toFloat(),
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2_400, easing = LinearEasing),
+            animation = tween(durationMillis = (2_400 / speed).toInt(), easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "alien_twinkle"
@@ -185,18 +190,7 @@ fun IdlePromptAlienAnimation(
         }
     }
 
-    Surface(
-        color = surfaceColor,
-        border = BorderStroke(1.dp, glassTokens.specularBorderBrush),
-        shape = RoundedCornerShape(14.dp),
-        modifier = modifier
-            .fillMaxWidth()
-            .height(72.dp)
-            .semantics {
-                contentDescription = "Interactive alien UFO abduction and laser shooting animation. Hits: $hitCount. Tap or drag to shoot plasma blasts."
-            }
-            .testTag("idle_prompt_alien_animation")
-    ) {
+    val sceneBody: @Composable () -> Unit = {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -229,9 +223,9 @@ fun IdlePromptAlienAnimation(
                 drawRect(
                     brush = Brush.horizontalGradient(
                         colors = listOf(
-                            primaryColor.copy(alpha = if (glassTokens.isLight) 0.10f else 0.18f),
-                            alienGlow.copy(alpha = if (glassTokens.isLight) 0.06f else 0.11f),
-                            tertiaryColor.copy(alpha = if (glassTokens.isLight) 0.11f else 0.18f)
+                            primaryColor.copy(alpha = if (isLight) 0.10f else 0.18f),
+                            alienGlow.copy(alpha = if (isLight) 0.06f else 0.11f),
+                            tertiaryColor.copy(alpha = if (isLight) 0.11f else 0.18f)
                         )
                     )
                 )
@@ -531,22 +525,27 @@ fun IdlePromptAlienAnimation(
                 )
             }
 
-            // Minimal top-center alien telemetry pill
+            // Minimal telemetry pill (top-end when embedded inside the prompt bar)
             Surface(
-                color = surfaceColor.copy(alpha = 0.80f),
+                color = surfaceColor.copy(alpha = if (embeddedInInput) 0.72f else 0.80f),
                 border = BorderStroke(1.dp, outlineColor.copy(alpha = 0.36f)),
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 4.dp)
+                    .align(if (embeddedInInput) Alignment.TopEnd else Alignment.TopCenter)
+                    .padding(top = 4.dp, end = if (embeddedInInput) 6.dp else 0.dp)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier.padding(horizontal = if (embeddedInInput) 6.dp else 8.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (blastBurst.value > 0.25f) "PEW!" else if (abductCycle > 0.72f) "BEAMING!" else "SECTOR 09",
+                        text = when {
+                            blastBurst.value > 0.25f -> "PEW!"
+                            abductCycle > 0.72f -> "BEAMING!"
+                            !statusBadge.isNullOrBlank() -> statusBadge
+                            else -> "SECTOR 09"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = when {
@@ -566,21 +565,51 @@ fun IdlePromptAlienAnimation(
                 }
             }
 
-            // Subtle idle hint that fades after first interaction
-            AnimatedVisibility(
-                visible = !hasInteracted,
-                enter = fadeIn(),
-                exit = fadeOut(),
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 3.dp)
-            ) {
-                Text(
-                    text = "Tap or swipe to shoot alien lasers",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = onSurfaceVariantColor.copy(alpha = 0.72f)
-                )
+            // Subtle idle hint that fades after first interaction (standalone mode only)
+            if (!embeddedInInput) {
+                AnimatedVisibility(
+                    visible = !hasInteracted,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 3.dp)
+                ) {
+                    Text(
+                        text = "Tap or swipe to shoot alien lasers",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = onSurfaceVariantColor.copy(alpha = 0.72f)
+                    )
+                }
             }
+        }
+    }
+
+    if (embeddedInInput) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .semantics {
+                    contentDescription = "Interactive alien UFO abduction and laser shooting animation. Hits: $hitCount."
+                }
+                .testTag("idle_prompt_alien_animation")
+        ) {
+            sceneBody()
+        }
+    } else {
+        Surface(
+            color = surfaceColor,
+            border = BorderStroke(1.dp, glassTokens.specularBorderBrush),
+            shape = RoundedCornerShape(14.dp),
+            modifier = modifier
+                .fillMaxWidth()
+                .height(72.dp)
+                .semantics {
+                    contentDescription = "Interactive alien UFO abduction and laser shooting animation. Hits: $hitCount. Tap or drag to shoot plasma blasts."
+                }
+                .testTag("idle_prompt_alien_animation")
+        ) {
+            sceneBody()
         }
     }
 }

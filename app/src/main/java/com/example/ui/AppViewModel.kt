@@ -1,7 +1,12 @@
 package com.example.ui
 
 import android.app.Application
+import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
@@ -92,8 +97,8 @@ data class AppUiState(
     val showTapTempoDialog: Boolean = false,
     val tapTimestampsMs: List<Long> = emptyList(),
     val tapBpmResult: Double? = null,
-    val activeRouteOrigin: RouteOrigin = RouteOrigin.OLLAMA_PRIMARY,
-    val activeRouteModel: String = "",
+    val activeRouteOrigin: RouteOrigin = RouteOrigin.GEMINI_CLOUD_FALLBACK,
+    val activeRouteModel: String = IcynigmaDefaults.DEFAULT_IENIGMA_MODEL_ID,
     val composerText: String = "",
     val pendingAttachment: PendingAttachment? = null,
     val webSearchToggleForNextPrompt: Boolean = false,
@@ -105,6 +110,8 @@ data class AppUiState(
     val livePersonaMode: LivePersonaMode = LivePersonaMode.NIGMA_TURN,
     val lociRuntime: LociRuntimeState = LociRuntimeState(),
     val forceOfflineMode: Boolean = false,
+    // Live device connectivity state driving the adaptive idle prompt animation mood
+    val isInternetOnline: Boolean = true,
     val showFaceEvolutionSheet: Boolean = false,
     val faceGenState: FaceGenUiState = FaceGenUiState.Idle,
     val savedGeneratedFacePaths: List<String> = emptyList(),
@@ -176,6 +183,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val gateReasonText: String? = null,
         val livePersonaMode: LivePersonaMode = LivePersonaMode.NIGMA_TURN,
         val forceOfflineMode: Boolean = false,
+        val isInternetOnline: Boolean = true,
         val showFaceEvolutionSheet: Boolean = false,
         val faceGenState: FaceGenUiState = FaceGenUiState.Idle,
         val savedGeneratedFacePaths: List<String> = emptyList(),
@@ -277,6 +285,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             livePersonaMode = eph.livePersonaMode,
             lociRuntime = loci,
             forceOfflineMode = eph.forceOfflineMode,
+            isInternetOnline = eph.isInternetOnline,
             showFaceEvolutionSheet = eph.showFaceEvolutionSheet,
             faceGenState = eph.faceGenState,
             savedGeneratedFacePaths = eph.savedGeneratedFacePaths,
@@ -288,7 +297,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         initialValue = AppUiState()
     )
 
+    private var connectivityManager: ConnectivityManager? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+
     init {
+        registerConnectivityObserver(application)
         viewModelScope.launch(Dispatchers.IO) {
             repository.ensureDefaultSeedData()
         }
@@ -631,6 +644,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     attachmentName = attachment?.displayName
                 )
             )
+            // Advance prompt counter so the idle prompt bar rotates to a fresh mini-scene every 5th prompt
+            settingsStore.incrementUserPromptCount()
 
             val assistantMsgId = repository.insertMessage(
                 ChatMessageEntity(
@@ -1689,7 +1704,28 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             settingsStore.setDeveloperUnlocked(unlocked)
             if (unlocked) {
-                ephemeralState.update { it.copy(statusBanner = "Icynigma Developer unlocked! Termux CLI is now active.") }
+                ephemeralState.update {
+                    it.copy(statusBanner = "Icynigma Hacker unlocked! Matrix UI & Termux CLI active.")
+                }
+            } else {
+                ephemeralState.update {
+                    it.copy(statusBanner = "Icynigma Hacker mode locked.")
+                }
+            }
+        }
+    }
+
+    fun setHackerThemeEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsStore.setHackerThemeEnabled(enabled)
+            ephemeralState.update {
+                it.copy(
+                    statusBanner = if (enabled) {
+                        "Hacker Mode UI enabled (monospace terminal theme)"
+                    } else {
+                        "Returned to Liquid Glass theme preset"
+                    }
+                )
             }
         }
     }
@@ -1924,8 +1960,47 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             .firstOrNull { upper.contains(it) } ?: "GGUF"
     }
 
+    private fun registerConnectivityObserver(context: Context) {
+        runCatching {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+            connectivityManager = cm
+            // Seed initial state synchronously before callback events arrive
+            val initialOnline = cm.activeNetwork?.let { net ->
+                cm.getNetworkCapabilities(net)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+            } ?: false
+            ephemeralState.update { it.copy(isInternetOnline = initialOnline) }
+
+            val callback = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    ephemeralState.update { it.copy(isInternetOnline = true) }
+                }
+
+                override fun onLost(network: Network) {
+                    val stillOnline = cm.activeNetwork?.let { net ->
+                        cm.getNetworkCapabilities(net)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+                    } ?: false
+                    ephemeralState.update { it.copy(isInternetOnline = stillOnline) }
+                }
+
+                override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                    val hasInternet = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    ephemeralState.update { it.copy(isInternetOnline = hasInternet) }
+                }
+            }
+            networkCallback = callback
+            val request = NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+            cm.registerNetworkCallback(request, callback)
+        }
+    }
+
     override fun onCleared() {
         super.onCleared()
+        networkCallback?.let { cb ->
+            runCatching { connectivityManager?.unregisterNetworkCallback(cb) }
+        }
+        networkCallback = null
         linuxTerminalEngine.close()
         voiceEngine.release()
     }

@@ -139,6 +139,7 @@ fun SettingsScreen(
     onAddRecommendedMcp: (name: String, url: String, tools: String) -> Unit = { _, _, _ -> },
     onOpenTerminal: () -> Unit = {},
     onSetDeveloperUnlocked: (Boolean) -> Unit = {},
+    onToggleHackerTheme: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val glassTokens = LocalIcynigmaGlassTokens.current
@@ -234,32 +235,32 @@ fun SettingsScreen(
         ) {
             item {
                 var titleTaps by remember { mutableIntStateOf(0) }
-                val isDev = state.preferences.isDeveloperUnlocked
+                val isHacker = state.preferences.isDeveloperUnlocked
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {
                             val newTaps = titleTaps + 1
                             titleTaps = newTaps
-                            if (newTaps >= 5 && !isDev) {
+                            if (newTaps >= 5 && !isHacker) {
                                 onSetDeveloperUnlocked(true)
                             }
                         }
                         .testTag("app_title_easter_egg")
                 ) {
                     Text(
-                        text = if (isDev) "ICYNIGMA DEVELOPER • TERMUX CLI" else "SETTINGS & API CONNECTIONS",
+                        text = if (isHacker) "ICYNIGMA HACKER • TERMUX CLI" else "SETTINGS & API CONNECTIONS",
                         style = MaterialTheme.typography.headlineMedium,
-                        color = if (isDev) positiveColor else onSurfaceColor
+                        color = if (isHacker) positiveColor else onSurfaceColor
                     )
                     Text(
-                        text = if (isDev) "Termux Linux CLI & Advanced Daemon Environment Unlocked" else "Endpoints, Neural Voice, IME Identity & Custom API Endpoints",
+                        text = if (isHacker) "Hacker Terminal UI, Private Memories & Termux Shell Unlocked" else "Endpoints, Neural Voice, IME Identity & Custom API Endpoints",
                         style = MaterialTheme.typography.bodyMedium,
                         color = onSurfaceVariantColor
                     )
-                    if (!isDev && titleTaps in 2..4) {
+                    if (!isHacker && titleTaps in 2..4) {
                         Text(
-                            text = "Tap ${5 - titleTaps} more times to unlock Icynigma Developer",
+                            text = "Tap ${5 - titleTaps} more times to unlock Icynigma Hacker",
                             style = MaterialTheme.typography.labelSmall,
                             color = primaryColor
                         )
@@ -307,42 +308,68 @@ fun SettingsScreen(
                 }
             }
 
-            // Linux Terminal & Direct App Daemon Bridge Launcher (hidden until 5-tap Icynigma Developer unlock)
+            // Hacker Mode Control Panel (hidden until 5-tap Icynigma Hacker unlock)
             if (state.preferences.isDeveloperUnlocked) {
                 item {
                     ObsidianPanel {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(
-                                modifier = Modifier.weight(1f),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Icon(Icons.Default.Terminal, contentDescription = null, tint = primaryColor)
-                                Column {
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(Icons.Default.Terminal, contentDescription = null, tint = primaryColor)
+                                    Column {
+                                        Text(
+                                            text = "Hacker Terminal & Daemons",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = onSurfaceColor
+                                        )
+                                        Text(
+                                            text = "Run Linux shell commands, local Ollama/llama-server instances, or Tor proxy",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = onSurfaceVariantColor
+                                        )
+                                    }
+                                }
+                                Button(
+                                    onClick = onOpenTerminal,
+                                    colors = ButtonDefaults.buttonColors(containerColor = primaryColor, contentColor = onPrimaryColor),
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("open_terminal_button")
+                                ) {
+                                    Text("Open Shell", fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "Linux Terminal & Daemons",
-                                        style = MaterialTheme.typography.titleMedium,
+                                        text = "Hacker UI Theme",
+                                        style = MaterialTheme.typography.titleSmall,
                                         color = onSurfaceColor
                                     )
                                     Text(
-                                        text = "Run Linux shell commands, local Ollama/llama-server instances, or Tor proxy",
+                                        text = "Switch entire app between green-on-black monospace & Liquid Glass",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = onSurfaceVariantColor
                                     )
                                 }
-                            }
-                            Button(
-                                onClick = onOpenTerminal,
-                                colors = ButtonDefaults.buttonColors(containerColor = primaryColor, contentColor = onPrimaryColor),
-                                modifier = Modifier
-                                    .height(48.dp)
-                                    .testTag("open_terminal_button")
-                            ) {
-                                Text("Open Shell", fontWeight = FontWeight.SemiBold)
+                                Switch(
+                                    checked = state.preferences.hackerThemeEnabled,
+                                    onCheckedChange = onToggleHackerTheme,
+                                    modifier = Modifier.testTag("hacker_theme_switch")
+                                )
                             }
                         }
                     }

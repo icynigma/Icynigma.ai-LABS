@@ -386,15 +386,19 @@ class HybridAiRouter(
             }
         }
 
-        // 12. Cloud Gemini via Firebase AI Logic
-        if (isOnline && !streamedAnyToken && (prefs.geminiFallbackEnabled || cloudPresetSelected?.provider == CloudLlmProvider.FIREBASE_GEMINI)) {
+        // 12. Always-on iEnigma AI default / fail-safe fallback (Cloud Gemini via Firebase AI Logic)
+        val shouldUseDefaultSafetyNet = prefs.geminiFallbackEnabled ||
+            cloudPresetSelected?.provider == CloudLlmProvider.FIREBASE_GEMINI ||
+            prefs.selectedModelId == IcynigmaDefaults.DEFAULT_IENIGMA_MODEL_ID ||
+            !streamedAnyToken
+        if (isOnline && !streamedAnyToken && shouldUseDefaultSafetyNet) {
             val desiredGemini = when {
                 cloudPresetSelected?.provider == CloudLlmProvider.FIREBASE_GEMINI -> cloudPresetSelected.id
                 prefs.preferredCloudModel.startsWith("gemini-", ignoreCase = true) -> prefs.preferredCloudModel
                 else -> IcynigmaDefaults.DEFAULT_GEMINI_MODEL
             }
             try {
-                emit(StreamRoutingEvent.RouteSelected(RouteOrigin.GEMINI_CLOUD_FALLBACK, desiredGemini))
+                emit(StreamRoutingEvent.RouteSelected(RouteOrigin.GEMINI_CLOUD_FALLBACK, IcynigmaDefaults.IENIGMA_DISPLAY_NAME))
                 geminiClient.streamGenerate(
                     systemPrompt = systemPrompt,
                     historyTurns = turns.drop(1).dropLast(1),
@@ -417,12 +421,12 @@ class HybridAiRouter(
             }
         }
 
-        // 13. Zero-Key Pollinations safety net when online
+        // 13. Zero-Key Pollinations free safety net when online (still carrying iEnigma AI system prompt)
         if (isOnline && !streamedAnyToken && decodedBitmap == null &&
             cloudPresetSelected?.provider != CloudLlmProvider.POLLINATIONS_FREE
         ) {
             try {
-                emit(StreamRoutingEvent.RouteSelected(RouteOrigin.FREE_CLOUD_OPEN, "pollinations/openai"))
+                emit(StreamRoutingEvent.RouteSelected(RouteOrigin.FREE_CLOUD_OPEN, IcynigmaDefaults.IENIGMA_DISPLAY_NAME))
                 freeCloudLlmClient.streamChatCompletion(
                     provider = CloudLlmProvider.POLLINATIONS_FREE,
                     modelId = "pollinations/openai",
@@ -788,6 +792,9 @@ class HybridAiRouter(
         }
         val currentUtc = utcFormat.format(Date())
         return buildString {
+            // Unified iEnigma AI identity always comes first regardless of underlying model/API
+            appendLine(IcynigmaDefaults.IENIGMA_SYSTEM_PROMPT)
+            appendLine()
             appendLine(crew.systemPersona)
             appendLine()
             appendLine(FrostbiteSwitchboard.coreGroundRules)

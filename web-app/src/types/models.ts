@@ -253,7 +253,7 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   activeAccountHandle: "guest",
   ollamaAutoConnect: true,
   ollamaBaseUrl: "http://127.0.0.1:11434",
-  selectedModelId: "qwen2.5:latest",
+  selectedModelId: "ienigma-ai/default",
   fallbackOllamaModel: "llama3.2:latest",
   preferredCloudModel: "pollinations/openai",
   geminiFallbackEnabled: true,

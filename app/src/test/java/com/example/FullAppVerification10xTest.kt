@@ -55,6 +55,7 @@ import com.example.domain.InteractionPersonaDigest
 import com.example.domain.LivePersonaMode
 import com.example.domain.NigmaLiveState
 import com.example.domain.OllamaModelInfo
+import com.example.domain.RouteOrigin
 import com.example.terminal.DaemonKind
 import com.example.terminal.DaemonStatus
 import com.example.terminal.LinuxTerminalEngine
@@ -63,6 +64,7 @@ import com.example.terminal.TerminalUiState
 import com.example.ui.AppUiState
 import com.example.ui.base.ObsidianNavDestination
 import com.example.ui.base.ObsidianShellScaffold
+import com.example.ui.components.AdaptiveIdlePromptStage
 import com.example.ui.components.AudioFrequencyWaveVisualizer
 import com.example.ui.components.AvatarStatesContainer
 import com.example.ui.components.CyberAvatarPortrait
@@ -73,7 +75,10 @@ import com.example.ui.components.IdlePromptAlienAnimation
 import com.example.ui.components.ImeAuthSheet
 import com.example.ui.components.Living3DIcynigmaPortrait
 import com.example.ui.components.Nigma01LiveAvatar
+import com.example.ui.components.PromptAnimationMood
 import com.example.ui.components.VoiceRecordingWaveStrip
+import com.example.ui.components.resolvePromptAnimationMood
+import com.example.ui.components.resolvePromptSceneIndex
 import com.example.ui.screens.ChatScreen
 import com.example.ui.screens.LiveScreen
 import com.example.ui.screens.MemoryScreen
@@ -314,16 +319,17 @@ class FullAppVerification10xTest {
     fun chatEmptyState_quickPromptsAndTapTempoDialogWorkInLightTheme() {
         var tappedBeat = false
         var insertedBpm = false
+        var composer by mutableStateOf("")
 
         composeRule.setContent {
             IcynigmaTheme(themePresetId = "cryo_frost_glass") {
                 ChatScreen(
                     state = sampleState(themePresetId = "cryo_frost_glass", showTapTempo = true).copy(
                         messages = emptyList(),
-                        composerText = ""
+                        composerText = composer
                     ),
                     ttsState = TtsPlaybackState(isReady = true),
-                    onComposerChange = {},
+                    onComposerChange = { composer = it },
                     onSendPrompt = {},
                     onStopGeneration = {},
                     onToggleWebSearch = {},
@@ -352,7 +358,10 @@ class FullAppVerification10xTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("idle_prompt_alien_animation").assertIsDisplayed()
+        val animBounds = composeRule.onNodeWithTag("idle_prompt_alien_animation").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val inputBounds = composeRule.onNodeWithTag("chat_composer_input").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue("Animation should be inside prompt bar vertically", animBounds.top >= inputBounds.top - 2f && animBounds.bottom <= inputBounds.bottom + 2f)
+        assertTrue("Animation should be inside prompt bar horizontally", animBounds.left >= inputBounds.left - 2f && animBounds.right <= inputBounds.right + 2f)
         assertEquals(0, composeRule.onAllNodesWithTag("chat_open_terminal_button").fetchSemanticsNodes().size)
         composeRule.onNodeWithTag("studio_tap_pad_button").performClick()
         composeRule.onNodeWithText("Send Grid to Chat").performClick()
@@ -360,6 +369,11 @@ class FullAppVerification10xTest {
         composeRule.waitForIdle()
         assertTrue(tappedBeat)
         assertTrue(insertedBpm)
+
+        // Animation disappears immediately once user types something
+        composeRule.runOnIdle { composer = "Hello iEnigma" }
+        composeRule.waitForIdle()
+        assertEquals(0, composeRule.onAllNodesWithTag("idle_prompt_alien_animation").fetchSemanticsNodes().size)
     }
 
     @Test
@@ -616,6 +630,9 @@ class FullAppVerification10xTest {
 
         composeRule.onNode(listMatcher).performScrollToNode(hasTestTag("open_terminal_button"))
         composeRule.onNodeWithTag("open_terminal_button").performClick()
+
+        composeRule.onNode(listMatcher).performScrollToNode(hasTestTag("hacker_theme_switch"))
+        composeRule.onNodeWithTag("hacker_theme_switch").assertIsDisplayed()
 
         composeRule.onNode(listMatcher).performScrollToNode(hasTestTag("theme_preset_cryo_frost_glass"))
         composeRule.onNodeWithTag("theme_preset_cryo_frost_glass").performClick()
@@ -948,4 +965,72 @@ class FullAppVerification10xTest {
         assertEquals("sk-real-key", UniversalCatalog.sanitizeSecret("sk-real-key"))
         assertEquals("ICynigma cannot respond at this time.", HybridAiRouter.SILENT_UNAVAILABLE_MESSAGE)
     }
+
+    @Test
+    fun adaptivePromptScenesAndHackerMode_rotateAndRenderSmoothly() {
+        // 1. Verify deterministic rotation every 5th prompt
+        assertEquals(0, resolvePromptSceneIndex(0))
+        assertEquals(0, resolvePromptSceneIndex(4))
+        assertEquals(1, resolvePromptSceneIndex(5))
+        assertEquals(2, resolvePromptSceneIndex(10))
+        assertEquals(3, resolvePromptSceneIndex(15))
+        assertEquals(4, resolvePromptSceneIndex(20))
+        assertEquals(0, resolvePromptSceneIndex(25))
+
+        // 2. Verify mood priority: Hacker -> Offline -> Local -> Cloud -> Original AI
+        assertEquals(
+            PromptAnimationMood.HACKER,
+            resolvePromptAnimationMood(false, true, RouteOrigin.LOCAL_OFFLINE_AGENT, "loci:tiny.gguf", true)
+        )
+        assertEquals(
+            PromptAnimationMood.OFFLINE,
+            resolvePromptAnimationMood(false, false, RouteOrigin.GEMINI_CLOUD_FALLBACK, "gemini-2.5-flash", false)
+        )
+        assertEquals(
+            PromptAnimationMood.LOCAL_MODEL,
+            resolvePromptAnimationMood(true, false, RouteOrigin.OLLAMA_PRIMARY, "ollama:qwen", false)
+        )
+        assertEquals(
+            PromptAnimationMood.CLOUD_LLM,
+            resolvePromptAnimationMood(true, false, RouteOrigin.FREE_CLOUD_OPEN, "openrouter:llama", false)
+        )
+        assertEquals(
+            PromptAnimationMood.ORIGINAL_AI,
+            resolvePromptAnimationMood(true, false, RouteOrigin.GEMINI_CLOUD_FALLBACK, "", false)
+        )
+
+        // 3. Render all 5 distinct scenes under Hacker Mode monospace green-on-black theme
+        var promptCount by mutableStateOf(0)
+        composeRule.setContent {
+            IcynigmaTheme(themePresetId = "void_obsidian", hackerThemeEnabled = true) {
+                AdaptiveIdlePromptStage(
+                    userPromptCount = promptCount,
+                    isInternetOnline = true,
+                    forceOfflineMode = false,
+                    activeRouteOrigin = RouteOrigin.GEMINI_CLOUD_FALLBACK,
+                    selectedModelId = "",
+                    hackerThemeEnabled = true
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("idle_prompt_alien_animation").assertIsDisplayed()
+
+        composeRule.runOnIdle { promptCount = 5 }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("idle_prompt_scene_orbital").assertIsDisplayed()
+
+        composeRule.runOnIdle { promptCount = 10 }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("idle_prompt_scene_quantum").assertIsDisplayed()
+
+        composeRule.runOnIdle { promptCount = 15 }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("idle_prompt_scene_asteroid").assertIsDisplayed()
+
+        composeRule.runOnIdle { promptCount = 20 }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("idle_prompt_scene_radar").assertIsDisplayed()
+    }
 }
+

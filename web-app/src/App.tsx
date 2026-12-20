@@ -86,9 +86,23 @@ export const App: React.FC = () => {
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", prefs.themePresetId);
     try {
-      localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+      // Keep API keys strictly in runtime memory; never persist plaintext secrets in localStorage.
+      const sanitizedPrefs: AppPreferences = {
+        ...prefs,
+        openRouterApiKey: "",
+        groqApiKey: "",
+        googleAiStudioApiKey: "",
+        openAiApiKey: "",
+        claudeApiKey: "",
+        openCodeApiKey: "",
+        mistralApiKey: "",
+        deepSeekApiKey: "",
+        huggingFaceApiKey: "",
+        customApiKey: ""
+      };
+      localStorage.setItem(PREFS_KEY, JSON.stringify(sanitizedPrefs));
     } catch {
-      // ignore
+      // ignore storage quota / privacy mode errors
     }
   }, [prefs]);
 

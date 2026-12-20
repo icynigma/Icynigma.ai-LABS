@@ -18,7 +18,7 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 data class AppPreferences(
     val ollamaAutoConnect: Boolean = false,
     val ollamaBaseUrl: String = "",
-    val selectedModelId: String = "",
+    val selectedModelId: String = IcynigmaDefaults.DEFAULT_IENIGMA_MODEL_ID,
     val fallbackOllamaModel: String = IcynigmaDefaults.DEFAULT_FALLBACK_OLLAMA_MODEL,
     val preferredCloudModel: String = IcynigmaDefaults.DEFAULT_GEMINI_MODEL,
     val geminiFallbackEnabled: Boolean = true,
@@ -51,7 +51,11 @@ data class AppPreferences(
     val customFaceSelfPrompt: String = "",
     val customFaceReflection: String = "",
     val themePresetId: String = "void_obsidian",
-    val isDeveloperUnlocked: Boolean = false
+    val isDeveloperUnlocked: Boolean = false,
+    // Auto-enabled when Hacker Mode is unlocked via the 5-tap title Easter egg; toggleable in Settings
+    val hackerThemeEnabled: Boolean = false,
+    // Tracks total user prompts sent so the idle prompt animation rotates to a fresh scene every 5th prompt
+    val userPromptCount: Int = 0
 )
 
 class SettingsStore(private val context: Context) {
@@ -92,13 +96,16 @@ class SettingsStore(private val context: Context) {
         val CUSTOM_FACE_REFLECTION = stringPreferencesKey("custom_face_reflection")
         val THEME_PRESET_ID = stringPreferencesKey("theme_preset_id")
         val IS_DEVELOPER_UNLOCKED = booleanPreferencesKey("is_developer_unlocked")
+        val HACKER_THEME_ENABLED = booleanPreferencesKey("hacker_theme_enabled")
+        val USER_PROMPT_COUNT = intPreferencesKey("user_prompt_count")
     }
 
     val preferences: Flow<AppPreferences> = context.dataStore.data.map { prefs ->
         AppPreferences(
             ollamaAutoConnect = prefs[Keys.OLLAMA_AUTO_CONNECT] ?: false,
             ollamaBaseUrl = prefs[Keys.OLLAMA_BASE_URL] ?: "",
-            selectedModelId = prefs[Keys.SELECTED_MODEL_ID] ?: "",
+            selectedModelId = prefs[Keys.SELECTED_MODEL_ID]?.ifBlank { IcynigmaDefaults.DEFAULT_IENIGMA_MODEL_ID }
+                ?: IcynigmaDefaults.DEFAULT_IENIGMA_MODEL_ID,
             fallbackOllamaModel = prefs[Keys.FALLBACK_OLLAMA_MODEL]
                 ?: IcynigmaDefaults.DEFAULT_FALLBACK_OLLAMA_MODEL,
             preferredCloudModel = prefs[Keys.PREFERRED_CLOUD_MODEL]
@@ -134,12 +141,31 @@ class SettingsStore(private val context: Context) {
             customFaceSelfPrompt = prefs[Keys.CUSTOM_FACE_SELF_PROMPT] ?: "",
             customFaceReflection = prefs[Keys.CUSTOM_FACE_REFLECTION] ?: "",
             themePresetId = prefs[Keys.THEME_PRESET_ID] ?: "void_obsidian",
-            isDeveloperUnlocked = prefs[Keys.IS_DEVELOPER_UNLOCKED] ?: false
+            isDeveloperUnlocked = prefs[Keys.IS_DEVELOPER_UNLOCKED] ?: false,
+            hackerThemeEnabled = prefs[Keys.HACKER_THEME_ENABLED] ?: false,
+            userPromptCount = (prefs[Keys.USER_PROMPT_COUNT] ?: 0).coerceAtLeast(0)
         )
     }
 
     suspend fun setDeveloperUnlocked(unlocked: Boolean) {
-        context.dataStore.edit { it[Keys.IS_DEVELOPER_UNLOCKED] = unlocked }
+        context.dataStore.edit {
+            it[Keys.IS_DEVELOPER_UNLOCKED] = unlocked
+            // Auto-enable the full Hacker green-on-black monospace UI on unlock; disable cleanly on lock
+            it[Keys.HACKER_THEME_ENABLED] = unlocked
+        }
+    }
+
+    suspend fun setHackerThemeEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.HACKER_THEME_ENABLED] = enabled }
+    }
+
+    suspend fun incrementUserPromptCount(): Int {
+        var next = 1
+        context.dataStore.edit { prefs ->
+            next = (prefs[Keys.USER_PROMPT_COUNT] ?: 0) + 1
+            prefs[Keys.USER_PROMPT_COUNT] = next
+        }
+        return next
     }
 
     suspend fun setOllamaAutoConnect(enabled: Boolean) {
