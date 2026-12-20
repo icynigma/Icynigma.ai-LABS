@@ -20,6 +20,7 @@ import {
   mapBrowserSpeechError,
   startBrowserSpeechRecognition
 } from "../services/webSpeechAndCam";
+import { computeAdaptiveTypewriterStep } from "../services/typewriter";
 
 describe("Icynigma.ai Web Edition — Companion, Universal API Hub & Clean-Slate Memory", () => {
   it("isolates personal memory per account handle and starts with a clean slate", async () => {
@@ -175,5 +176,17 @@ describe("Icynigma.ai Web Edition — Companion, Universal API Hub & Clean-Slate
     } finally {
       (globalThis as { window?: unknown }).window = prevWindow;
     }
+  });
+
+  it("scales typewriter chunks adaptively and pauses naturally on punctuation boundaries", () => {
+    const shortStep = computeAdaptiveTypewriterStep(80, 40, "a");
+    const longStep = computeAdaptiveTypewriterStep(1200, 600, "a");
+    const sentencePause = computeAdaptiveTypewriterStep(200, 50, ".");
+    const finalClamp = computeAdaptiveTypewriterStep(1200, 2, "a");
+
+    expect(shortStep.chunk).toBe(3);
+    expect(longStep.chunk).toBeGreaterThan(shortStep.chunk);
+    expect(sentencePause.delayMs).toBeGreaterThan(shortStep.delayMs);
+    expect(finalClamp.chunk).toBe(2);
   });
 });

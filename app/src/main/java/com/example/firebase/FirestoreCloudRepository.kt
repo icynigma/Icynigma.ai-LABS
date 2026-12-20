@@ -14,6 +14,7 @@ import com.google.firebase.auth.auth
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -268,6 +269,7 @@ object FirestoreCloudSchema {
     const val MAX_PAGE_SIZE = 50
     const val DEFAULT_MESSAGE_PAGE_SIZE = 30
     const val FIRESTORE_BATCH_LIMIT = 450
+    const val DOCUMENT_ID_WHERE_IN_LIMIT = 30
 
     val allowedThemes = setOf(
         "void_obsidian",
@@ -1211,19 +1213,22 @@ class FirestoreCloudRepository(
     }
 
     /**
-     * Resolves which target docIds already exist without firing N sequential individual reads:
-     * uses in-memory cache first, then local Firestore cache, and at most one bounded
-     * collection query for any remaining unknown docIds.
+     * Resolves which target docIds already exist without firing N sequential reads or
+     * scanning up to 200 unrelated docs: uses in-memory cache first, then local Firestore
+     * cache, and chunked `whereIn(FieldPath.documentId(), ...)` server queries (<= 30 IDs)
+     * strictly for the remaining unknown IDs.
      */
     private suspend fun resolveExistingDocIds(
         collectionRef: com.google.firebase.firestore.CollectionReference,
         targetDocIds: List<String>
     ): Set<String> {
         if (targetDocIds.isEmpty()) return emptySet()
+        val uniqueTargetIds = targetDocIds.distinct()
+        val targetSet = uniqueTargetIds.toHashSet()
         val found = mutableSetOf<String>()
         val remaining = mutableListOf<String>()
 
-        targetDocIds.forEach { docId ->
+        uniqueTargetIds.forEach { docId ->
             val path = "${collectionRef.path}/$docId"
             if (path in knownExistingPaths) {
                 found += docId
@@ -1237,21 +1242,22 @@ class FirestoreCloudRepository(
         if (cachedSnap != null && !cachedSnap.isEmpty) {
             cachedSnap.documents.forEach { doc ->
                 knownExistingPaths += doc.reference.path
-                if (doc.id in targetDocIds) found += doc.id
+                if (doc.id in targetSet) found += doc.id
             }
             remaining.removeAll(found)
             if (remaining.isEmpty()) return found
         }
 
-        // Single server read bounded cleanly rather than N separate docRef.get() roundtrips.
-        val serverSnap = collectionRef
-            .orderBy("updatedAt", Query.Direction.DESCENDING)
-            .limit(200)
-            .get(Source.SERVER)
-            .await()
-        serverSnap.documents.forEach { doc ->
-            knownExistingPaths += doc.reference.path
-            if (doc.id in targetDocIds) found += doc.id
+        // Exact server lookup strictly for unknown IDs — accurate past 200 docs and zero wasted reads.
+        remaining.chunked(FirestoreCloudSchema.DOCUMENT_ID_WHERE_IN_LIMIT).forEach { chunk ->
+            val serverSnap = collectionRef
+                .whereIn(FieldPath.documentId(), chunk)
+                .get(Source.SERVER)
+                .await()
+            serverSnap.documents.forEach { doc ->
+                knownExistingPaths += doc.reference.path
+                if (doc.id in targetSet) found += doc.id
+            }
         }
         return found
     }

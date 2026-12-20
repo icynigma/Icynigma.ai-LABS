@@ -8,6 +8,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -74,9 +79,11 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -86,8 +93,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
@@ -162,7 +172,56 @@ fun ChatScreen(
     var showTemplatesSheet by remember { mutableStateOf(false) }
 
     val listState = rememberLazyListState()
-    LaunchedEffect(state.messages.size, state.messages.lastOrNull()?.content?.length) {
+    var knownMessageIds by remember(state.activeThreadId) {
+        mutableStateOf(state.messages.map { it.id }.toSet())
+    }
+    var typewriterMessageId by remember(state.activeThreadId) { mutableStateOf<Long?>(null) }
+    var typewriterRevealedLength by remember(state.activeThreadId) { mutableIntStateOf(0) }
+
+    val activeTypewriterMessage = remember(state.messages, typewriterMessageId) {
+        typewriterMessageId?.let { id -> state.messages.firstOrNull { it.id == id } }
+    }
+
+    LaunchedEffect(state.messages.map { it.id }) {
+        val newestAssistant = state.messages.lastOrNull {
+            it.role == "assistant" && it.content.isNotBlank() && it.id !in knownMessageIds
+        }
+        if (newestAssistant != null) {
+            typewriterMessageId = newestAssistant.id
+            typewriterRevealedLength = 0
+        }
+        knownMessageIds = state.messages.map { it.id }.toSet()
+    }
+
+    LaunchedEffect(activeTypewriterMessage?.id, activeTypewriterMessage?.content?.length) {
+        val targetMsg = activeTypewriterMessage ?: return@LaunchedEffect
+        val fullText = targetMsg.content
+        if (fullText.isBlank()) return@LaunchedEffect
+        while (typewriterMessageId == targetMsg.id && typewriterRevealedLength < fullText.length) {
+            val remaining = fullText.length - typewriterRevealedLength
+            val baseChunk = when {
+                fullText.length > 900 -> 16
+                fullText.length > 400 -> 9
+                fullText.length > 140 -> 5
+                else -> 3
+            }
+            val nextIndex = (typewriterRevealedLength + baseChunk).coerceAtMost(fullText.length)
+            typewriterRevealedLength = nextIndex
+            val lastChar = fullText.getOrNull(nextIndex - 1)
+            val pauseMs = when (lastChar) {
+                '.', '!', '?', '\n' -> 42L
+                ',', ';', ':' -> 26L
+                else -> 16L
+            }
+            if (remaining > 0) delay(pauseMs)
+        }
+        if (typewriterMessageId == targetMsg.id && !state.isGenerating && typewriterRevealedLength >= fullText.length) {
+            typewriterMessageId = null
+        }
+    }
+
+    val scrollBucket = if (typewriterMessageId != null) typewriterRevealedLength / 120 else 0
+    LaunchedEffect(state.messages.size, state.messages.lastOrNull()?.content?.length, scrollBucket) {
         if (state.messages.isNotEmpty()) {
             listState.animateScrollToItem(state.messages.lastIndex)
         }
@@ -266,8 +325,21 @@ fun ChatScreen(
                 ) {
                     items(state.messages, key = { it.id }) { msg ->
                         val isSpeakingThis = ttsState.isSpeaking && ttsState.activeMessageId == msg.id
+                        val isTypewritingThis = typewriterMessageId == msg.id &&
+                            typewriterRevealedLength < msg.content.length
+                        val displayedContent = if (isTypewritingThis) {
+                            msg.content.take(typewriterRevealedLength)
+                        } else {
+                            msg.content
+                        }
                         ChatMessageCard(
                             message = msg,
+                            displayedContent = displayedContent,
+                            isTypewriting = isTypewritingThis,
+                            onSkipTypewriter = {
+                                typewriterRevealedLength = msg.content.length
+                                typewriterMessageId = null
+                            },
                             isSpeaking = isSpeakingThis,
                             onToggleSpeak = { onToggleSpeakMessage(msg.id, msg.content) }
                         )
@@ -1138,6 +1210,9 @@ private fun EmptyChatState(
 @Composable
 private fun ChatMessageCard(
     message: ChatMessageEntity,
+    displayedContent: String = message.content,
+    isTypewriting: Boolean = false,
+    onSkipTypewriter: () -> Unit = {},
     isSpeaking: Boolean,
     onToggleSpeak: () -> Unit
 ) {
@@ -1205,26 +1280,46 @@ private fun ChatMessageCard(
                             )
                         }
                     }
-                    if (!isUser && message.content.isNotBlank()) {
-                        IconButton(
-                            onClick = onToggleSpeak,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("speak_message_${message.id}")
-                        ) {
-                            Icon(
-                                imageVector = if (isSpeaking) {
-                                    Icons.Default.StopCircle
-                                } else {
-                                    Icons.AutoMirrored.Filled.VolumeUp
-                                },
-                                contentDescription = if (isSpeaking) {
-                                    stringResource(R.string.cd_stop_speaking)
-                                } else {
-                                    stringResource(R.string.cd_speak_message)
-                                },
-                                tint = if (isSpeaking) secondaryColor else primaryColor
-                            )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        if (!isUser && isTypewriting) {
+                            TextButton(
+                                onClick = onSkipTypewriter,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("skip_typewriter_button")
+                            ) {
+                                Text(
+                                    text = "Skip",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = primaryColor,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                        if (!isUser && message.content.isNotBlank()) {
+                            IconButton(
+                                onClick = onToggleSpeak,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("speak_message_${message.id}")
+                            ) {
+                                Icon(
+                                    imageVector = if (isSpeaking) {
+                                        Icons.Default.StopCircle
+                                    } else {
+                                        Icons.AutoMirrored.Filled.VolumeUp
+                                    },
+                                    contentDescription = if (isSpeaking) {
+                                        stringResource(R.string.cd_stop_speaking)
+                                    } else {
+                                        stringResource(R.string.cd_speak_message)
+                                    },
+                                    tint = if (isSpeaking) secondaryColor else primaryColor
+                                )
+                            }
                         }
                     }
                 }
@@ -1256,8 +1351,37 @@ private fun ChatMessageCard(
                     )
                 }
 
+                val cursorAlpha = if (isTypewriting) {
+                    val transition = rememberInfiniteTransition(label = "typewriter_cursor")
+                    val animated by transition.animateFloat(
+                        initialValue = 1f,
+                        targetValue = 0.15f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(durationMillis = 520, easing = LinearEasing),
+                            repeatMode = RepeatMode.Reverse
+                        ),
+                        label = "typewriter_cursor_alpha"
+                    )
+                    animated
+                } else {
+                    0f
+                }
+
+                val bodyText = if (isTypewriting) {
+                    buildAnnotatedString {
+                        append(displayedContent)
+                        withStyle(SpanStyle(color = primaryColor.copy(alpha = cursorAlpha))) {
+                            append(" ▌")
+                        }
+                    }
+                } else {
+                    buildAnnotatedString {
+                        append(message.content.ifBlank { "Thinking..." })
+                    }
+                }
+
                 Text(
-                    text = message.content.ifBlank { "Thinking..." },
+                    text = bodyText,
                     style = MaterialTheme.typography.bodyLarge,
                     color = bubbleTextColor
                 )

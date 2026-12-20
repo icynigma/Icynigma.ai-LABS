@@ -189,3 +189,23 @@ select {
   pointer-events: none;
   opacity: 0.72;
 }
+
+@keyframes typewriter-blink {
+  0%,
+  45% {
+    opacity: 1;
+  }
+  55%,
+  100% {
+    opacity: 0.12;
+  }
+}
+
+.typewriter-cursor {
+  display: inline-block;
+  margin-left: 3px;
+  color: var(--primary);
+  font-weight: 700;
+  animation: typewriter-blink 0.85s ease-in-out infinite;
+}
+

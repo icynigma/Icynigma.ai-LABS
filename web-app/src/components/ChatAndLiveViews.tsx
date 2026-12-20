@@ -28,6 +28,10 @@ import {
   startBrowserSpeechRecognition,
   stopBrowserSpeech
 } from "../services/webSpeechAndCam";
+import {
+  computeAdaptiveTypewriterStep,
+  prefersReducedMotion
+} from "../services/typewriter";
 
 export const ChatView: React.FC<{
   threads: ChatThread[];
@@ -62,13 +66,60 @@ export const ChatView: React.FC<{
   const [imageDataUrl, setImageDataUrl] = useState<string | undefined>(undefined);
   const [isListening, setIsListening] = useState(false);
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
+  const [streamingMsgId, setStreamingMsgId] = useState<number | null>(null);
+  const [revealedLength, setRevealedLength] = useState(0);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
   const stopRecRef = useRef<(() => void) | null>(null);
+  const seenThreadRef = useRef<number>(activeThreadId);
+  const seenMsgIdsRef = useRef<Set<number>>(new Set(messages.map((m) => m.id)));
 
   useEffect(() => {
+    if (seenThreadRef.current !== activeThreadId) {
+      seenThreadRef.current = activeThreadId;
+      seenMsgIdsRef.current = new Set(messages.map((m) => m.id));
+      setStreamingMsgId(null);
+      setRevealedLength(0);
+      return;
+    }
+    const newestAssistant = [...messages]
+      .reverse()
+      .find((m) => m.role === "assistant" && m.content.length > 0 && !seenMsgIdsRef.current.has(m.id));
+    if (newestAssistant && !prefersReducedMotion()) {
+      setStreamingMsgId(newestAssistant.id);
+      setRevealedLength(0);
+    }
+    seenMsgIdsRef.current = new Set(messages.map((m) => m.id));
+  }, [activeThreadId, messages]);
+
+  useEffect(() => {
+    if (streamingMsgId === null) return;
+    const target = messages.find((m) => m.id === streamingMsgId);
+    if (!target) {
+      setStreamingMsgId(null);
+      return;
+    }
+    if (revealedLength >= target.content.length) {
+      if (!isGenerating) setStreamingMsgId(null);
+      return;
+    }
+    const remaining = target.content.length - revealedLength;
+    const previewNextChar = target.content[Math.min(target.content.length - 1, revealedLength + 2)];
+    const { chunk, delayMs } = computeAdaptiveTypewriterStep(
+      target.content.length,
+      remaining,
+      previewNextChar
+    );
+    const timer = window.setTimeout(() => {
+      setRevealedLength((prev) => Math.min(target.content.length, prev + chunk));
+    }, delayMs);
+    return () => window.clearTimeout(timer);
+  }, [streamingMsgId, revealedLength, messages, isGenerating]);
+
+  const scrollBucket = streamingMsgId !== null ? Math.floor(revealedLength / 100) : 0;
+  useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages.length]);
+  }, [messages.length, scrollBucket]);
 
   useEffect(() => {
     return () => {
@@ -271,6 +322,8 @@ export const ChatView: React.FC<{
 
         {messages.map((m) => {
           const isUser = m.role === "user";
+          const isTypewriting = !isUser && streamingMsgId === m.id && revealedLength < m.content.length;
+          const visibleText = isTypewriting ? m.content.slice(0, revealedLength) : m.content;
           return (
             <div key={m.id} className={`flex ${isUser ? "justify-end" : "justify-start"}`}>
               <div
@@ -285,15 +338,35 @@ export const ChatView: React.FC<{
                     {isUser ? "YOU" : m.providerTag || "ICYNIGMA"}
                   </span>
                   {!isUser && (
-                    <button
-                      type="button"
-                      onClick={() => onSpeakText(m.content)}
-                      aria-label="Speak response"
-                      className="p-1 rounded-lg"
-                      style={{ color: "var(--text-secondary)" }}
-                    >
-                      <Volume2 className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="flex items-center gap-1">
+                      {isTypewriting && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRevealedLength(m.content.length);
+                            setStreamingMsgId(null);
+                          }}
+                          aria-label="Skip typing animation"
+                          className="px-3 py-1.5 rounded-lg text-xs font-semibold border min-h-[44px] flex items-center justify-center"
+                          style={{
+                            borderColor: "var(--border)",
+                            color: "var(--primary)",
+                            background: "var(--surface-elevated)"
+                          }}
+                        >
+                          Skip
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => onSpeakText(m.content)}
+                        aria-label="Speak response"
+                        className="p-1.5 rounded-lg min-w-[36px] min-h-[36px] flex items-center justify-center"
+                        style={{ color: "var(--text-secondary)" }}
+                      >
+                        <Volume2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   )}
                 </div>
                 {m.imageDataUrl && (
@@ -305,7 +378,10 @@ export const ChatView: React.FC<{
                   />
                 )}
                 <div className="text-sm whitespace-pre-wrap leading-relaxed" style={{ color: "var(--text-primary)" }}>
-                  {m.content}
+                  {visibleText}
+                  {isTypewriting && (
+                    <span className="typewriter-cursor" aria-hidden="true">▌</span>
+                  )}
                 </div>
               </div>
             </div>

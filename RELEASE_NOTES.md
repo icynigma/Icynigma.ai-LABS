@@ -28,7 +28,10 @@
 | Artifact | Path | Size | SHA-256 |
 | --- | --- | --- | --- |
 | **Android Mobile APK (debug-signed universal)** | `.build-outputs/Icynigma.ai-v1.2.0-mobile.apk` *(from `app/build/outputs/apk/debug/app-debug.apk`)* | `32,802,579` bytes (~31.3 MiB) | `6b75802f5684278c8a44ad85d02aa6dea0ebd19739fbffd6e438a6695486d26a` |
-| **Webspacebar `public_html` Bundle** | `.build-outputs/icynigma-web-public_html-v1.2.1.zip` | `166 KB` | `0e6067938de633df267e48639124fe894e54ce2af44744cb22cd550fe717421a` |
+| **Webspacebar Standalone Single-File HTML** | `.build-outputs/icynigma-standalone-index.html` | `620,925` bytes (~606 KB) | `12300642d2662ed5de8f10f84ae318d56a9d577745263b1144a78f524bfeb04c` |
+| **Webspacebar `public_html` Bundle** | `.build-outputs/icynigma-web-public_html-v1.2.2.zip` | `169,929` bytes (~166 KB) | `a1e1fbb1caba780d4d195b4844cbc2b688e0490d1616f6cde24a037ad7427da9` |
+
+- **v1.2.2 Additions:** Adaptive typewriter streaming animation (blinking cursor, Skip button, reduced-motion support) across Android and Web; exact chunked `FieldPath.documentId()` `whereIn` existence lookups replacing the 200-doc server scan; strict `resource != null` ownership checks deployed via `firestore.rules`; 3 unused composite indexes pruned and `memories(category, isPinned ASC, updatedAt DESC)` added; standalone self-contained single-file HTML export for Webspacebar.
 
 - **APK Details:** `applicationId = com.aistudio.icynigma.rxk9qv` · `versionName = 1.2.0` (`versionCode 4`) · ABIs: `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64` · **Verified** with `apksigner` (APK Signature Scheme v2, 1 signer, RSA-2048, debug keystore cert SHA-256 `fcf7811b6050d375d1cdc93c41ceb788cd61755c4946dd8febe45991e9a95269`).
 - **Play Store Note:** No upload keystore (`my-upload-key.jks` / `KEYSTORE_PATH`) is stored in this repo/environment. Generate an upload-signed Play Store release APK/AAB from the **AI Studio settings menu** when ready to publish to Google Play.

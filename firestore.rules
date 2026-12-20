@@ -37,6 +37,11 @@ service cloud.firestore {
       return resource == null || existing().userId == userId;
     }
 
+    // Strict mutation guard: updates and deletes require the document to actually exist and match owner.
+    function isExistingDocPresentAndOwned(userId) {
+      return resource != null && existing().userId == userId;
+    }
+
     function isValidTimestamp(ts) {
       return ts is timestamp && ts <= request.time;
     }
@@ -149,7 +154,7 @@ service cloud.firestore {
                        isValidUserProfile(incoming(), userId);
 
       allow update: if isOwner(userId) &&
-                       isExistingDocOwner(userId) &&
+                       isExistingDocPresentAndOwned(userId) &&
                        isValidUserProfile(incoming(), userId) &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
@@ -162,7 +167,7 @@ service cloud.firestore {
                          'updatedAt'
                        ]);
 
-      allow delete: if isOwner(userId) && isExistingDocOwner(userId);
+      allow delete: if isOwner(userId) && isExistingDocPresentAndOwned(userId);
 
       // --- Saved Prompt Templates ---
       match /prompt_templates/{templateId} {
@@ -177,14 +182,14 @@ service cloud.firestore {
 
         allow update: if isOwner(userId) &&
                          isValidId(templateId) &&
-                         isExistingDocOwner(userId) &&
+                         isExistingDocPresentAndOwned(userId) &&
                          isValidPromptTemplate(incoming(), userId) &&
                          incoming().userId == existing().userId &&
                          incoming().createdAt == existing().createdAt &&
                          incoming().updatedAt >= existing().updatedAt &&
                          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'content', 'isPreset', 'updatedAt']);
 
-        allow delete: if isOwner(userId) && isValidId(templateId) && isExistingDocOwner(userId);
+        allow delete: if isOwner(userId) && isValidId(templateId) && isExistingDocPresentAndOwned(userId);
       }
 
       // --- Personal Vault Memory Facts ---
@@ -200,14 +205,14 @@ service cloud.firestore {
 
         allow update: if isOwner(userId) &&
                          isValidId(memoryId) &&
-                         isExistingDocOwner(userId) &&
+                         isExistingDocPresentAndOwned(userId) &&
                          isValidMemoryFact(incoming(), userId) &&
                          incoming().userId == existing().userId &&
                          incoming().createdAt == existing().createdAt &&
                          incoming().updatedAt >= existing().updatedAt &&
                          incoming().diff(existing()).affectedKeys().hasOnly(['category', 'title', 'content', 'isPinned', 'updatedAt']);
 
-        allow delete: if isOwner(userId) && isValidId(memoryId) && isExistingDocOwner(userId);
+        allow delete: if isOwner(userId) && isValidId(memoryId) && isExistingDocPresentAndOwned(userId);
       }
 
       // --- Synced Chat Threads ---
@@ -223,14 +228,14 @@ service cloud.firestore {
 
         allow update: if isOwner(userId) &&
                          isValidId(threadId) &&
-                         isExistingDocOwner(userId) &&
+                         isExistingDocPresentAndOwned(userId) &&
                          isValidChatThread(incoming(), userId) &&
                          incoming().userId == existing().userId &&
                          incoming().createdAt == existing().createdAt &&
                          incoming().updatedAt >= existing().updatedAt &&
                          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'messageCount', 'lastMessagePreview', 'updatedAt']);
 
-        allow delete: if isOwner(userId) && isValidId(threadId) && isExistingDocOwner(userId);
+        allow delete: if isOwner(userId) && isValidId(threadId) && isExistingDocPresentAndOwned(userId);
 
         // --- Messages Inside a Synced Chat Thread ---
         match /messages/{messageId} {
@@ -248,14 +253,14 @@ service cloud.firestore {
           allow update: if isOwner(userId) &&
                            isValidId(threadId) &&
                            isValidId(messageId) &&
-                           isExistingDocOwner(userId) &&
+                           isExistingDocPresentAndOwned(userId) &&
                            isValidChatMessage(incoming(), userId) &&
                            incoming().userId == existing().userId &&
                            incoming().createdAt == existing().createdAt &&
                            incoming().updatedAt >= existing().updatedAt &&
                            incoming().diff(existing()).affectedKeys().hasOnly(['content', 'providerTag', 'attachmentName', 'updatedAt']);
 
-          allow delete: if isOwner(userId) && isValidId(threadId) && isValidId(messageId) && isExistingDocOwner(userId);
+          allow delete: if isOwner(userId) && isValidId(threadId) && isValidId(messageId) && isExistingDocPresentAndOwned(userId);
         }
       }
     }

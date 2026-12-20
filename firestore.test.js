@@ -507,4 +507,34 @@ test("Memories enforce owner isolation, pinned-only query bounds, and ID poisoni
         updatedAt: t1,
       })
   );
+
+  // Category + pinned ASC ordered query matches added composite index
+  const unpinnedKnowledge = await assertSucceeds(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("memories")
+      .where("category", "==", "Knowledge")
+      .where("isPinned", "==", false)
+      .orderBy("updatedAt", "desc")
+      .limit(25)
+      .get()
+  );
+  assert.equal(unpinnedKnowledge.docs.length, 1);
+  assert.equal(unpinnedKnowledge.docs[0].id, "mem_2");
+
+  // Updating or deleting a non-existent doc must fail strict resource != null ownership guard
+  const missingRef = aliceDb
+    .collection("users")
+    .doc(ALICE_UID)
+    .collection("memories")
+    .doc("mem_missing");
+  await assertFails(
+    missingRef.update({
+      title: "Ghost Update",
+      updatedAt: pastTimestamp(1000),
+    })
+  );
+  await assertFails(missingRef.delete());
 });
+
