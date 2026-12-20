@@ -63,14 +63,17 @@ import com.example.terminal.TerminalUiState
 import com.example.ui.AppUiState
 import com.example.ui.base.ObsidianNavDestination
 import com.example.ui.base.ObsidianShellScaffold
+import com.example.ui.components.AudioFrequencyWaveVisualizer
 import com.example.ui.components.AvatarStatesContainer
 import com.example.ui.components.CyberAvatarPortrait
 import com.example.ui.components.FaceEvolutionSheet
 import com.example.ui.components.IcynigmaCameraSnapshotBridge
 import com.example.ui.components.IcynigmaFlowDuplexStage
+import com.example.ui.components.IdlePromptAlienAnimation
 import com.example.ui.components.ImeAuthSheet
 import com.example.ui.components.Living3DIcynigmaPortrait
 import com.example.ui.components.Nigma01LiveAvatar
+import com.example.ui.components.VoiceRecordingWaveStrip
 import com.example.ui.screens.ChatScreen
 import com.example.ui.screens.LiveScreen
 import com.example.ui.screens.MemoryScreen
@@ -434,6 +437,7 @@ class FullAppVerification10xTest {
             subtitlesState = false
         }
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("audio_frequency_wave_canvas").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Spoken Voice Priority").performScrollTo().assertIsDisplayed()
         assertEquals(0, composeRule.onAllNodesWithText("You: \"Live theme & eye contact test\"").fetchSemanticsNodes().size)
 
@@ -448,6 +452,7 @@ class FullAppVerification10xTest {
         composeRule.onNodeWithTag("live_autospeak_toggle").performScrollTo().performClick()
         composeRule.onNodeWithTag("live_avatar_state_2").performScrollTo().performClick()
         composeRule.onNodeWithTag("live_mode_icynigma_duplex").performScrollTo().performClick()
+        composeRule.onNodeWithTag("voice_recording_wave_strip").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("live_mic_action_button").performScrollTo().assertIsDisplayed()
         composeRule.waitForIdle()
 
@@ -463,6 +468,8 @@ class FullAppVerification10xTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("icynigma_flow_duplex_stage").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("audio_frequency_wave_canvas").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("voice_recording_wave_strip").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("duplex_camera_toggle_button").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("duplex_call_action_button").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("duplex_cut_in_button").performScrollTo().assertIsDisplayed()
@@ -838,6 +845,16 @@ class FullAppVerification10xTest {
                             .testTag("anim_cyber_avatar"),
                         isSelected = true
                     )
+                    AudioFrequencyWaveVisualizer(
+                        liveState = NigmaLiveState.LISTENING,
+                        rmsLevel = 0.78f,
+                        isRecordingActive = true
+                    )
+                    VoiceRecordingWaveStrip(
+                        liveState = NigmaLiveState.LISTENING,
+                        rmsLevel = 0.78f
+                    )
+                    IdlePromptAlienAnimation()
                 }
             }
         }
@@ -854,6 +871,9 @@ class FullAppVerification10xTest {
         composeRule.onNodeWithTag("anim_nigma_01_avatar").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("anim_standalone_living_face").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("anim_cyber_avatar").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("audio_frequency_wave_canvas").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("voice_recording_wave_strip").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("idle_prompt_alien_animation").performScrollTo().assertIsDisplayed()
     }
 
     @Test

@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -76,10 +77,12 @@ import com.example.domain.DuplexTelemetry
 import com.example.domain.LivePersonaMode
 import com.example.domain.NigmaLiveState
 import com.example.ui.AppUiState
+import com.example.ui.components.AudioFrequencyWaveVisualizer
 import com.example.ui.components.CyberAvatarPortrait
 import com.example.ui.components.IcynigmaCameraSnapshotBridge
 import com.example.ui.components.IcynigmaFlowDuplexStage
 import com.example.ui.components.Nigma01LiveAvatar
+import com.example.ui.components.VoiceRecordingWaveStrip
 import com.example.ui.theme.LocalIcynigmaGlassTokens
 
 @Composable
@@ -442,6 +445,15 @@ fun LiveScreen(
                     }
                 }
 
+                // Real-time Reactive Audio Frequency Wave Canvas (visible in both Voice Stage & Face-to-Face Live)
+                AudioFrequencyWaveVisualizer(
+                    liveState = liveState,
+                    rmsLevel = rmsLevel,
+                    isRecordingActive = liveState == NigmaLiveState.LISTENING || duplexTelemetry.isDuplexSessionActive,
+                    accentColor = primaryColor,
+                    secondaryAccentColor = tertiaryColor
+                )
+
                 // Voice Priority Header + Toggleable Subtitles Card
                 Surface(
                     color = surfaceColor,
@@ -557,6 +569,17 @@ fun LiveScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
+                        AnimatedVisibility(
+                            visible = duplexTelemetry.isDuplexSessionActive || liveState != NigmaLiveState.IDLE,
+                            enter = fadeIn(tween(220)),
+                            exit = fadeOut(tween(180))
+                        ) {
+                            VoiceRecordingWaveStrip(
+                                liveState = liveState,
+                                rmsLevel = rmsLevel
+                            )
+                        }
+
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(16.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -689,11 +712,26 @@ fun LiveScreen(
                     }
                 } else {
                     // Standard NIGMA-01 Turn Voice Orb
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         val isActive = liveState != NigmaLiveState.IDLE
+                        AnimatedVisibility(
+                            visible = isActive,
+                            enter = fadeIn(tween(220)),
+                            exit = fadeOut(tween(180))
+                        ) {
+                            VoiceRecordingWaveStrip(
+                                liveState = liveState,
+                                rmsLevel = rmsLevel
+                            )
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                         Button(
                             onClick = {
                                 if (isActive) {
@@ -724,6 +762,7 @@ fun LiveScreen(
                                 contentDescription = if (isActive) "Stop NIGMA-01 interaction" else "Start speaking to NIGMA-01",
                                 modifier = Modifier.size(32.dp)
                             )
+                        }
                         }
                     }
                 }
