@@ -1,13 +1,20 @@
 package com.example
 
 import com.example.data.local.AppPreferences
+import com.example.data.local.ChatMessageEntity
 import com.example.data.local.MemoryFactEntity
 import com.example.data.local.PromptTemplateEntity
+import com.example.firebase.CloudChatThread
+import com.example.firebase.CloudMemoryFact
+import com.example.firebase.CloudPromptTemplate
 import com.example.firebase.CloudUserProfile
 import com.example.firebase.FirestoreCloudSchema
 import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.PropertyName
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -82,7 +89,69 @@ class FirestoreCloudSchemaTest {
     }
 
     @Test
-    fun roleAndPrefsHelpers_sanitizeSafely() {
+    fun isPrefixedBooleans_preservePropertyNameAnnotations() {
+        val tplGetter = CloudPromptTemplate::class.java.getMethod("isPreset")
+        val memGetter = CloudMemoryFact::class.java.getMethod("isPinned")
+        assertEquals("isPreset", tplGetter.getAnnotation(PropertyName::class.java)?.value)
+        assertEquals("isPinned", memGetter.getAnnotation(PropertyName::class.java)?.value)
+        assertNotNull(tplGetter.getAnnotation(PropertyName::class.java))
+        assertNotNull(memGetter.getAnnotation(PropertyName::class.java))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun blankPromptTemplate_isRejectedBeforeFirestoreWrite() {
+        CloudPromptTemplate(
+            userId = "uid_abc",
+            title = "   ",
+            category = "Custom",
+            content = "Valid content"
+        ).toCreateMap("uid_abc")
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun blankMemoryFact_isRejectedBeforeFirestoreWrite() {
+        CloudMemoryFact(
+            userId = "uid_abc",
+            category = "Vault",
+            title = "Title",
+            content = "\n   \t"
+        ).toUpdateMap()
+    }
+
+    @Test
+    fun threadAndMessageMaps_clampSummaryAndOmitBlankOptionalFields() {
+        val thread = CloudChatThread(
+            id = "thread_10",
+            userId = "uid_1",
+            title = "Session ".repeat(30),
+            messageCount = -5L,
+            lastMessagePreview = "   "
+        )
+        val threadCreate = thread.toCreateMap("uid_1")
+        assertEquals(120, (threadCreate["title"] as String).length)
+        assertEquals(0L, threadCreate["messageCount"])
+        assertFalse(threadCreate.containsKey("lastMessagePreview"))
+        assertFalse(threadCreate.containsKey("id"))
+
+        val msg = FirestoreCloudSchema.fromEntity(
+            ChatMessageEntity(
+                id = 12L,
+                threadId = 10L,
+                role = "USER",
+                content = "Hello cloud sync",
+                providerTag = "",
+                attachmentName = "notes.txt"
+            ),
+            ownerUid = "uid_1"
+        )
+        val msgCreate = msg.toCreateMap("uid_1")
+        assertEquals("user", msgCreate["role"])
+        assertFalse(msgCreate.containsKey("providerTag"))
+        assertEquals("notes.txt", msgCreate["attachmentName"])
+    }
+
+    @Test
+    fun roleAndPrefsAndDigestHelpers_sanitizeSafely() {
         assertEquals("assistant", FirestoreCloudSchema.sanitizeRole("ADMIN"))
         assertEquals("user", FirestoreCloudSchema.sanitizeRole(" User "))
         assertEquals("badprefix_0", FirestoreCloudSchema.toSafeDocId("bad!prefix", -5L))
@@ -98,5 +167,16 @@ class FirestoreCloudSchemaTest {
         assertEquals("cryo_frost_glass", mapped.themePresetId)
         assertEquals("op@example.com", mapped.email)
         assertEquals(4L, mapped.avatarId)
+
+        val d1 = FirestoreCloudSchema.computeSyncDigest("uid_1", mapped, emptyList(), emptyList())
+        val d2 = FirestoreCloudSchema.computeSyncDigest("uid_1", mapped, emptyList(), emptyList())
+        val d3 = FirestoreCloudSchema.computeSyncDigest(
+            "uid_1",
+            mapped.copy(themePresetId = "void_obsidian"),
+            emptyList(),
+            emptyList()
+        )
+        assertEquals(d1, d2)
+        assertNotEquals(d1, d3)
     }
 }

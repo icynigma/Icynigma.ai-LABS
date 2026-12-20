@@ -70,6 +70,8 @@
       "properties": {
         "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
         "title": { "type": "string", "description": "Conversation title (1..120 chars)." },
+        "messageCount": { "type": "integer", "description": "Denormalized count of messages in thread (0..100000) so thread lists avoid reading subcollections." },
+        "lastMessagePreview": { "type": "string", "description": "Optional short preview of the latest message (<= 160 chars)." },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

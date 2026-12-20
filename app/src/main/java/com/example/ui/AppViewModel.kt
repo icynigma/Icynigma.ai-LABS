@@ -434,7 +434,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 it.copy(statusBanner = "Restored starter prompt templates")
             }
             if (uiState.value.isCloudSignedIn) {
-                syncAllToFirebaseCloud()
+                firestoreCloudRepository.deletePresetTemplatesBatch()
             }
         }
     }
@@ -450,7 +450,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 statusBanner = "Signed in as ${user.displayName ?: user.email ?: "Google Account"}"
             )
         }
-        syncAllToFirebaseCloud()
+        syncAllToFirebaseCloudInternal(force = false)
     }
 
     fun onGoogleAuthError(message: String) {
@@ -463,6 +463,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onGoogleSignedOut() {
+        firestoreCloudRepository.clearSessionCache()
         ephemeralState.update {
             it.copy(
                 cloudUserUid = null,
@@ -476,6 +477,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun syncAllToFirebaseCloud() {
+        syncAllToFirebaseCloudInternal(force = true)
+    }
+
+    private fun syncAllToFirebaseCloudInternal(force: Boolean) {
         val state = uiState.value
         val uid = state.cloudUserUid ?: GoogleAuthManager.currentUser()?.uid ?: return
         if (state.isCloudSyncing) return
@@ -498,14 +503,25 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val result = firestoreCloudRepository.syncAllFromLocal(
                 profile = profile,
                 templates = state.promptTemplates,
-                memories = state.memoryFacts
+                memories = state.memoryFacts,
+                includePresets = false,
+                force = force
             )
             result.onSuccess { summary ->
                 ephemeralState.update {
+                    val statusText = if (summary.skippedUnchanged) {
+                        "Up to date • No cloud writes needed"
+                    } else {
+                        "Synced ${summary.templatesSynced} custom templates • ${summary.memoriesSynced} vault facts"
+                    }
                     it.copy(
                         isCloudSyncing = false,
-                        cloudSyncStatus = "Synced ${summary.templatesSynced} templates • ${summary.memoriesSynced} vault facts",
-                        statusBanner = "Firebase Cloud synced (${summary.templatesSynced} templates, ${summary.memoriesSynced} memories)"
+                        cloudSyncStatus = statusText,
+                        statusBanner = if (summary.skippedUnchanged) {
+                            it.statusBanner
+                        } else {
+                            "Firebase Cloud synced (${summary.templatesSynced} custom templates, ${summary.memoriesSynced} memories)"
+                        }
                     )
                 }
             }.onFailure { err ->
@@ -651,6 +667,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             repository.deleteThread(threadId)
             if (activeThreadId.value == threadId) {
                 activeThreadId.value = uiState.value.threads.firstOrNull { it.id != threadId }?.id
+            }
+            if (uiState.value.isCloudSignedIn) {
+                firestoreCloudRepository.deleteThreadWithMessagesBatch(threadId)
             }
         }
     }

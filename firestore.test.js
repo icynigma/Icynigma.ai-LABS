@@ -4,6 +4,7 @@ const {
   assertSucceeds,
 } = require("@firebase/rules-unit-testing");
 const { test, before, after, beforeEach } = require("node:test");
+const assert = require("node:assert/strict");
 const fs = require("node:fs");
 
 let testEnv;
@@ -107,14 +108,23 @@ test("User profile: owner CRUD works, cross-user & ghost fields rejected", async
     })
   );
 
-  // Cross-user read & write denied
+  // Backwards timestamp update rejected
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      displayName: "Stale Write",
+      updatedAt: pastTimestamp(20000),
+    })
+  );
+
+  // Cross-user read & write & delete denied
   await assertFails(bobDb.collection("users").doc(ALICE_UID).get());
   await assertFails(
     bobDb.collection("users").doc(ALICE_UID).update({
       displayName: "Hijacked",
-      updatedAt: pastTimestamp(1000),
+      updatedAt: pastTimestamp(500),
     })
   );
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).delete());
 
   // Listing /users collection is denied
   await assertFails(aliceDb.collection("users").get());
@@ -144,7 +154,7 @@ test("User profile: owner CRUD works, cross-user & ghost fields rejected", async
   );
 });
 
-test("Prompt templates: owner CRUD + validation + future timestamp guard", async () => {
+test("Prompt templates: owner CRUD + validation + whitespace & future timestamp guard", async () => {
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
   const created = pastTimestamp(10000);
@@ -166,12 +176,34 @@ test("Prompt templates: owner CRUD + validation + future timestamp guard", async
     })
   );
 
-  // List own templates succeeds
+  // Whitespace-only content rejected
+  await assertFails(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("prompt_templates")
+      .doc("tpl_blank")
+      .set({
+        userId: ALICE_UID,
+        title: "   ",
+        category: "Custom",
+        content: "Valid body",
+        isPreset: false,
+        createdAt: created,
+        updatedAt: created,
+      })
+  );
+
+  // Bounded ordered list succeeds for owner
   await assertSucceeds(
     aliceDb
       .collection("users")
       .doc(ALICE_UID)
       .collection("prompt_templates")
+      .where("category", "==", "Coding")
+      .orderBy("isPreset", "asc")
+      .orderBy("updatedAt", "desc")
+      .limit(25)
       .get()
   );
 
@@ -181,6 +213,7 @@ test("Prompt templates: owner CRUD + validation + future timestamp guard", async
       .collection("users")
       .doc(ALICE_UID)
       .collection("prompt_templates")
+      .limit(25)
       .get()
   );
   await assertFails(
@@ -248,59 +281,118 @@ test("Prompt templates: owner CRUD + validation + future timestamp guard", async
   await assertSucceeds(tplRef.delete());
 });
 
-test("Memories, threads, and messages enforce owner isolation & role enums", async () => {
+test("Batched thread + message integrity (existsAfter), validation & cursor pagination", async () => {
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
-  const created = pastTimestamp(10000);
+  const t1 = pastTimestamp(15000);
+  const t2 = pastTimestamp(10000);
+  const t3 = pastTimestamp(5000);
 
-  const memRef = aliceDb
-    .collection("users")
-    .doc(ALICE_UID)
-    .collection("memories")
-    .doc("mem_1");
-  await assertSucceeds(
-    memRef.set({
-      userId: ALICE_UID,
-      category: "Preference",
-      title: "Tone",
-      content: "Keep responses direct",
-      isPinned: true,
-      createdAt: created,
-      updatedAt: created,
-    })
-  );
+  // Orphaned message creation without parent thread fails existsAfter check
   await assertFails(
-    bobDb
+    aliceDb
       .collection("users")
       .doc(ALICE_UID)
-      .collection("memories")
-      .doc("mem_1")
-      .get()
+      .collection("threads")
+      .doc("missing_thread")
+      .collection("messages")
+      .doc("msg_orphan")
+      .set({
+        userId: ALICE_UID,
+        role: "user",
+        content: "Orphaned message",
+        createdAt: t1,
+        updatedAt: t1,
+      })
   );
 
+  // Atomic WriteBatch creating thread + messages succeeds
   const threadRef = aliceDb
     .collection("users")
     .doc(ALICE_UID)
     .collection("threads")
     .doc("thread_1");
-  await assertSucceeds(
-    threadRef.set({
-      userId: ALICE_UID,
-      title: "Session 1",
-      createdAt: created,
-      updatedAt: created,
-    })
+  const batch = aliceDb.batch();
+  batch.set(threadRef, {
+    userId: ALICE_UID,
+    title: "Session 1",
+    messageCount: 3,
+    lastMessagePreview: "Third message",
+    createdAt: t1,
+    updatedAt: t3,
+  });
+  batch.set(threadRef.collection("messages").doc("msg_1"), {
+    userId: ALICE_UID,
+    role: "user",
+    content: "First message",
+    createdAt: t1,
+    updatedAt: t1,
+  });
+  batch.set(threadRef.collection("messages").doc("msg_2"), {
+    userId: ALICE_UID,
+    role: "assistant",
+    content: "Second message",
+    providerTag: "iEnigma AI (Firebase AI Logic)",
+    createdAt: t2,
+    updatedAt: t2,
+  });
+  batch.set(threadRef.collection("messages").doc("msg_3"), {
+    userId: ALICE_UID,
+    role: "user",
+    content: "Third message",
+    createdAt: t3,
+    updatedAt: t3,
+  });
+  await assertSucceeds(batch.commit());
+
+  // Cursor pagination on messages (limit 2 + startAfter)
+  const page1Snap = await assertSucceeds(
+    threadRef
+      .collection("messages")
+      .orderBy("createdAt", "desc")
+      .limit(2)
+      .get()
+  );
+  assert.equal(page1Snap.docs.length, 2);
+  assert.equal(page1Snap.docs[0].id, "msg_3");
+
+  const page2Snap = await assertSucceeds(
+    threadRef
+      .collection("messages")
+      .orderBy("createdAt", "desc")
+      .startAfter(page1Snap.docs[page1Snap.docs.length - 1])
+      .limit(2)
+      .get()
+  );
+  assert.equal(page2Snap.docs.length, 1);
+  assert.equal(page2Snap.docs[0].id, "msg_1");
+
+  // Cross-user thread & message list denied
+  await assertFails(
+    bobDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("threads")
+      .orderBy("updatedAt", "desc")
+      .limit(20)
+      .get()
+  );
+  await assertFails(
+    bobDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("threads")
+      .doc("thread_1")
+      .collection("messages")
+      .limit(10)
+      .get()
   );
 
-  const msgRef = threadRef.collection("messages").doc("msg_1");
-  await assertSucceeds(
-    msgRef.set({
-      userId: ALICE_UID,
-      role: "assistant",
-      content: "Ready to help.",
-      providerTag: "iEnigma AI (Firebase AI Logic)",
-      createdAt: created,
-      updatedAt: created,
+  // Negative messageCount rejected
+  await assertFails(
+    threadRef.update({
+      messageCount: -1,
+      updatedAt: pastTimestamp(1000),
     })
   );
 
@@ -310,9 +402,75 @@ test("Memories, threads, and messages enforce owner isolation & role enums", asy
       userId: ALICE_UID,
       role: "admin",
       content: "Spoofed role",
-      createdAt: created,
-      updatedAt: created,
+      createdAt: t3,
+      updatedAt: t3,
     })
+  );
+});
+
+test("Memories enforce owner isolation, pinned-only query bounds, and ID poisoning guard", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const t1 = pastTimestamp(10000);
+  const t2 = pastTimestamp(5000);
+
+  const memBatch = aliceDb.batch();
+  memBatch.set(
+    aliceDb.collection("users").doc(ALICE_UID).collection("memories").doc("mem_1"),
+    {
+      userId: ALICE_UID,
+      category: "Preference",
+      title: "Tone",
+      content: "Keep responses direct",
+      isPinned: true,
+      createdAt: t1,
+      updatedAt: t1,
+    }
+  );
+  memBatch.set(
+    aliceDb.collection("users").doc(ALICE_UID).collection("memories").doc("mem_2"),
+    {
+      userId: ALICE_UID,
+      category: "Knowledge",
+      title: "Note",
+      content: "Unpinned background context",
+      isPinned: false,
+      createdAt: t2,
+      updatedAt: t2,
+    }
+  );
+  await assertSucceeds(memBatch.commit());
+
+  // Pinned-only bounded query returns only pinned documents
+  const pinnedSnap = await assertSucceeds(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("memories")
+      .where("isPinned", "==", true)
+      .orderBy("updatedAt", "desc")
+      .limit(25)
+      .get()
+  );
+  assert.equal(pinnedSnap.docs.length, 1);
+  assert.equal(pinnedSnap.docs[0].id, "mem_1");
+
+  // Cross-user read & write denied
+  await assertFails(
+    bobDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("memories")
+      .doc("mem_1")
+      .get()
+  );
+  await assertFails(
+    bobDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("memories")
+      .where("isPinned", "==", true)
+      .get()
   );
 
   // ID poisoning rejected
@@ -328,8 +486,8 @@ test("Memories, threads, and messages enforce owner isolation & role enums", asy
         title: "Bad ID",
         content: "Blocked",
         isPinned: false,
-        createdAt: created,
-        updatedAt: created,
+        createdAt: t1,
+        updatedAt: t1,
       })
   );
 });

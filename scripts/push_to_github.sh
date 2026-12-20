@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Helper to push Icynigma.ai + ControlRoom + CodeReddit to GitHub safely.
+# Helper to push Icynigma.ai (Android + Web + Firebase config) to GitHub safely.
 # Automatically initializes Git and creates an initial commit if .git was stripped
 # during workspace export or container snapshot restore.
 # Usage:
@@ -17,10 +17,10 @@ if [[ ! -d ".git" ]]; then
     git config user.name "${GIT_AUTHOR_NAME:-inomokgoko}"
     git config user.email "${GIT_AUTHOR_EMAIL:-inomokgoko@gmail.com}"
     git add -A
-    git commit -m "chore: initial Icynigma.ai v2.1 FROSTBITE Web + Android release"
+    git commit -m "chore: initial Icynigma.ai Android + Web + Firebase release"
 elif ! git rev-parse --verify HEAD >/dev/null 2>&1; then
     git add -A
-    git commit -m "chore: initial Icynigma.ai v2.1 FROSTBITE Web + Android release"
+    git commit -m "chore: initial Icynigma.ai Android + Web + Firebase release"
 fi
 
 TARGET_URL="${1:-}"
@@ -43,6 +43,6 @@ if ! git remote get-url origin >/dev/null 2>&1; then
 fi
 
 git branch -M main
-echo "Pushing branch 'main' to $(git remote get-url origin)..."
-git push -u origin main
+echo "Pushing branch 'main' and tags to $(git remote get-url origin)..."
+git push -u origin main --tags
 echo "GitHub push completed successfully."

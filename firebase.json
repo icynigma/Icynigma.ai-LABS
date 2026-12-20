@@ -2,7 +2,8 @@
   "firestore": [
     {
       "database": "ai-studio-android-icynigma-5fa2f3de-bb13-449b-b5d8-78eb7a6c07a1",
-      "rules": "firestore.rules"
+      "rules": "firestore.rules",
+      "indexes": "firestore.indexes.json"
     }
   ],
   "storage": {

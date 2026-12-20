@@ -3,6 +3,16 @@
 All notable changes to **Icynigma.ai** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.1.1] - 2026-12-20
+
+### Changed & Optimized (Firestore, Security Rules & Git/Gitea)
+- **Firestore Query & Read Optimization**: Added bounded `.limit()` observers, cursor-based pagination (`FirestorePage<T>` with `.startAfter()` + lookahead), cache-first (`Source.CACHE`) existence checks, and session sync-digest deduplication in `FirestoreCloudRepository` so startup auth and UI reads avoid scanning full collections or rewriting unchanged items.
+- **Batched Atomic Writes**: Converted `syncAllFromLocal` to chunked `WriteBatch` commits (450 ops/batch), excluded static starter presets from redundant cloud duplication by default, and added `upsertPromptTemplatesBatch`, `deletePresetTemplatesBatch`, `saveThreadWithMessagesBatch`, and `deleteThreadWithMessagesBatch`.
+- **Composite Indexes**: Created `firestore.indexes.json` and wired it in `firebase.json` for `prompt_templates`, `memories`, `threads`, and `messages` filtered/sorted queries.
+- **Model & Error Hardening**: Added `@get:PropertyName`/`@PropertyName` on `CloudPromptTemplate.isPreset` and `CloudMemoryFact.isPinned`, added `ChatThread` summary fields (`messageCount`, `lastMessagePreview`) to avoid subcollection reads in thread lists, rejected whitespace-only writes pre-flight, and upgraded `handleFirestoreError` to structured JSON diagnostics.
+- **Zero-Trust Security Rules Hardening**: Added `isExistingDocOwner` on `get`/`delete`, non-blank string trimming validation, monotonic `updatedAt >= existing().updatedAt` guards, `ChatThread` summary validation, and `existsAfter` parent-thread integrity on `ChatMessage` creation.
+- **Git & Gitea Mirroring**: Updated `scripts/push_to_github.sh` (pushes `main` + tags) and added `scripts/mirror_to_gitea.sh` + Gitea mirroring instructions in `docs/GIT_AND_GITHUB_SYNC_GUIDE.md`.
+
 ## [1.1.0] - 2026-12-20
 
 ### Added
