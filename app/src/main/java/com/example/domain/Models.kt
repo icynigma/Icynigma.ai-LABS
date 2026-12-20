@@ -200,76 +200,44 @@ object IcynigmaDefaults {
 
     val topFreeCloudModels = listOf(
         FreeLlmPreset(
-            id = "gemini-3.8-flash",
-            title = "Gemini 3.8 Flash",
-            provider = CloudLlmProvider.FIREBASE_GEMINI,
-            tierBadge = "Free Tier • Multimodal Vision",
-            supportsVision = true,
+            id = "meta-llama/meta-llama-3-8b-instruct:free",
+            title = "Llama 3 8B Instruct",
+            provider = CloudLlmProvider.OPENROUTER_FREE,
+            tierBadge = "Apache 2.0 • Public & Uncensored",
+            supportsVision = false,
             requiresOptionalKey = false
         ),
         FreeLlmPreset(
-            id = "gemini-3.5-flash-lite",
-            title = "Gemini 3.5 Flash-Lite",
-            provider = CloudLlmProvider.FIREBASE_GEMINI,
-            tierBadge = "Free Tier • Ultra-Fast Fallback",
-            supportsVision = true,
+            id = "mistralai/mistral-7b-instruct-v0.3:free",
+            title = "Mistral 7B Instruct v0.3",
+            provider = CloudLlmProvider.OPENROUTER_FREE,
+            tierBadge = "Apache 2.0 • Open Source",
+            supportsVision = false,
             requiresOptionalKey = false
         ),
         FreeLlmPreset(
-            id = "pollinations/openai",
-            title = "Pollinations Open-Weight",
-            provider = CloudLlmProvider.POLLINATIONS_FREE,
-            tierBadge = "Zero-Key Free Gateway",
+            id = "qwen/qwen-2.5-7b-instruct:free",
+            title = "Qwen 2.5 7B Instruct",
+            provider = CloudLlmProvider.OPENROUTER_FREE,
+            tierBadge = "Apache 2.0 • Multilingual & Code",
+            supportsVision = false,
+            requiresOptionalKey = false
+        ),
+        FreeLlmPreset(
+            id = "google/gemma-2-9b-instruct:free",
+            title = "Gemma 2 9B Instruct",
+            provider = CloudLlmProvider.OPENROUTER_FREE,
+            tierBadge = "Apache 2.0 • Google Open Weights",
             supportsVision = false,
             requiresOptionalKey = false
         ),
         FreeLlmPreset(
             id = "deepseek/deepseek-r1:free",
-            title = "DeepSeek R1 (:free)",
+            title = "DeepSeek R1 Distill Qwen 7B",
             provider = CloudLlmProvider.OPENROUTER_FREE,
-            tierBadge = "OpenRouter Free Reasoning",
+            tierBadge = "MIT / Apache 2.0 • Open Reasoning",
             supportsVision = false,
-            requiresOptionalKey = true
-        ),
-        FreeLlmPreset(
-            id = "meta-llama/llama-3.3-70b-instruct:free",
-            title = "Llama 3.3 70B (:free)",
-            provider = CloudLlmProvider.OPENROUTER_FREE,
-            tierBadge = "OpenRouter Free Flagship",
-            supportsVision = false,
-            requiresOptionalKey = true
-        ),
-        FreeLlmPreset(
-            id = "qwen/qwen-2.5-72b-instruct:free",
-            title = "Qwen 2.5 72B (:free)",
-            provider = CloudLlmProvider.OPENROUTER_FREE,
-            tierBadge = "OpenRouter Free Polyglot",
-            supportsVision = false,
-            requiresOptionalKey = true
-        ),
-        FreeLlmPreset(
-            id = "google/gemma-3-27b-it:free",
-            title = "Gemma 3 27B (:free)",
-            provider = CloudLlmProvider.OPENROUTER_FREE,
-            tierBadge = "OpenRouter Free Multimodal",
-            supportsVision = false,
-            requiresOptionalKey = true
-        ),
-        FreeLlmPreset(
-            id = "groq/llama-3.3-70b-versatile",
-            title = "Llama 3.3 70B (Groq LPU)",
-            provider = CloudLlmProvider.GROQ_FREE,
-            tierBadge = "Groq Free Instant",
-            supportsVision = false,
-            requiresOptionalKey = true
-        ),
-        FreeLlmPreset(
-            id = "groq/qwen-qwq-32b",
-            title = "Qwen QwQ 32B (Groq LPU)",
-            provider = CloudLlmProvider.GROQ_FREE,
-            tierBadge = "Groq Free Reasoning",
-            supportsVision = false,
-            requiresOptionalKey = true
+            requiresOptionalKey = false
         )
     )
 }

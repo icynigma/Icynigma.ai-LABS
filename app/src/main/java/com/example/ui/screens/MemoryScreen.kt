@@ -181,7 +181,7 @@ fun MemoryScreen(
                         }
                     }
 
-                    items(state.memoryFacts, key = { it.id }) { fact ->
+                    items(state.memoryFacts.filter { !it.isPinned }, key = { it.id }) { fact ->
                         Surface(
                             color = surfaceColor,
                             border = BorderStroke(
@@ -303,7 +303,7 @@ fun MemoryScreen(
                         }
                     }
 
-                    items(state.sessionMemories, key = { it.id }) { mem ->
+                    items(state.sessionMemories.filter { !it.isPinned }, key = { it.id }) { mem ->
                         Surface(
                             color = surfaceColor,
                             border = BorderStroke(

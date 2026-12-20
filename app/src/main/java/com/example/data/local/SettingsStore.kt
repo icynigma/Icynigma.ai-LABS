@@ -50,7 +50,8 @@ data class AppPreferences(
     val customFaceTitle: String = "Icynigma.ai Default 3D",
     val customFaceSelfPrompt: String = "",
     val customFaceReflection: String = "",
-    val themePresetId: String = "void_obsidian"
+    val themePresetId: String = "void_obsidian",
+    val isDeveloperUnlocked: Boolean = false
 )
 
 class SettingsStore(private val context: Context) {
@@ -90,6 +91,7 @@ class SettingsStore(private val context: Context) {
         val CUSTOM_FACE_SELF_PROMPT = stringPreferencesKey("custom_face_self_prompt")
         val CUSTOM_FACE_REFLECTION = stringPreferencesKey("custom_face_reflection")
         val THEME_PRESET_ID = stringPreferencesKey("theme_preset_id")
+        val IS_DEVELOPER_UNLOCKED = booleanPreferencesKey("is_developer_unlocked")
     }
 
     val preferences: Flow<AppPreferences> = context.dataStore.data.map { prefs ->
@@ -131,8 +133,13 @@ class SettingsStore(private val context: Context) {
             customFaceTitle = prefs[Keys.CUSTOM_FACE_TITLE] ?: "Icynigma.ai Default 3D",
             customFaceSelfPrompt = prefs[Keys.CUSTOM_FACE_SELF_PROMPT] ?: "",
             customFaceReflection = prefs[Keys.CUSTOM_FACE_REFLECTION] ?: "",
-            themePresetId = prefs[Keys.THEME_PRESET_ID] ?: "void_obsidian"
+            themePresetId = prefs[Keys.THEME_PRESET_ID] ?: "void_obsidian",
+            isDeveloperUnlocked = prefs[Keys.IS_DEVELOPER_UNLOCKED] ?: false
         )
+    }
+
+    suspend fun setDeveloperUnlocked(unlocked: Boolean) {
+        context.dataStore.edit { it[Keys.IS_DEVELOPER_UNLOCKED] = unlocked }
     }
 
     suspend fun setOllamaAutoConnect(enabled: Boolean) {

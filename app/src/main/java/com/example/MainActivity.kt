@@ -292,7 +292,8 @@ fun IcynigmaAppShell(
                     onToggleTorRouting = { enabled -> viewModel.setTorRouting(enabled, state.preferences.torSocksPort) },
                     onSaveUniversalConfig = viewModel::saveUniversalProviderConfig,
                     onAddRecommendedMcp = viewModel::addRecommendedMcpConnector,
-                    onOpenTerminal = { viewModel.openTerminal() }
+                    onOpenTerminal = { viewModel.openTerminal() },
+                    onSetDeveloperUnlocked = viewModel::setDeveloperUnlocked
                 )
             }
 

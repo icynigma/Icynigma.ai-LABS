@@ -49,8 +49,8 @@ class ExampleUnitTest {
         assertTrue(IcynigmaDefaults.topFreeCloudModels.any { it.id.contains("mistralai/mistral-7b-instruct-v0.3") })
         assertTrue(IcynigmaDefaults.topFreeCloudModels.any { it.id.contains("qwen/qwen-2.5-7b-instruct") })
         assertTrue(IcynigmaDefaults.topFreeCloudModels.any { it.id.contains("google/gemma-2-9b-instruct") })
-        assertTrue(IcynigmaDefaults.topFreeCloudModels.any { it.id.contains("deepseek-ai/deepseek-r1-distill-qwen-7b") })
-        assertNotNull(HybridAiRouter.findCloudPreset("meta-llama/meta-llama-3-8b-instruct"))
+        assertTrue(IcynigmaDefaults.topFreeCloudModels.any { it.id.contains("deepseek/deepseek-r1:free") })
+        assertNotNull(HybridAiRouter.findCloudPreset("meta-llama/meta-llama-3-8b-instruct:free"))
     }
 
     @Test

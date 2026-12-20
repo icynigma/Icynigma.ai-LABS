@@ -1663,6 +1663,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun setDeveloperUnlocked(unlocked: Boolean) {
+        viewModelScope.launch {
+            settingsStore.setDeveloperUnlocked(unlocked)
+            if (unlocked) {
+                ephemeralState.update { it.copy(statusBanner = "Icynigma Developer unlocked! Termux CLI is now active.") }
+            }
+        }
+    }
+
     fun updateOllamaBaseUrl(url: String) {
         viewModelScope.launch {
             settingsStore.updateOllamaBaseUrl(url)

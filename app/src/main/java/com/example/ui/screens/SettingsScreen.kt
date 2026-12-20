@@ -61,6 +61,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -131,6 +132,7 @@ fun SettingsScreen(
     ) -> Unit = { _, _, _, _, _, _, _, _, _, _, _, _ -> },
     onAddRecommendedMcp: (name: String, url: String, tools: String) -> Unit = { _, _, _ -> },
     onOpenTerminal: () -> Unit = {},
+    onSetDeveloperUnlocked: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val glassTokens = LocalIcynigmaGlassTokens.current
@@ -225,16 +227,31 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
-                Text(
-                    text = "SETTINGS & MCP CONNECTORS",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = onSurfaceColor
-                )
-                Text(
-                    text = "Endpoints, Neural Voice, IME Identity & HTTP MCP Bridges",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = onSurfaceVariantColor
-                )
+                var titleTaps by remember { mutableIntStateOf(0) }
+                val isDev = state.preferences.isDeveloperUnlocked
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            val newTaps = titleTaps + 1
+                            titleTaps = newTaps
+                            if (newTaps >= 5 && !isDev) {
+                                onSetDeveloperUnlocked(true)
+                            }
+                        }
+                        .testTag("app_title_easter_egg")
+                ) {
+                    Text(
+                        text = if (isDev) "ICYNIGMA DEVELOPER • TERMUX CLI" else "SETTINGS & API CONNECTIONS",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = if (isDev) positiveColor else onSurfaceColor
+                    )
+                    Text(
+                        text = if (isDev) "Termux Linux CLI & Advanced Daemon Environment Unlocked" else "Endpoints, Neural Voice, IME Identity & Custom API Endpoints",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = onSurfaceVariantColor
+                    )
+                }
             }
 
             // IME Account Identity Card
