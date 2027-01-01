@@ -296,7 +296,12 @@ fun IcynigmaAppShell(
                     onDownloadLociModel = { modelId -> viewModel.downloadLociModel(modelId) },
                     onCancelLociDownload = viewModel::cancelLociDownload,
                     onDeleteLociModel = viewModel::deleteLociModel,
-                    onToggleForceOfflineMode = viewModel::setForceOfflineMode
+                    onToggleForceOfflineMode = viewModel::setForceOfflineMode,
+                    onRefreshReadiness = viewModel::refreshSystemReadiness,
+                    onUnloadNativeModel = viewModel::unloadNativeModel,
+                    onLoadRegisteredGguf = viewModel::loadRegisteredGguf,
+                    onVerifyRegisteredGguf = viewModel::verifyRegisteredGguf,
+                    onUpdateGgufIdentityRole = viewModel::updateGgufIdentityRole
                 )
             }
 

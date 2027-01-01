@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
         McpConnectorEntity::class,
         PromptTemplateEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class IcynigmaDatabase : RoomDatabase() {
@@ -57,6 +57,20 @@ abstract class IcynigmaDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `gguf_models` ADD COLUMN `identityRole` TEXT NOT NULL DEFAULT 'GENERAL'")
+                db.execSQL("ALTER TABLE `gguf_models` ADD COLUMN `sha256` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `gguf_models` ADD COLUMN `ggufVersion` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `gguf_models` ADD COLUMN `tensorCount` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `gguf_models` ADD COLUMN `fileSizeBytes` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `gguf_models` ADD COLUMN `isVerified` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `gguf_models` ADD COLUMN `contextLength` INTEGER NOT NULL DEFAULT 4096")
+                db.execSQL("ALTER TABLE `gguf_models` ADD COLUMN `lastError` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `gguf_models` ADD COLUMN `lastLoadedAt` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun getInstance(context: Context): IcynigmaDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -64,7 +78,7 @@ abstract class IcynigmaDatabase : RoomDatabase() {
                     IcynigmaDatabase::class.java,
                     "icynigma_core.db"
                 )
-                    .addMigrations(MIGRATION_4_5)
+                    .addMigrations(MIGRATION_4_5, MIGRATION_5_6)
                     .fallbackToDestructiveMigration(true)
                     .addCallback(SeedCallback())
                     .build()

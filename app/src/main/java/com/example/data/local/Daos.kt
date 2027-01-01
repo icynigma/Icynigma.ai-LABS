@@ -202,6 +202,9 @@ interface GgufDao {
     @Query("SELECT * FROM gguf_models ORDER BY isConfiguredDefault DESC, addedAt DESC")
     fun observeModels(): Flow<List<GgufModelEntity>>
 
+    @Query("SELECT * FROM gguf_models ORDER BY isConfiguredDefault DESC, addedAt DESC")
+    suspend fun getAllModelsSnapshot(): List<GgufModelEntity>
+
     @Query("SELECT COUNT(*) FROM gguf_models")
     suspend fun countModels(): Int
 
@@ -210,6 +213,34 @@ interface GgufDao {
 
     @Query("UPDATE gguf_models SET isConfiguredDefault = (id = :id)")
     suspend fun setDefaultModel(id: Long)
+
+    @Query("UPDATE gguf_models SET identityRole = :role WHERE id = :id")
+    suspend fun updateIdentityRole(id: Long, role: String)
+
+    @Query(
+        """
+        UPDATE gguf_models
+        SET sha256 = :sha256,
+            ggufVersion = :ggufVersion,
+            tensorCount = :tensorCount,
+            fileSizeBytes = :fileSizeBytes,
+            isVerified = :isVerified,
+            lastError = :lastError
+        WHERE id = :id
+        """
+    )
+    suspend fun updateIntegrity(
+        id: Long,
+        sha256: String,
+        ggufVersion: Int,
+        tensorCount: Long,
+        fileSizeBytes: Long,
+        isVerified: Boolean,
+        lastError: String
+    )
+
+    @Query("UPDATE gguf_models SET lastLoadedAt = :loadedAt, lastError = :lastError WHERE id = :id")
+    suspend fun recordLoadAttempt(id: Long, loadedAt: Long, lastError: String)
 
     @Query("DELETE FROM gguf_models WHERE id = :id")
     suspend fun deleteModel(id: Long)

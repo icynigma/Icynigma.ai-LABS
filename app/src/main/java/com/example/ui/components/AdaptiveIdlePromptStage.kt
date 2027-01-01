@@ -66,6 +66,7 @@ fun resolvePromptAnimationMood(
     val isExplicitLocal = modelLower.contains(".gguf") ||
         modelLower.startsWith("loci:") ||
         modelLower.startsWith("ollama:") ||
+        activeRouteOrigin == RouteOrigin.NATIVE_LOCAL_LLAMA ||
         activeRouteOrigin == RouteOrigin.LOCAL_OFFLINE_AGENT ||
         activeRouteOrigin == RouteOrigin.OLLAMA_PRIMARY ||
         activeRouteOrigin == RouteOrigin.OLLAMA_QWEN_FALLBACK

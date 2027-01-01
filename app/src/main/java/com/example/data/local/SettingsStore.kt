@@ -16,7 +16,7 @@ import kotlinx.coroutines.flow.map
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "icynigma_prefs")
 
 data class AppPreferences(
-    val ollamaAutoConnect: Boolean = true,
+    val ollamaAutoConnect: Boolean = false,
     val ollamaBaseUrl: String = "",
     val selectedModelId: String = IcynigmaDefaults.DEFAULT_PRIMARY_MODEL,
     val fallbackOllamaModel: String = IcynigmaDefaults.DEFAULT_FALLBACK_OLLAMA_MODEL,
@@ -124,7 +124,7 @@ class SettingsStore(private val context: Context) {
 
     val preferences: Flow<AppPreferences> = context.dataStore.data.map { prefs ->
         AppPreferences(
-            ollamaAutoConnect = prefs[Keys.OLLAMA_AUTO_CONNECT] ?: true,
+            ollamaAutoConnect = prefs[Keys.OLLAMA_AUTO_CONNECT] ?: false,
             ollamaBaseUrl = prefs[Keys.OLLAMA_BASE_URL] ?: "",
             selectedModelId = prefs[Keys.SELECTED_MODEL_ID]?.ifBlank { IcynigmaDefaults.DEFAULT_PRIMARY_MODEL }
                 ?: IcynigmaDefaults.DEFAULT_PRIMARY_MODEL,

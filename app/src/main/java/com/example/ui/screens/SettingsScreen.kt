@@ -1053,9 +1053,9 @@ fun SettingsScreen(
                         !BuildConfig.OLLAMA_SHARED_HOST.endsWith("_DEFAULT_VALUE", ignoreCase = true)
 
                     ObsidianPanel(maxWidth = panelMaxWidth) {
-                        Text("OLLAMA ZERO-URL AUTO-CONNECT", style = MaterialTheme.typography.labelSmall, color = primaryColor)
+                        Text("OPTIONAL REMOTE BRIDGE • OLLAMA & TAILSCALE", style = MaterialTheme.typography.labelSmall, color = primaryColor)
                         Text(
-                            text = "Active Route: ${state.activeOllamaEndpointLabel} — connects automatically to creator Ollama models without entering a URL.",
+                            text = "Optional only — not required for core app or embedded native ARM64 GGUF inference. Active route: ${state.activeOllamaEndpointLabel}.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = if (state.isOllamaReachable) positiveColor else onSurfaceVariantColor
                         )
@@ -1070,8 +1070,8 @@ fun SettingsScreen(
                             color = if (hasCloudSecret || hasSharedHost) positiveColor else onSurfaceVariantColor
                         )
                         SettingSwitchRow(
-                            title = "Auto-Discover Local & LAN Ollama",
-                            subtitle = "Automatically scans localhost, loopback & mDNS LAN nodes with zero configuration",
+                            title = "Auto-Discover Optional Ollama Bridge",
+                            subtitle = "Off by default for instant offline launch. Enable only if you run a remote/LAN/Termux Ollama server.",
                             checked = state.preferences.ollamaAutoConnect,
                             onCheckedChange = onToggleOllamaAutoConnect,
                             switchModifier = Modifier.testTag("ollama_auto_connect_switch")

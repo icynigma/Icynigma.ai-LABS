@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -49,14 +51,18 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.local.GgufModelEntity
 import com.example.data.remote.UniversalCatalog
 import com.example.domain.CrewMember
 import com.example.domain.IcynigmaDefaults
 import com.example.domain.LociModelStatus
+import com.example.domain.ModelIdentityRole
 import com.example.domain.OllamaModelInfo
 import com.example.ui.AppUiState
 import com.example.ui.base.adaptiveGridItems
 import com.example.ui.base.adaptiveItemPair
+import com.example.ui.components.ModelIdentityRoleCard
+import com.example.ui.components.ThreeLayerReadinessCard
 import com.example.ui.components.subtleNeonGlow
 import com.example.ui.theme.LocalIcynigmaGlassTokens
 
@@ -78,6 +84,11 @@ fun ModelsScreen(
     onCancelLociDownload: () -> Unit = {},
     onDeleteLociModel: (String) -> Unit = {},
     onToggleForceOfflineMode: (Boolean) -> Unit = {},
+    onRefreshReadiness: () -> Unit = {},
+    onUnloadNativeModel: () -> Unit = {},
+    onLoadRegisteredGguf: (GgufModelEntity) -> Unit = {},
+    onVerifyRegisteredGguf: (GgufModelEntity) -> Unit = {},
+    onUpdateGgufIdentityRole: (Long, ModelIdentityRole) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val glassTokens = LocalIcynigmaGlassTokens.current
@@ -124,14 +135,44 @@ fun ModelsScreen(
         ) {
             item {
                 Text(
-                    text = "AI BRAIN & FREE LLM ROUTER",
+                    text = "AI BRAIN & LOCAL ARM64 RUNTIME",
                     style = MaterialTheme.typography.headlineMedium,
                     color = onSurfaceColor
                 )
                 Text(
-                    text = "Built-in iEnigma AI (always-on free fallback) + Local Ollama + Free Cloud Tier",
+                    text = "Independent embedded ARM64 llama.cpp + GGUF models • Optional cloud & Ollama bridges",
                     style = MaterialTheme.typography.bodyMedium,
                     color = onSurfaceVariantColor
+                )
+            }
+
+            item {
+                ThreeLayerReadinessCard(
+                    readiness = state.systemReadiness,
+                    nativeStatus = state.nativeEngineStatus,
+                    onRefreshReadiness = onRefreshReadiness,
+                    onUnloadNativeModel = onUnloadNativeModel
+                )
+            }
+
+            item {
+                Text(
+                    text = "ROGUE INTELLIGENCE [R.I] IDENTITIES",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = primaryColor,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
+
+            adaptiveGridItems(ModelIdentityRole.entries, isWide = isWide, keySelector = { "identity_${it.id}" }) { role ->
+                val assigned = state.ggufModels.filter {
+                    ModelIdentityRole.fromId(it.identityRole) == role
+                }
+                ModelIdentityRoleCard(
+                    role = role,
+                    isActive = state.systemReadiness.activeIdentityRole == role,
+                    assignedModels = assigned,
+                    onSelectIdentity = { onSelectCrewLock(role.defaultCrew) }
                 )
             }
 
@@ -223,7 +264,7 @@ fun ModelsScreen(
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Text(
-                                    text = "Zero-URL Ollama • ${state.activeOllamaEndpointLabel}",
+                                    text = "Optional Remote Ollama Bridge (Not Required)",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = primaryColor
                                 )
@@ -560,7 +601,7 @@ fun ModelsScreen(
 
             item {
                 Text(
-                    text = "TOP-RATED FREE LOCAL OLLAMA LLMS",
+                    text = "OPTIONAL REMOTE OLLAMA MODELS (NOT REQUIRED)",
                     style = MaterialTheme.typography.labelSmall,
                     color = onSurfaceVariantColor,
                     modifier = Modifier.padding(top = 6.dp)
@@ -829,50 +870,154 @@ fun ModelsScreen(
             }
 
             adaptiveGridItems(state.ggufModels, isWide = isWide, keySelector = { it.id }) { gguf ->
+                val isCatalogOnly = gguf.fileUri.startsWith("catalog://")
+                val currentRole = ModelIdentityRole.fromId(gguf.identityRole)
+                val isLoadedInNative = state.nativeEngineStatus.isModelLoaded &&
+                    state.nativeEngineStatus.loadedModelId == gguf.name
                 Surface(
                     color = surfaceVariantColor,
                     border = BorderStroke(
                         1.dp,
-                        if (gguf.isConfiguredDefault) positiveColor.copy(alpha = 0.6f) else outlineColor
+                        when {
+                            isLoadedInNative -> positiveColor.copy(alpha = 0.85f)
+                            gguf.isConfiguredDefault -> positiveColor.copy(alpha = 0.6f)
+                            else -> outlineColor
+                        }
                     ),
                     shadowElevation = elevation,
                     shape = MaterialTheme.shapes.medium,
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { onSetDefaultGguf(gguf.id) }
+                        .testTag("gguf_model_card_${gguf.id}")
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Icon(Icons.Default.Storage, contentDescription = null, tint = positiveColor)
-                            Column {
-                                Text(
-                                    text = gguf.name,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = onSurfaceColor,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (gguf.isVerified) Icons.Default.VerifiedUser else Icons.Default.Storage,
+                                    contentDescription = if (gguf.isVerified) "Verified GGUF" else "GGUF model",
+                                    tint = if (gguf.isVerified || isLoadedInNative) positiveColor else primaryColor
                                 )
-                                Text(
-                                    text = "${gguf.quantization} • ${gguf.sizeLabel}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = onSurfaceVariantColor
-                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = gguf.name,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = onSurfaceColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = buildString {
+                                            append("${gguf.quantization} • ${gguf.sizeLabel} • ${currentRole.shortLabel}")
+                                            if (gguf.ggufVersion > 0) append(" • GGUF v${gguf.ggufVersion}")
+                                            if (gguf.isVerified) append(" • SHA-256 OK")
+                                            if (isLoadedInNative) append(" • LOADED")
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (gguf.isVerified || isLoadedInNative) positiveColor else onSurfaceVariantColor
+                                    )
+                                    if (!gguf.sha256.isNullOrBlank()) {
+                                        Text(
+                                            text = "sha256: ${gguf.sha256.take(16)}…",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = onSurfaceVariantColor
+                                        )
+                                    }
+                                    if (!gguf.lastError.isNullOrBlank()) {
+                                        Text(
+                                            text = "Last error: ${gguf.lastError}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.error,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                            if (!isCatalogOnly) {
+                                IconButton(
+                                    onClick = { onDeleteGguf(gguf.id) },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("gguf_delete_${gguf.id}")
+                                ) {
+                                    Icon(Icons.Default.DeleteOutline, contentDescription = "Remove GGUF", tint = onSurfaceVariantColor)
+                                }
                             }
                         }
-                        if (!gguf.fileUri.startsWith("catalog://")) {
-                            IconButton(
-                                onClick = { onDeleteGguf(gguf.id) },
-                                modifier = Modifier.minimumInteractiveComponentSize()
+
+                        // Identity Role selector pills
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            ModelIdentityRole.entries.forEach { role ->
+                                val selected = role == currentRole
+                                Surface(
+                                    color = if (selected) primaryColor.copy(alpha = 0.2f) else surfaceColor,
+                                    border = BorderStroke(1.dp, if (selected) primaryColor else outlineColor),
+                                    shape = RoundedCornerShape(999.dp),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clickable { onUpdateGgufIdentityRole(gguf.id, role) }
+                                        .testTag("gguf_role_${gguf.id}_${role.id.lowercase()}")
+                                ) {
+                                    Text(
+                                        text = role.shortLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (selected) primaryColor else onSurfaceVariantColor,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        if (!isCatalogOnly) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(Icons.Default.DeleteOutline, contentDescription = "Remove GGUF", tint = onSurfaceVariantColor)
+                                OutlinedButton(
+                                    onClick = { onVerifyRegisteredGguf(gguf) },
+                                    border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.55f)),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("gguf_verify_${gguf.id}")
+                                ) {
+                                    Text("Verify SHA-256", color = primaryColor, style = MaterialTheme.typography.labelMedium)
+                                }
+                                Button(
+                                    onClick = { onLoadRegisteredGguf(gguf) },
+                                    enabled = !isLoadedInNative && !state.nativeEngineStatus.isLoading,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = primaryColor,
+                                        contentColor = onPrimaryColor
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("gguf_load_${gguf.id}")
+                                ) {
+                                    Text(
+                                        text = if (isLoadedInNative) "Loaded" else "Load Native",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
                             }
                         }
                     }

@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -57,7 +58,7 @@ class HereticDefaultModelVerificationTest {
     fun appPreferencesRoomSeedAndLociCatalog_defaultToHfHereticQ6K() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = AppPreferences()
-        assertTrue(prefs.ollamaAutoConnect)
+        assertFalse(prefs.ollamaAutoConnect)
         assertEquals(IcynigmaDefaults.DEFAULT_HF_HERETIC_OLLAMA_TAG, prefs.selectedModelId)
 
         val entity = UserPreferencesEntity()

@@ -59,16 +59,25 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Run Android unit & Robolectric tests
-        run: gradle :app:testDebugUnitTest
+        run: gradle :app:testDebugUnitTest --no-daemon
+
+      - name: Run Android lint check
+        run: gradle :app:lintDebug --no-daemon
+        continue-on-error: true
 
       - name: Assemble debug APK
-        run: gradle :app:assembleDebug
+        run: gradle :app:assembleDebug --no-daemon
+
+      - name: Generate APK SHA-256 checksum
+        run: sha256sum app/build/outputs/apk/debug/*.apk > app/build/outputs/apk/debug/SHA256SUMS.txt
 
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: icynigma-android-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/debug/SHA256SUMS.txt
 
   publish-release:
     name: Publish GitHub Release

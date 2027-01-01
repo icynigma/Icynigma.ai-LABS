@@ -11,6 +11,7 @@ import android.util.Log
 import com.example.data.local.AppPreferences
 import com.example.data.local.ChatMessageEntity
 import com.example.data.local.IcynigmaRepository
+import com.example.data.local.LocalInferenceEngine
 import com.example.data.local.LociLocalModelManager
 import com.example.data.local.LociRuntimeState
 import com.example.data.remote.FreeCloudLlmClient
@@ -53,7 +54,8 @@ class HybridAiRouter(
     private val webAndMcpClient: WebSearchAndMcpClient,
     private val lociModelManager: LociLocalModelManager,
     private val universalLlmClient: UniversalLlmClient = UniversalLlmClient(),
-    private val isOnlineProvider: () -> Boolean = { isInternetAvailable(context) }
+    private val isOnlineProvider: () -> Boolean = { isInternetAvailable(context) },
+    private val nativeEngine: LocalInferenceEngine? = null
 ) {
     private val offlineAgentEngine = LocalOfflineAgentEngine(repository)
 
@@ -194,6 +196,41 @@ class HybridAiRouter(
         val cloudPresetSelected = findCloudPreset(effectiveModelId)
         var streamedAnyToken = false
 
+        // 6b. LAYER B — Embedded On-Device Native llama.cpp Inference (Zero Ollama / Termux / Internet)
+        val nativeStatus = nativeEngine?.status?.value
+        if (!streamedAnyToken && nativeEngine != null && nativeStatus?.isModelLoaded == true) {
+            try {
+                val role = ModelIdentityRole.forCrew(decision.crew)
+                val modelLabel = nativeStatus.loadedModelId?.ifBlank { role.displayTitle } ?: role.displayTitle
+                emit(
+                    StreamRoutingEvent.RouteSelected(
+                        RouteOrigin.NATIVE_LOCAL_LLAMA,
+                        "${role.shortLabel} • $modelLabel"
+                    )
+                )
+                val nativeTurns = if (decodedBitmap != null) {
+                    turns.dropLast(1) + OllamaChatTurn(
+                        "user",
+                        "$effectiveUserPrompt\n\n[Image attached: ${attachment?.displayName ?: "photo"} • ${decodedBitmap.width}x${decodedBitmap.height}px. Be honest about what can be verified offline without a loaded multimodal vision projector.]"
+                    )
+                } else {
+                    turns
+                }
+                nativeEngine.streamChat(nativeTurns).collect { chunk ->
+                    streamedAnyToken = true
+                    emit(StreamRoutingEvent.Token(chunk))
+                }
+                if (streamedAnyToken) {
+                    emit(StreamRoutingEvent.Completed)
+                    return@flow
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Native llama.cpp inference failed cleanly, falling back: ${e.message}")
+            }
+        }
+
         // 7. User-Selected Universal Drop-In API (explicit provider or custom endpoint e.g. llama-server)
         val universalTarget = universalLlmClient.resolveActiveTarget(prefs)
         val isLocalUniversalCustom = universalTarget?.providerId == "custom" &&
@@ -262,11 +299,10 @@ class HybridAiRouter(
             }
         }
 
-        // 9. Local / Zero-URL Ollama (fast loopback probe only during chat; never stalls on mDNS/NSD)
+        // 9. Optional Remote / Local Ollama Bridge (ONLY when explicitly enabled or custom URL set)
         val shouldProbeOllama = !streamedAnyToken &&
             cloudPresetSelected == null &&
-            (prefs.ollamaAutoConnect || prefs.ollamaBaseUrl.isNotBlank()) &&
-            (!forceOfflineMode || prefs.ollamaBaseUrl.isNotBlank() || prefs.ollamaAutoConnect)
+            (prefs.ollamaAutoConnect || prefs.ollamaBaseUrl.isNotBlank())
         if (shouldProbeOllama) {
             val discovery = runCatching {
                 ollamaClient.resolveEndpointAndFetchTags(

@@ -50,8 +50,9 @@ data class DuplexTelemetry(
 )
 
 enum class RouteOrigin(val label: String) {
-    OLLAMA_PRIMARY("Local Ollama"),
-    OLLAMA_QWEN_FALLBACK("Local Fallback"),
+    NATIVE_LOCAL_LLAMA("On-Device [R.I]"),
+    OLLAMA_PRIMARY("Optional Ollama"),
+    OLLAMA_QWEN_FALLBACK("Ollama Fallback"),
     UNIVERSAL_API("Universal API"),
     FREE_CLOUD_OPEN("Cloud Open LLM"),
     GEMINI_CLOUD_FALLBACK("Cloud AI"),
@@ -85,7 +86,9 @@ data class LociLocalModelSpec(
     val isInomokgokoDefault: Boolean,
     val crewCodename: String,
     val supportsVision: Boolean = false,
-    val contextLength: Int = 8192
+    val contextLength: Int = 4096,
+    val identityRole: ModelIdentityRole = ModelIdentityRole.GENERAL,
+    val estimatedBytes: Long = 0L
 )
 
 data class LociGgufHeaderInfo(

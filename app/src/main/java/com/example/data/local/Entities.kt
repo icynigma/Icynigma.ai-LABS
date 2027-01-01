@@ -82,7 +82,16 @@ data class GgufModelEntity(
     val sizeLabel: String,
     val quantization: String,
     val isConfiguredDefault: Boolean = false,
-    val addedAt: Long = System.currentTimeMillis()
+    val addedAt: Long = System.currentTimeMillis(),
+    val identityRole: String = "GENERAL", // "GENERAL" | "CODER" | "VISION"
+    val sha256: String = "",
+    val ggufVersion: Int = 0,
+    val tensorCount: Long = 0L,
+    val fileSizeBytes: Long = 0L,
+    val isVerified: Boolean = false,
+    val contextLength: Int = 4096,
+    val lastError: String = "",
+    val lastLoadedAt: Long = 0L
 )
 
 @Entity(tableName = "mcp_connectors")

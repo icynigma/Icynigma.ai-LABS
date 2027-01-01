@@ -23,7 +23,7 @@
                 │
                 ▼
 ┌───────────────────────────────────────────┐     ┌──────────────────────────────────┐
-│  IcynigmaDatabase (Room v5) + DataStore   │◄───►│ Firestore Cloud Database         │
+│  IcynigmaDatabase (Room v6) + DataStore   │◄───►│ Firestore Cloud Database         │
 │  - memory_facts, ai_session_memories      │Batch│ users/{uid}/memories             │
 │  - chat_threads, chat_messages            │Sync │ users/{uid}/prompt_templates     │
 │  - prompt_templates, gguf_models, mcp     │&    │ users/{uid}/threads/{id}/messages│
@@ -39,7 +39,8 @@
 - **SDK**: `minSdk = 24`, `compileSdk = 36`, `targetSdk = 36`, Java `11`
 - **UI**: Jetpack Compose BOM `2024.09.00`, Material 3, Navigation Compose `2.8.9`, Coil `2.7.0`
 - **Persistence & Cloud**:
-  - `androidx.room` `2.7.0` (`room-runtime`, `room-ktx`, KSP `room-compiler`, schema v5 with `MIGRATION_4_5`)
+  - `androidx.room` `2.7.0` (`room-runtime`, `room-ktx`, KSP `room-compiler`, schema v6 with `MIGRATION_4_5` & `MIGRATION_5_6`)
+  - `io.github.ljcamargo:llamacpp-kotlin:0.5.3` (embedded native ARM64 `llama.cpp` inference via `org.nehuatl.llamacpp.LlamaHelper`)
   - `androidx.datastore:datastore-preferences:1.1.7`
   - Firebase BoM `35.1.0` (`firebase-ai`, `firebase-firestore`, `firebase-auth`, `firebase-appcheck-debug`, `firebase-appcheck-recaptcha`)
   - AndroidX Credentials + Google ID (`androidx-credentials`, `googleid`)
@@ -65,11 +66,11 @@
 - **CameraX Vision**: `CameraXVisionManager` + `IcynigmaCameraSnapshotBridge` stream frame luma and capture frames for multimodal analysis with Gemini / Vision models.
 - **Face Evolution**: Generates custom AI avatar visuals dynamically (`FaceEvolutionSheet`) or reverts to the built-in procedural 3D `Living3DIcynigmaPortrait`.
 
-### 3.3 Models Tab (`ModelsScreen`, `OllamaClient`, `FreeCloudLlmClient`, `LociLocalModelManager`)
-- **Routing Cascade**:
-  1. **Zero-URL Ollama Auto-Connect**: Override URL -> `BuildConfig.OLLAMA_SHARED_HOST` -> local LAN / `127.0.0.1:11434` / emulator `10.0.2.2:11434` -> Ollama Cloud.
-  2. **Free Cloud Tier & Universal Drop-In Hub**: Firebase AI Logic Gemini (`gemini-3.8-flash` / `gemini-3.5-flash-lite` via App Check, no client API key), Pollinations zero-key gateway, OpenRouter `:free`, Groq free LPU tier, plus OpenAI, Claude, Mistral, DeepSeek, Hugging Face, and custom OpenAI-compatible endpoints.
-  3. **Loci Offline Agent**: On-device `.gguf` header validator, hardware RAM/CPU profiler, and `LocalOfflineAgentEngine` deterministic offline execution.
+### 3.3 Models Tab (`ModelsScreen`, `ReadinessDashboard`, `LlamaCppNativeEngine`, `LociLocalModelManager`)
+- **3-Layer Architecture & Routing Cascade**:
+  1. **Layer A (Core App)**: UI, Room v6 database, DataStore, Memory, Settings, and Model Manager work instantly with zero network, zero Ollama, and zero Termux.
+  2. **Layer B (Embedded Native Inference)**: In-process ARM64 `llama.cpp` (`LlamaCppNativeEngine`) executes local `.gguf` weights directly inside the APK (`RouteOrigin.NATIVE_LOCAL_LLAMA`) with RAM/storage/ABI/thermal guards, SHA-256 verification, and 3 preserved identities (`Icynigma.ai [R.I]`, `Icynigma.ai [R.I]: Coder`, `Icynigma.ai [R.I]: Vision`).
+  3. **Layer C (Optional Online & Remote Bridges)**: Optional Firebase AI Logic Gemini (App Check), Pollinations, OpenRouter `:free`, Groq free tier, Universal Drop-In API Hub, and optional remote Ollama/Tailscale (`ollamaAutoConnect = false` by default).
 - **Responsive Tablet/Desktop Layout**: Switches cleanly to a 2-column card layout at `>= 760.dp`.
 
 ### 3.4 Memory Tab (`MemoryScreen`, `IcynigmaRepository`)
@@ -113,6 +114,7 @@ Every screen, panel (`ObsidianPanel`), bottom sheet, and dialog reads colors fro
 | `CustomApiFallbackVerificationTest` | Universal API hub routing and fallback integrity |
 | `FullAppVerification10xTest` | All 4 themes across Chat, Live, Models, Memory, Settings, Terminal, sheets, dialogs, and animation stability |
 | `CloudRestoreAndVoiceUiTest` | Case-insensitive idempotent Room cloud merge + wide `1024dp` 2-column Settings/Models UI & TTS voice picker / reset / restore controls |
+| `NativeOfflineIndependenceTest` | Embedded `LlamaCppNativeEngine` ChatML/SHA-256/ABI safety, Room `MIGRATION_5_6`, Layer B-first offline routing without Ollama, Layer C failure isolation, corrupt GGUF rejection, 3 R.I identities, and 3-layer readiness UI |
 
 ```bash
 gradle :app:testDebugUnitTest

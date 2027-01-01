@@ -266,9 +266,35 @@ class IcynigmaRepository(private val db: IcynigmaDatabase) {
     // GGUF Model Registry
     val ggufModels: Flow<List<GgufModelEntity>> = ggufDao.observeModels()
 
+    suspend fun getGgufModelsSnapshot(): List<GgufModelEntity> = ggufDao.getAllModelsSnapshot()
+
     suspend fun addGgufModel(model: GgufModelEntity): Long = ggufDao.insertModel(model)
 
     suspend fun setDefaultGguf(id: Long) = ggufDao.setDefaultModel(id)
+
+    suspend fun updateGgufIdentityRole(id: Long, role: String) =
+        ggufDao.updateIdentityRole(id, role.uppercase())
+
+    suspend fun updateGgufIntegrity(
+        id: Long,
+        sha256: String,
+        ggufVersion: Int,
+        tensorCount: Long,
+        fileSizeBytes: Long,
+        isVerified: Boolean,
+        lastError: String = ""
+    ) = ggufDao.updateIntegrity(
+        id = id,
+        sha256 = sha256,
+        ggufVersion = ggufVersion,
+        tensorCount = tensorCount,
+        fileSizeBytes = fileSizeBytes,
+        isVerified = isVerified,
+        lastError = lastError
+    )
+
+    suspend fun recordGgufLoadAttempt(id: Long, loadedAt: Long, lastError: String = "") =
+        ggufDao.recordLoadAttempt(id, loadedAt, lastError)
 
     suspend fun deleteGguf(id: Long) = ggufDao.deleteModel(id)
 
@@ -385,23 +411,23 @@ class IcynigmaRepository(private val db: IcynigmaDatabase) {
         if (mcpDao.countConnectors() == 0) {
             mcpDao.insertConnector(
                 McpConnectorEntity(
-                    name = "Personal Memory MCP",
+                    name = "Personal Memory MCP (Optional)",
                     endpointUrl = "http://127.0.0.1:3001/mcp/memory",
                     connectorType = "MCP_HTTP",
                     discoveredTools = "personal_memory_query, vault_fact_sync",
-                    isEnabled = true,
-                    lastStatus = "Active (Streaming Telemetry)",
+                    isEnabled = false,
+                    lastStatus = "Optional • Local Vault runs natively without MCP",
                     lastCheckedAt = System.currentTimeMillis()
                 )
             )
             mcpDao.insertConnector(
                 McpConnectorEntity(
-                    name = "Ollama Model Discovery MCP",
+                    name = "Ollama Bridge MCP (Optional)",
                     endpointUrl = "http://127.0.0.1:11434/mcp",
                     connectorType = "MCP_HTTP",
                     discoveredTools = "ollama_model_probe, list_local_tags",
-                    isEnabled = true,
-                    lastStatus = "Active (Streaming Telemetry)",
+                    isEnabled = false,
+                    lastStatus = "Optional • Disabled (native llama.cpp default)",
                     lastCheckedAt = System.currentTimeMillis()
                 )
             )

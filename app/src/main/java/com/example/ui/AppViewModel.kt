@@ -21,8 +21,10 @@ import com.example.data.local.GgufModelEntity
 import com.example.data.local.IcynigmaDatabase
 import com.example.data.local.IcynigmaRepository
 import com.example.data.local.ImeAccountEntity
+import com.example.data.local.LlamaCppNativeEngine
 import com.example.data.local.LociLocalModelManager
 import com.example.data.local.LociRuntimeState
+import com.example.data.local.NativeEngineStatus
 import com.example.data.local.McpConnectorEntity
 import com.example.data.local.MemoryFactEntity
 import com.example.data.local.PromptTemplateEntity
@@ -45,9 +47,12 @@ import com.example.domain.FrostbiteStudio
 import com.example.domain.HybridAiRouter
 import com.example.domain.IcynigmaDefaults
 import com.example.domain.InteractionPersonaDigest
+import com.example.domain.LayerReadiness
 import com.example.domain.LivePersonaMode
+import com.example.domain.ModelIdentityRole
 import com.example.domain.NavRoutes
 import com.example.domain.NigmaLiveState
+import com.example.domain.SystemReadinessState
 import com.example.domain.OllamaEndpointTarget
 import com.example.domain.OllamaModelInfo
 import com.example.domain.PendingAttachment
@@ -142,7 +147,9 @@ data class AppUiState(
     val cloudSyncStatus: String = "Local-only • Sign in with Google to sync",
     val isTailscaleVpnActive: Boolean = false,
     val isProbingTailscale: Boolean = false,
-    val tailscaleStatusMessage: String = "Tailscale mesh standby • Enter *.ts.net or 100.x.y.z host"
+    val tailscaleStatusMessage: String = "Tailscale mesh standby • Enter *.ts.net or 100.x.y.z host",
+    val nativeEngineStatus: NativeEngineStatus = NativeEngineStatus(),
+    val systemReadiness: SystemReadinessState = SystemReadinessState()
 ) {
     val isCloudSignedIn: Boolean get() = !cloudUserUid.isNullOrBlank()
     val isImeSignedIn: Boolean get() = activeAccount != null
@@ -165,6 +172,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val webAndMcpClient = WebSearchAndMcpClient()
     private val universalLlmClient = UniversalLlmClient()
     val lociModelManager = LociLocalModelManager(application)
+    val nativeEngine = LlamaCppNativeEngine(application)
     val linuxTerminalEngine = LinuxTerminalEngine(application)
     val terminalState: StateFlow<TerminalUiState> = linuxTerminalEngine.state
     private val router = HybridAiRouter(
@@ -175,7 +183,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         freeCloudLlmClient = freeCloudLlmClient,
         webAndMcpClient = webAndMcpClient,
         lociModelManager = lociModelManager,
-        universalLlmClient = universalLlmClient
+        universalLlmClient = universalLlmClient,
+        nativeEngine = nativeEngine
     )
     val voiceEngine = VoiceAndTtsEngine(application)
     private val faceEvolutionEngine = FaceEvolutionEngine(application)
@@ -196,8 +205,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val discoveredOllamaModels: List<OllamaModelInfo> = emptyList(),
         val isOllamaReachable: Boolean = false,
         val isScanningOllama: Boolean = false,
-        val ollamaStatusMessage: String = "Checking local Ollama • Always-on Cloud AI ready",
-        val activeOllamaEndpointLabel: String = "${IcynigmaDefaults.IENIGMA_DISPLAY_NAME} (Cloud Ready)",
+        val ollamaStatusMessage: String = "Optional • Not required (native on-device engine default)",
+        val activeOllamaEndpointLabel: String = "Native On-Device Ready",
         val activeOllamaIsCloud: Boolean = false,
         val isPullingOllamaModel: String? = null,
         val activeCrew: CrewMember = CrewMember.ROGUE,
@@ -230,7 +239,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val cloudSyncStatus: String = "Local-only • Sign in with Google to sync",
         val isTailscaleVpnActive: Boolean = false,
         val isProbingTailscale: Boolean = false,
-        val tailscaleStatusMessage: String = "Tailscale mesh standby • Enter *.ts.net or 100.x.y.z host"
+        val tailscaleStatusMessage: String = "Tailscale mesh standby • Enter *.ts.net or 100.x.y.z host",
+        val nativeEngineStatus: NativeEngineStatus = NativeEngineStatus(),
+        val readinessRefreshTick: Long = 0L
     )
 
     private val messagesFlow = activeThreadId.flatMapLatest { id ->
@@ -348,7 +359,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             cloudSyncStatus = eph.cloudSyncStatus,
             isTailscaleVpnActive = eph.isTailscaleVpnActive,
             isProbingTailscale = eph.isProbingTailscale,
-            tailscaleStatusMessage = eph.tailscaleStatusMessage
+            tailscaleStatusMessage = eph.tailscaleStatusMessage,
+            nativeEngineStatus = eph.nativeEngineStatus,
+            systemReadiness = buildSystemReadiness(eph, loci, eph.nativeEngineStatus, ggufs)
         )
     }.stateIn(
         scope = viewModelScope,
@@ -389,7 +402,85 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
         }
-        scanOllamaModels(includeSlowDiscovery = false)
+        viewModelScope.launch(Dispatchers.IO) {
+            nativeEngine.status.collect { latestStatus ->
+                ephemeralState.update {
+                    it.copy(
+                        nativeEngineStatus = latestStatus,
+                        readinessRefreshTick = it.readinessRefreshTick + 1L
+                    )
+                }
+            }
+        }
+        refreshSystemReadiness()
+    }
+
+    private fun buildSystemReadiness(
+        eph: EphemeralUiState,
+        loci: LociRuntimeState,
+        native: NativeEngineStatus,
+        ggufs: List<GgufModelEntity>
+    ): SystemReadinessState {
+        val resources = LlamaCppNativeEngine.inspectDeviceResources(getApplication())
+        val runtimeReadiness = when {
+            native.isRuntimeAvailable -> LayerReadiness.READY
+            else -> LayerReadiness.UNAVAILABLE
+        }
+        val modelReadiness = when {
+            native.isModelLoaded -> LayerReadiness.READY
+            native.isLoading -> LayerReadiness.INITIALIZING
+            ggufs.any { it.isVerified || it.fileUri.startsWith("content://") || it.fileUri.startsWith("file://") } -> LayerReadiness.DEGRADED
+            else -> LayerReadiness.UNAVAILABLE
+        }
+        val modelDetail = when {
+            native.isModelLoaded -> "${native.loadedModelId ?: "Local GGUF"} • ctx=${native.loadedContextLength} • ${native.activeThreads} threads"
+            native.isLoading -> native.detailMessage
+            !native.lastError.isNullOrBlank() -> "Last load error: ${native.lastError}"
+            loci.models.any { it.status == com.example.domain.LociModelStatus.READY_ON_DISK } -> "GGUF ready on disk — tap Load to start offline inference"
+            else -> "Import or download a GGUF model for full offline AI"
+        }
+        val onlineStatus = when {
+            eph.forceOfflineMode -> LayerReadiness.UNAVAILABLE
+            eph.isInternetOnline -> LayerReadiness.READY
+            else -> LayerReadiness.UNAVAILABLE
+        }
+        val onlineDetail = when {
+            eph.forceOfflineMode -> "Forced offline mode active"
+            eph.isInternetOnline -> "Optional cloud services reachable"
+            else -> "No internet • Core app & local models unaffected"
+        }
+        val ollamaStatus = when {
+            eph.isOllamaReachable -> LayerReadiness.READY
+            eph.isScanningOllama -> LayerReadiness.INITIALIZING
+            else -> LayerReadiness.UNAVAILABLE
+        }
+        return SystemReadinessState(
+            coreAppStatus = LayerReadiness.READY,
+            nativeEngineStatus = runtimeReadiness,
+            nativeEngineDetail = native.detailMessage,
+            localModelStatus = modelReadiness,
+            localModelDetail = modelDetail,
+            activeIdentityRole = ModelIdentityRole.forCrew(eph.activeCrew),
+            onlineServicesStatus = onlineStatus,
+            onlineServicesDetail = onlineDetail,
+            optionalOllamaStatus = ollamaStatus,
+            optionalOllamaDetail = if (eph.isOllamaReachable) eph.ollamaStatusMessage else "Optional • Not required for core or local AI",
+            resources = resources,
+            lastTokensPerSecond = native.lastTokensPerSecond,
+            lastNativeLoadError = native.lastError
+        )
+    }
+
+    fun refreshSystemReadiness() {
+        viewModelScope.launch(Dispatchers.IO) {
+            lociModelManager.refreshCatalog()
+            ephemeralState.update {
+                it.copy(
+                    nativeEngineStatus = nativeEngine.status.value,
+                    readinessRefreshTick = it.readinessRefreshTick + 1L
+                )
+            }
+        }
     }
 
     fun clearBanners() {
@@ -1705,6 +1796,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun stopGeneration() {
         generationJob?.cancel()
+        nativeEngine.stopGeneration()
         ephemeralState.update { it.copy(isGenerating = false) }
         if (voiceEngine.liveState.value == NigmaLiveState.THINKING) {
             voiceEngine.setIdleState()
@@ -1910,13 +2002,165 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun loadLociModel(modelId: String) {
         viewModelScope.launch {
-            lociModelManager.loadModel(modelId)
-            settingsStore.updateSelectedModel(modelId)
-            ephemeralState.update {
-                it.copy(
-                    activeRouteModel = modelId,
-                    statusBanner = "Loci loaded $modelId for local & offline AI agent"
+            val catalogItem = lociModelManager.runtimeState.value.models.firstOrNull {
+                it.spec.id.equals(modelId, ignoreCase = true) || it.spec.filename.equals(modelId, ignoreCase = true)
+            }
+            val diskPath = catalogItem?.localFilePath
+                ?: lociModelManager.resolveExistingGgufFile(modelId)?.absolutePath
+            if (diskPath != null && nativeEngine.isRuntimeAvailable()) {
+                val res = LlamaCppNativeEngine.inspectDeviceResources(getApplication())
+                val minRam = catalogItem?.spec?.minRamMb ?: 2560L
+                val warningPrefix = if (res.availableRamMb < minRam) {
+                    "Low RAM warning (${res.availableRamMb} MB free vs ${minRam} MB recommended). "
+                } else {
+                    ""
+                }
+                val loaded = nativeEngine.loadModel(
+                    modelId = catalogItem?.spec?.filename ?: modelId,
+                    modelUriString = diskPath,
+                    contextLength = (catalogItem?.spec?.contextLength ?: 4096).coerceAtMost(4096)
                 )
+                lociModelManager.loadModel(modelId)
+                settingsStore.updateSelectedModel(modelId)
+                loaded.onSuccess { msg ->
+                    ephemeralState.update {
+                        it.copy(
+                            activeRouteOrigin = RouteOrigin.NATIVE_LOCAL_LLAMA,
+                            activeRouteModel = catalogItem?.spec?.filename ?: modelId,
+                            statusBanner = "$warningPrefix$msg"
+                        )
+                    }
+                }.onFailure { err ->
+                    ephemeralState.update {
+                        it.copy(errorMessage = "Native load failed: ${err.message ?: "incompatible or corrupted GGUF"}")
+                    }
+                }
+            } else {
+                lociModelManager.loadModel(modelId)
+                settingsStore.updateSelectedModel(modelId)
+                ephemeralState.update {
+                    it.copy(
+                        activeRouteModel = modelId,
+                        statusBanner = if (diskPath == null) {
+                            "Selected $modelId — download or import the .gguf file to run on-device offline."
+                        } else {
+                            "Selected $modelId (native ARM64 engine activates on Android hardware)."
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    fun unloadNativeModel() {
+        nativeEngine.unloadModel()
+        lociModelManager.unloadModel()
+        ephemeralState.update {
+            it.copy(
+                activeRouteOrigin = if (it.isInternetOnline && !it.forceOfflineMode) {
+                    RouteOrigin.GEMINI_CLOUD_FALLBACK
+                } else {
+                    RouteOrigin.LOCAL_OFFLINE_AGENT
+                },
+                activeRouteModel = if (it.isInternetOnline && !it.forceOfflineMode) {
+                    IcynigmaDefaults.IENIGMA_DISPLAY_NAME
+                } else {
+                    "Companion Tools"
+                },
+                statusBanner = "Local model unloaded • Native RAM released"
+            )
+        }
+    }
+
+    fun loadRegisteredGguf(entity: GgufModelEntity) {
+        viewModelScope.launch {
+            if (entity.fileUri.startsWith("catalog://") || entity.fileUri.startsWith("loci://")) {
+                loadLociModel(entity.name)
+                return@launch
+            }
+            if (!nativeEngine.isRuntimeAvailable()) {
+                ephemeralState.update {
+                    it.copy(statusBanner = "Native ARM64 runtime unavailable on this ABI/JVM; registered ${entity.name} safely.")
+                }
+                return@launch
+            }
+            val result = nativeEngine.loadModel(
+                modelId = entity.name,
+                modelUriString = entity.fileUri,
+                contextLength = entity.contextLength.coerceIn(1024, 8192)
+            )
+            result.onSuccess { msg ->
+                repository.setDefaultGguf(entity.id)
+                repository.recordGgufLoadAttempt(entity.id, System.currentTimeMillis(), "")
+                ephemeralState.update {
+                    it.copy(
+                        activeRouteOrigin = RouteOrigin.NATIVE_LOCAL_LLAMA,
+                        activeRouteModel = entity.name,
+                        statusBanner = msg
+                    )
+                }
+            }.onFailure { err ->
+                val reason = err.message ?: "Failed to load GGUF"
+                repository.recordGgufLoadAttempt(entity.id, System.currentTimeMillis(), reason)
+                ephemeralState.update { it.copy(errorMessage = "Could not load ${entity.name}: $reason") }
+            }
+        }
+    }
+
+    fun verifyRegisteredGguf(entity: GgufModelEntity) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val cr = getApplication<Application>().contentResolver
+            val uri = runCatching { Uri.parse(entity.fileUri) }.getOrNull()
+            if (uri == null || entity.fileUri.startsWith("catalog://") || entity.fileUri.startsWith("loci://") || entity.fileUri.startsWith("https://")) {
+                ephemeralState.update {
+                    it.copy(statusBanner = "${entity.name} is a remote catalog entry — download or import the local .gguf file to verify.")
+                }
+                return@launch
+            }
+            ephemeralState.update { it.copy(statusBanner = "Verifying GGUF header & SHA-256 for ${entity.name}...") }
+            val result = runCatching {
+                val header = cr.openInputStream(uri)?.use { LociLocalModelManager.parseGgufHeader(it) }
+                    ?: error("File could not be opened")
+                if (!header.isValidGguf) {
+                    repository.updateGgufIntegrity(
+                        id = entity.id,
+                        sha256 = "",
+                        ggufVersion = 0,
+                        tensorCount = 0L,
+                        fileSizeBytes = 0L,
+                        isVerified = false,
+                        lastError = "Invalid GGUF magic header"
+                    )
+                    error("Invalid or corrupted GGUF header")
+                }
+                val sha = cr.openInputStream(uri)?.use { LlamaCppNativeEngine.computeSha256(it) }.orEmpty()
+                val sizeBytes = runCatching {
+                    cr.openFileDescriptor(uri, "r")?.use { it.statSize.coerceAtLeast(0L) } ?: 0L
+                }.getOrDefault(0L)
+                repository.updateGgufIntegrity(
+                    id = entity.id,
+                    sha256 = sha,
+                    ggufVersion = header.version,
+                    tensorCount = header.tensorCount,
+                    fileSizeBytes = sizeBytes,
+                    isVerified = true,
+                    lastError = ""
+                )
+                "Verified ${entity.name}: GGUF v${header.version}, ${header.tensorCount} tensors (SHA-256 ${sha.take(12)}…)"
+            }
+            result.onSuccess { msg ->
+                ephemeralState.update { it.copy(statusBanner = msg) }
+            }.onFailure { err ->
+                ephemeralState.update { it.copy(errorMessage = "Integrity check failed: ${err.message}") }
+            }
+        }
+    }
+
+    fun updateGgufIdentityRole(id: Long, role: ModelIdentityRole) {
+        viewModelScope.launch {
+            repository.updateGgufIdentityRole(id, role.id)
+            ephemeralState.update {
+                it.copy(statusBanner = "Assigned model identity to ${role.displayTitle}")
             }
         }
     }
@@ -1926,20 +2170,31 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             result.onSuccess { summary ->
                 viewModelScope.launch {
                     settingsStore.updateSelectedModel(modelId)
+                    val spec = LociLocalModelManager.defaultInomokgokoCatalog.firstOrNull {
+                        it.id.equals(modelId, ignoreCase = true)
+                    }
+                    val diskFile = spec?.let { lociModelManager.resolveExistingGgufFile(it.filename) }
+                    val integrity = diskFile?.let { runCatching { lociModelManager.verifyModelFile(it) }.getOrNull() }
                     repository.addGgufModel(
                         GgufModelEntity(
-                            name = "$modelId.gguf",
-                            fileUri = "loci://$modelId",
-                            sizeLabel = "Loci Verified",
-                            quantization = inferQuantization(modelId),
-                            isConfiguredDefault = true
+                            name = spec?.filename ?: "$modelId.gguf",
+                            fileUri = diskFile?.absolutePath ?: "loci://$modelId",
+                            sizeLabel = spec?.estimatedSizeLabel ?: "Local Verified",
+                            quantization = spec?.quantization ?: inferQuantization(modelId),
+                            isConfiguredDefault = true,
+                            identityRole = spec?.identityRole?.id ?: ModelIdentityRole.GENERAL.id,
+                            sha256 = integrity?.second.orEmpty(),
+                            ggufVersion = integrity?.first?.version ?: 0,
+                            tensorCount = integrity?.first?.tensorCount ?: 0L,
+                            fileSizeBytes = diskFile?.length() ?: 0L,
+                            isVerified = integrity?.first?.isValidGguf == true
                         )
                     )
                 }
                 ephemeralState.update { it.copy(statusBanner = summary) }
             }.onFailure { err ->
                 ephemeralState.update {
-                    it.copy(errorMessage = err.message ?: "Loci download failed (offline)")
+                    it.copy(errorMessage = err.message ?: "Local download failed (offline)")
                 }
             }
         }
@@ -1947,11 +2202,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun cancelLociDownload() {
         lociModelManager.cancelActiveDownload()
-        ephemeralState.update { it.copy(statusBanner = "Loci download cancelled") }
+        ephemeralState.update { it.copy(statusBanner = "Download cancelled • Partial .part file removed") }
     }
 
     fun deleteLociModel(modelId: String) {
         val removed = lociModelManager.deleteDownloadedModel(modelId)
+        if (nativeEngine.status.value.loadedModelId?.contains(modelId, ignoreCase = true) == true) {
+            nativeEngine.unloadModel()
+        }
         ephemeralState.update {
             it.copy(
                 statusBanner = if (removed) "Removed downloaded weights for $modelId" else "Nothing to remove"
@@ -1964,13 +2222,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 forceOfflineMode = enabled,
                 statusBanner = if (enabled) {
-                    "Offline AI Agent Active (Loci • ${lociModelManager.runtimeState.value.loadedModelId})"
+                    val activeModel = nativeEngine.status.value.loadedModelId
+                        ?: lociModelManager.runtimeState.value.loadedModelId.ifBlank { "Companion Tools" }
+                    "Offline Mode Active (Layer A + B • $activeModel)"
                 } else {
                     "Hybrid Online + Local Auto-Route Restored"
                 }
             )
         }
-        scanOllamaModels()
     }
 
     fun selectPreferredCloudModel(modelId: String) {
@@ -1990,33 +2249,54 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     Intent.FLAG_GRANT_READ_URI_PERMISSION
                 )
             }
+            val cr = getApplication<Application>().contentResolver
             val meta = resolveFileMeta(uri)
             val header = withContext(Dispatchers.IO) {
                 runCatching {
-                    getApplication<Application>().contentResolver.openInputStream(uri)?.use { stream ->
+                    cr.openInputStream(uri)?.use { stream ->
                         LociLocalModelManager.parseGgufHeader(stream)
                     }
                 }.getOrNull()
             }
-            val verifiedNote = if (header?.isValidGguf == true) {
-                "GGUF v${header.version} (${header.tensorCount} tensors)"
-            } else {
-                meta.second
+            if (header?.isValidGguf != true) {
+                ephemeralState.update {
+                    it.copy(errorMessage = "Rejected ${meta.first}: not a valid binary GGUF file (missing GGUF magic header).")
+                }
+                return@launch
             }
-            val insertedId = repository.addGgufModel(
-                GgufModelEntity(
-                    name = meta.first,
-                    fileUri = uri.toString(),
-                    sizeLabel = "${meta.second} • $verifiedNote",
-                    quantization = inferQuantization(meta.first),
-                    isConfiguredDefault = true
-                )
+            val sha = withContext(Dispatchers.IO) {
+                runCatching {
+                    cr.openInputStream(uri)?.use { LlamaCppNativeEngine.computeSha256(it) }.orEmpty()
+                }.getOrDefault("")
+            }
+            val inferredRole = when {
+                meta.first.contains("coder", ignoreCase = true) || meta.first.contains("code", ignoreCase = true) -> ModelIdentityRole.CODER
+                meta.first.contains("vision", ignoreCase = true) || meta.first.contains("llava", ignoreCase = true) -> ModelIdentityRole.VISION
+                else -> ModelIdentityRole.GENERAL
+            }
+            val verifiedNote = "GGUF v${header.version} (${header.tensorCount} tensors)"
+            val entity = GgufModelEntity(
+                name = meta.first,
+                fileUri = uri.toString(),
+                sizeLabel = "${meta.second} • $verifiedNote",
+                quantization = inferQuantization(meta.first),
+                isConfiguredDefault = true,
+                identityRole = inferredRole.id,
+                sha256 = sha,
+                ggufVersion = header.version,
+                tensorCount = header.tensorCount,
+                isVerified = true
             )
+            val insertedId = repository.addGgufModel(entity)
             repository.setDefaultGguf(insertedId)
             lociModelManager.refreshCatalog()
             lociModelManager.loadModel(meta.first)
-            ephemeralState.update {
-                it.copy(statusBanner = "Loci registered & loaded default GGUF: ${meta.first} ($verifiedNote)")
+            if (nativeEngine.isRuntimeAvailable()) {
+                loadRegisteredGguf(entity.copy(id = insertedId))
+            } else {
+                ephemeralState.update {
+                    it.copy(statusBanner = "Verified & registered ${meta.first} ($verifiedNote, SHA-256 ${sha.take(10)}…) • ${inferredRole.displayTitle}")
+                }
             }
         }
     }
@@ -2811,6 +3091,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             runCatching { connectivityManager?.unregisterNetworkCallback(cb) }
         }
         networkCallback = null
+        nativeEngine.unloadModel()
         linuxTerminalEngine.close()
         voiceEngine.release()
     }

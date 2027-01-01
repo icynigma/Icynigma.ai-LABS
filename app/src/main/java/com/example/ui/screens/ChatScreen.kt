@@ -1071,6 +1071,7 @@ private fun ChatHeaderBar(
                         color = onSurfaceColor
                     )
                     val routeColor = when (state.activeRouteOrigin) {
+                        RouteOrigin.NATIVE_LOCAL_LLAMA -> glassTokens.statusPositiveColor
                         RouteOrigin.OLLAMA_PRIMARY -> glassTokens.statusPositiveColor
                         RouteOrigin.OLLAMA_QWEN_FALLBACK -> glassTokens.statusWarningColor
                         RouteOrigin.UNIVERSAL_API -> primaryColor

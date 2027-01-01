@@ -8,6 +8,7 @@ import com.example.domain.LociGgufHeaderInfo
 import com.example.domain.LociHardwareProfile
 import com.example.domain.LociLocalModelSpec
 import com.example.domain.LociModelStatus
+import com.example.domain.ModelIdentityRole
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -307,6 +308,16 @@ class LociLocalModelManager(private val context: Context) {
                 }
                 val body = resp.body ?: return@withContext Result.failure(IllegalStateException("Empty download body"))
                 val totalBytes = body.contentLength()
+                val freeBytes = runCatching {
+                    android.os.StatFs(modelsDir.absolutePath).availableBytes
+                }.getOrDefault(Long.MAX_VALUE)
+                if (totalBytes > 0L && freeBytes < totalBytes + (128L * 1024L * 1024L)) {
+                    val needMb = (totalBytes / (1024L * 1024L)) + 128L
+                    val haveMb = freeBytes / (1024L * 1024L)
+                    return@withContext Result.failure(
+                        IllegalStateException("Insufficient storage: need ~${needMb} MB free, have ${haveMb} MB")
+                    )
+                }
                 partFile.parentFile?.mkdirs()
 
                 var downloaded = 0L
@@ -340,12 +351,38 @@ class LociLocalModelManager(private val context: Context) {
         }
     }
 
+    fun unloadModel() {
+        val current = _runtimeState.value
+        val refreshed = current.models.map { item ->
+            val onDisk = resolveExistingGgufFile(item.spec.filename) != null
+            item.copy(status = if (onDisk) LociModelStatus.READY_ON_DISK else LociModelStatus.CATALOG)
+        }
+        _runtimeState.update {
+            it.copy(
+                loadedModelId = "",
+                loadedModelLabel = "No local model loaded",
+                models = refreshed,
+                statusMessage = "Local model unloaded • RAM released"
+            )
+        }
+    }
+
+    suspend fun verifyModelFile(file: File): Pair<LociGgufHeaderInfo, String> = withContext(Dispatchers.IO) {
+        val header = file.inputStream().use { parseGgufHeader(it) }
+        val sha256 = if (header.isValidGguf) {
+            file.inputStream().use { LlamaCppNativeEngine.computeSha256(it) }
+        } else {
+            ""
+        }
+        header to sha256
+    }
+
     fun deleteDownloadedModel(modelId: String): Boolean {
         val spec = defaultInomokgokoCatalog.firstOrNull { it.id.equals(modelId, ignoreCase = true) } ?: return false
         val file = File(modelsDir, spec.filename)
         val deleted = !file.exists() || file.delete()
         if (_runtimeState.value.loadedModelId.equals(modelId, ignoreCase = true)) {
-            loadModel(IcynigmaDefaults.DEFAULT_PRIMARY_MODEL)
+            unloadModel()
         } else {
             refreshCatalog()
         }
@@ -387,20 +424,24 @@ class LociLocalModelManager(private val context: Context) {
                 isInomokgokoDefault = true,
                 crewCodename = "GONE ROGUE / HF HERETIC",
                 supportsVision = false,
-                contextLength = 8192
+                contextLength = 4096,
+                identityRole = ModelIdentityRole.GENERAL,
+                estimatedBytes = 3_822_520_000L
             ),
             LociLocalModelSpec(
                 id = "inomokgoko/icynigma.ai",
-                title = "Icynigma.ai Flagship",
+                title = "Icynigma.ai [R.I] Flagship (Q4_K_M Recommended)",
                 filename = "inomokgoko-icynigma.ai-q4_k_m.gguf",
                 quantization = "Q4_K_M",
                 estimatedSizeLabel = "2.1 GB",
                 minRamMb = 3072L,
                 downloadUrl = "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf",
                 isInomokgokoDefault = true,
-                crewCodename = "THE ORACLE / CORE",
+                crewCodename = "ICYNIGMA.AI [R.I]",
                 supportsVision = false,
-                contextLength = 32768
+                contextLength = 4096,
+                identityRole = ModelIdentityRole.GENERAL,
+                estimatedBytes = 2_254_857_830L
             ),
             LociLocalModelSpec(
                 id = "inomokgoko/icynigma-ri:2.1",
@@ -412,44 +453,52 @@ class LociLocalModelManager(private val context: Context) {
                 downloadUrl = "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf",
                 isInomokgokoDefault = true,
                 crewCodename = "THE ROGUE",
-                contextLength = 32768
+                contextLength = 4096,
+                identityRole = ModelIdentityRole.GENERAL,
+                estimatedBytes = 2_254_857_830L
             ),
             LociLocalModelSpec(
                 id = "inomokgoko/icynigma-ri-coder:2.1",
-                title = "Icynigma Builder Coder 2.1",
+                title = "Icynigma.ai [R.I]: Coder 2.1",
                 filename = "inomokgoko-icynigma-ri-coder-2.1-q4_k_m.gguf",
                 quantization = "Q4_K_M",
                 estimatedSizeLabel = "2.0 GB",
                 minRamMb = 3072L,
                 downloadUrl = "https://huggingface.co/Qwen/Qwen2.5-Coder-3B-Instruct-GGUF/resolve/main/qwen2.5-coder-3b-instruct-q4_k_m.gguf",
                 isInomokgokoDefault = true,
-                crewCodename = "THE FORGE",
-                contextLength = 32768
+                crewCodename = "[R.I]: CODER",
+                contextLength = 4096,
+                identityRole = ModelIdentityRole.CODER,
+                estimatedBytes = 2_147_483_648L
             ),
             LociLocalModelSpec(
                 id = "inomokgoko/icynigma-ri-vision:2.1",
-                title = "Icynigma Vision 2.1",
+                title = "Icynigma.ai [R.I]: Vision 2.1",
                 filename = "inomokgoko-icynigma-ri-vision-2.1-q4_k_m.gguf",
                 quantization = "Q4_K_M",
                 estimatedSizeLabel = "2.8 GB",
                 minRamMb = 4096L,
                 downloadUrl = "https://huggingface.co/bartowski/google_gemma-3-4b-it-GGUF/resolve/main/google_gemma-3-4b-it-Q4_K_M.gguf",
                 isInomokgokoDefault = true,
-                crewCodename = "THE EYE",
+                crewCodename = "[R.I]: VISION",
                 supportsVision = true,
-                contextLength = 16384
+                contextLength = 4096,
+                identityRole = ModelIdentityRole.VISION,
+                estimatedBytes = 3_006_477_107L
             ),
             LociLocalModelSpec(
                 id = "inomokgoko/icynigma-ri-pulse:2.1",
-                title = "Icynigma Studio Pulse 2.1",
+                title = "Icynigma Studio Pulse 2.1 (Ultra-Light 1.5B)",
                 filename = "inomokgoko-icynigma-ri-pulse-2.1-q4_k_m.gguf",
                 quantization = "Q4_K_M",
-                estimatedSizeLabel = "1.9 GB",
-                minRamMb = 2560L,
+                estimatedSizeLabel = "1.1 GB",
+                minRamMb = 2048L,
                 downloadUrl = "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf",
                 isInomokgokoDefault = true,
                 crewCodename = "THE PULSE",
-                contextLength = 16384
+                contextLength = 4096,
+                identityRole = ModelIdentityRole.GENERAL,
+                estimatedBytes = 1_181_116_006L
             ),
             LociLocalModelSpec(
                 id = "qwen2.5:latest",
@@ -461,7 +510,9 @@ class LociLocalModelManager(private val context: Context) {
                 downloadUrl = "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf",
                 isInomokgokoDefault = false,
                 crewCodename = "FALLBACK",
-                contextLength = 16384
+                contextLength = 4096,
+                identityRole = ModelIdentityRole.GENERAL,
+                estimatedBytes = 2_254_857_830L
             )
         )
 

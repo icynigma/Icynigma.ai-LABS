@@ -81,7 +81,7 @@ export const ModelsView: React.FC<{
               AI Models & Local Server Connection
             </h2>
             <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-              Connect your local Ollama server, llama-server, or drop-in API provider.
+              Android runs embedded ARM64 llama.cpp offline without Ollama or Termux. On web, connect optional remote Ollama, llama-server, or drop-in API providers.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">

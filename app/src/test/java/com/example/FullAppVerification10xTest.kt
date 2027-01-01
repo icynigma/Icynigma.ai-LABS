@@ -523,9 +523,10 @@ class FullAppVerification10xTest {
             }
         }
         composeRule.waitForIdle()
+        val listMatcher = hasScrollToNodeAction()
+        composeRule.onNode(listMatcher).performScrollToNode(hasTestTag("scan_ollama_button"))
         composeRule.onNodeWithTag("scan_ollama_button").performClick()
 
-        val listMatcher = hasScrollToNodeAction()
         composeRule.onNode(listMatcher).performScrollToNode(hasTestTag("force_offline_switch"))
         composeRule.onNodeWithTag("force_offline_switch").performClick()
 
