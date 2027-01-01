@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Cpu,
   Database,
@@ -44,6 +44,7 @@ import { ChatView, LiveView } from "./components/ChatAndLiveViews";
 import { MemoryView, ModelsView, SettingsView } from "./components/ModelsMemorySettingsViews";
 import { TerminalView } from "./components/TerminalView";
 import { WorkflowBuilderView } from "./components/WorkflowBuilderView";
+import { LoginView } from "./components/LoginView";
 
 const PREFS_KEY = "icynigma_web_preferences_v2";
 
@@ -78,6 +79,8 @@ export const App: React.FC = () => {
   const [lastExportStatus, setLastExportStatus] = useState<string | null>(null);
 
   const activeHandle = prefs.activeAccountHandle || "guest";
+  const activeHandleRef = useRef(activeHandle);
+  activeHandleRef.current = activeHandle;
   const activeCustomPersona = useMemo(
     () => prefs.customCrewPersonas.find((p) => p.id === prefs.activeCustomPersonaId),
     [prefs.customCrewPersonas, prefs.activeCustomPersonaId]
@@ -92,11 +95,16 @@ export const App: React.FC = () => {
       coreStore.getAllSessionMemories(owner),
       coreStore.getMcpConnectors()
     ]);
+    if (owner !== activeHandleRef.current) return;
+
     setThreads(t);
     const chosenThreadId =
       threadIdOverride ?? (t.some((x) => x.id === activeThreadId) ? activeThreadId : t[0]?.id ?? 1);
+    const loadedMessages = await coreStore.getMessages(chosenThreadId);
+    if (owner !== activeHandleRef.current) return;
+
     setActiveThreadId(chosenThreadId);
-    setMessages(await coreStore.getMessages(chosenThreadId));
+    setMessages(loadedMessages);
     setFacts(f);
     setSessions(s);
     setConnectors(mc);
@@ -141,6 +149,13 @@ export const App: React.FC = () => {
   useEffect(() => subscribeBrowserVoices(setAvailableVoices), []);
 
   const updatePrefs = (patch: Partial<AppPreferences>) => {
+    if (patch.activeAccountHandle !== undefined && patch.activeAccountHandle !== activeHandleRef.current) {
+      setThreads([]);
+      setActiveThreadId(1);
+      setMessages([]);
+      setFacts([]);
+      setSessions([]);
+    }
     setPrefs((prev) => ({ ...prev, ...patch }));
   };
 
@@ -310,36 +325,38 @@ export const App: React.FC = () => {
   return (
     <div className="icynigma-backdrop h-[100dvh] w-full flex flex-col md:flex-row overflow-hidden safe-x">
       {/* Desktop Navigation Rail */}
-      <aside
-        className="hidden md:flex flex-col items-center py-5 px-2.5 gap-3 border-r z-20 safe-top safe-bottom"
-        style={{ background: "var(--surface)", borderColor: "var(--border)" }}
-      >
-        <div
-          className="w-10 h-10 rounded-xl flex items-center justify-center font-bold text-xs tracking-wider mb-2"
-          style={{ background: "var(--primary)", color: "var(--primary-fg)" }}
+      {route !== "login" && (
+        <aside
+          className="hidden md:flex flex-col items-center py-5 px-2.5 gap-3 border-r z-20 safe-top safe-bottom"
+          style={{ background: "var(--surface)", borderColor: "var(--border)" }}
         >
-          IA
-        </div>
-        {navItems.map((item) => {
-          const active = route === item.route;
-          return (
-            <button
-              key={item.route}
-              type="button"
-              onClick={() => navigateTo(item.route)}
-              className="w-16 py-2.5 rounded-2xl flex flex-col items-center gap-1 transition-all min-h-[56px]"
-              style={{
-                background: active ? "var(--surface-elevated)" : "transparent",
-                color: active ? "var(--primary)" : "var(--text-secondary)",
-                border: active ? "1px solid var(--border-bright)" : "1px solid transparent"
-              }}
-            >
-              {item.icon}
-              <span className="text-[11px] font-semibold">{item.label}</span>
-            </button>
-          );
-        })}
-      </aside>
+          <div
+            className="w-10 h-10 rounded-xl flex items-center justify-center font-bold text-xs tracking-wider mb-2"
+            style={{ background: "var(--primary)", color: "var(--primary-fg)" }}
+          >
+            IA
+          </div>
+          {navItems.map((item) => {
+            const active = route === item.route;
+            return (
+              <button
+                key={item.route}
+                type="button"
+                onClick={() => navigateTo(item.route)}
+                className="w-16 py-2.5 rounded-2xl flex flex-col items-center gap-1 transition-all min-h-[56px]"
+                style={{
+                  background: active ? "var(--surface-elevated)" : "transparent",
+                  color: active ? "var(--primary)" : "var(--text-secondary)",
+                  border: active ? "1px solid var(--border-bright)" : "1px solid transparent"
+                }}
+              >
+                {item.icon}
+                <span className="text-[11px] font-semibold">{item.label}</span>
+              </button>
+            );
+          })}
+        </aside>
+      )}
 
       {/* Main Content Area */}
       <main className="flex-1 min-h-0 overflow-hidden">
@@ -574,6 +591,17 @@ export const App: React.FC = () => {
             threadsCount={threads.length}
             memoriesCount={facts.length + sessions.length}
             lastExportStatus={lastExportStatus}
+          />
+        )}
+
+        {route === "login" && (
+          <LoginView
+            currentHandle={activeHandle}
+            onActivateProfile={(handle) => {
+              updatePrefs({ activeAccountHandle: handle });
+              navigateTo("chat");
+            }}
+            onContinue={() => navigateTo("chat")}
           />
         )}
 

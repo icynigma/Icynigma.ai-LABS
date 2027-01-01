@@ -4,6 +4,7 @@ export type NavRoute =
   | "models"
   | "memory"
   | "settings"
+  | "login"
   | "terminal"
   | "workflows";
 
