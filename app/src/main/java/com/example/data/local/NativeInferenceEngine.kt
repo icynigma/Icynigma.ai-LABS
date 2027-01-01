@@ -16,10 +16,13 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.onSubscription
+import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -281,71 +284,108 @@ class LlamaCppNativeEngine(
 
         val prompt = formatChatMlPrompt(turns)
         val startMs = System.currentTimeMillis()
-        var emittedTokens = 0
         _status.update { it.copy(isGenerating = true, lastError = null) }
 
-        val collectorJob = scope.launch {
-            runCatching {
-                instance.predict(
-                    prompt = prompt,
-                    partialCompletion = true
-                )
-            }.onFailure { err ->
-                llmEvents.tryEmit(LlamaHelper.LLMEvent.Error(err.message ?: "Native prediction failed"))
-            }
-        }
-
+        var predictJob: kotlinx.coroutines.Job? = null
         try {
-            llmEvents.collect { event ->
-                when (event) {
-                    is LlamaHelper.LLMEvent.Ongoing -> {
-                        emittedTokens = event.tokenCount
-                        if (event.word.isNotEmpty()) {
-                            emit(event.word)
-                        }
-                        if (emittedTokens >= maxPredictTokens) {
-                            stopGeneration()
-                            return@collect
-                        }
-                    }
-                    is LlamaHelper.LLMEvent.Done -> {
-                        val elapsedMs = (event.duration.takeIf { it > 0L }
-                            ?: (System.currentTimeMillis() - startMs)).coerceAtLeast(1L)
-                        val count = event.tokenCount.takeIf { it > 0 } ?: emittedTokens
-                        val tps = (count.toFloat() / (elapsedMs / 1000f)).coerceAtLeast(0f)
-                        _status.update {
-                            it.copy(
-                                isGenerating = false,
-                                lastTokensPerSecond = tps,
-                                lastDurationMs = elapsedMs,
-                                detailMessage = "Local inference complete • %.1f tok/s".format(tps)
+            collectLlamaStreamEvents(
+                events = llmEvents,
+                maxPredictTokens = maxPredictTokens,
+                onTriggerPredict = {
+                    predictJob = scope.launch {
+                        runCatching {
+                            instance.predict(
+                                prompt = prompt,
+                                partialCompletion = true
+                            )
+                        }.onFailure { err ->
+                            llmEvents.tryEmit(
+                                LlamaHelper.LLMEvent.Error(err.message ?: "Native prediction failed")
                             )
                         }
-                        return@collect
                     }
-                    is LlamaHelper.LLMEvent.Error -> {
-                        _status.update {
-                            it.copy(
-                                isGenerating = false,
-                                lastError = event.message,
-                                detailMessage = "Native error: ${event.message}"
-                            )
-                        }
-                        throw IllegalStateException(event.message)
+                },
+                onStopRequested = { stopGeneration() },
+                onDone = { tokenCount, durationMs ->
+                    val elapsedMs = (durationMs.takeIf { it > 0L }
+                        ?: (System.currentTimeMillis() - startMs)).coerceAtLeast(1L)
+                    val tps = (tokenCount.toFloat() / (elapsedMs / 1000f)).coerceAtLeast(0f)
+                    _status.update {
+                        it.copy(
+                            isGenerating = false,
+                            lastTokensPerSecond = tps,
+                            lastDurationMs = elapsedMs,
+                            detailMessage = "Local inference complete • %.1f tok/s".format(tps)
+                        )
                     }
-                    else -> Unit
+                },
+                onError = { message ->
+                    _status.update {
+                        it.copy(
+                            isGenerating = false,
+                            lastError = message,
+                            detailMessage = "Native error: $message"
+                        )
+                    }
                 }
+            ).collect { token ->
+                emit(token)
             }
         } catch (e: CancellationException) {
             stopGeneration()
             throw e
         } finally {
-            collectorJob.cancel()
+            predictJob?.cancel()
             _status.update { it.copy(isGenerating = false) }
         }
     }.flowOn(Dispatchers.IO)
 
     companion object {
+        /**
+         * Subscribes to LlamaHelper events BEFORE triggering prediction and terminates
+         * deterministically on Done, Error, or maxPredictTokens (fixing SharedFlow hang).
+         */
+        fun collectLlamaStreamEvents(
+            events: SharedFlow<LlamaHelper.LLMEvent>,
+            maxPredictTokens: Int,
+            onTriggerPredict: () -> Unit,
+            onStopRequested: () -> Unit = {},
+            onDone: (tokenCount: Int, durationMs: Long) -> Unit = { _, _ -> },
+            onError: (String) -> Unit = {}
+        ): Flow<String> = flow {
+            var emittedTokens = 0
+            events
+                .onSubscription { onTriggerPredict() }
+                .transformWhile { event ->
+                    when (event) {
+                        is LlamaHelper.LLMEvent.Ongoing -> {
+                            emittedTokens = event.tokenCount.coerceAtLeast(emittedTokens + 1)
+                            if (event.word.isNotEmpty()) {
+                                emit(event.word)
+                            }
+                            if (emittedTokens >= maxPredictTokens) {
+                                onStopRequested()
+                                onDone(emittedTokens, 0L)
+                                false
+                            } else {
+                                true
+                            }
+                        }
+                        is LlamaHelper.LLMEvent.Done -> {
+                            val count = event.tokenCount.takeIf { it > 0 } ?: emittedTokens
+                            onDone(count, event.duration)
+                            false
+                        }
+                        is LlamaHelper.LLMEvent.Error -> {
+                            onError(event.message)
+                            throw IllegalStateException(event.message)
+                        }
+                        else -> true
+                    }
+                }
+                .collect { emit(it) }
+        }
+
         /**
          * Formats conversation turns into ChatML suitable for Qwen2.5, Qwen3.5,
          * DeepSeek-V4-Pro Heretic, and Gone Rogue GGUF models.

@@ -1,6 +1,7 @@
 package com.example.terminal
 
 import android.content.Context
+import android.os.Build
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -263,9 +264,9 @@ class LinuxTerminalEngine(context: Context) {
             outThread.start()
             errThread.start()
 
-            val finished = process.waitFor(15, TimeUnit.SECONDS)
+            val finished = waitForProcessCompat(process, 15_000L)
             if (!finished) {
-                process.destroyForcibly()
+                destroyProcessCompat(process)
                 outThread.join(500)
                 errThread.join(500)
                 appendLines(stdoutLines + stderrLines + listOf(newLine("Timed out after 15s (use daemon starter for long-running servers).", isError = true)))
@@ -358,8 +359,8 @@ class LinuxTerminalEngine(context: Context) {
         if (existing != null) {
             runCatching {
                 existing.destroy()
-                if (!existing.waitFor(500, TimeUnit.MILLISECONDS)) {
-                    existing.destroyForcibly()
+                if (!waitForProcessCompat(existing, 500L)) {
+                    destroyProcessCompat(existing)
                 }
             }
             if (!quiet) {
@@ -464,6 +465,30 @@ class LinuxTerminalEngine(context: Context) {
                     true
                 }
             }.getOrDefault(false)
+        }
+        private fun waitForProcessCompat(process: Process, timeoutMs: Long): Boolean {
+            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                process.waitFor(timeoutMs, TimeUnit.MILLISECONDS)
+            } else {
+                val deadline = System.currentTimeMillis() + timeoutMs
+                while (System.currentTimeMillis() < deadline) {
+                    try {
+                        process.exitValue()
+                        return true
+                    } catch (_: IllegalThreadStateException) {
+                        Thread.sleep(50L)
+                    }
+                }
+                false
+            }
+        }
+
+        private fun destroyProcessCompat(process: Process) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                process.destroyForcibly()
+            } else {
+                process.destroy()
+            }
         }
     }
 }

@@ -2274,6 +2274,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 meta.first.contains("vision", ignoreCase = true) || meta.first.contains("llava", ignoreCase = true) -> ModelIdentityRole.VISION
                 else -> ModelIdentityRole.GENERAL
             }
+            val fileSizeBytes = withContext(Dispatchers.IO) {
+                runCatching {
+                    cr.openFileDescriptor(uri, "r")?.use { it.statSize.coerceAtLeast(0L) } ?: 0L
+                }.getOrDefault(0L)
+            }
             val verifiedNote = "GGUF v${header.version} (${header.tensorCount} tensors)"
             val entity = GgufModelEntity(
                 name = meta.first,
@@ -2285,6 +2290,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 sha256 = sha,
                 ggufVersion = header.version,
                 tensorCount = header.tensorCount,
+                fileSizeBytes = fileSizeBytes,
                 isVerified = true
             )
             val insertedId = repository.addGgufModel(entity)
@@ -2306,7 +2312,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteGguf(id: Long) {
-        viewModelScope.launch { repository.deleteGguf(id) }
+        viewModelScope.launch {
+            val target = uiState.value.ggufModels.firstOrNull { it.id == id }
+            if (target != null && nativeEngine.status.value.loadedModelId == target.name) {
+                nativeEngine.unloadModel()
+            }
+            repository.deleteGguf(id)
+        }
     }
 
     // Personal Per-User Memory CRUD

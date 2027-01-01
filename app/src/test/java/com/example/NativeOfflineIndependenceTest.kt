@@ -36,12 +36,15 @@ import com.example.ui.AppUiState
 import com.example.ui.screens.ModelsScreen
 import com.example.ui.theme.IcynigmaTheme
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.nehuatl.llamacpp.LlamaHelper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -156,6 +159,90 @@ class NativeOfflineIndependenceTest {
         assertTrue(resources.cpuCores >= 2)
         assertTrue(resources.totalRamMb > 0L)
         assertTrue(resources.recommendedQuant.isNotBlank())
+    }
+
+    @Test
+    fun collectLlamaStreamEvents_subscribesFirstAndTerminatesOnDone() = runBlocking {
+        val events = MutableSharedFlow<LlamaHelper.LLMEvent>(extraBufferCapacity = 16)
+        var doneCount = 0
+        var doneDuration = 0L
+        var triggered = false
+
+        val tokens = withTimeout(1_000L) {
+            LlamaCppNativeEngine.collectLlamaStreamEvents(
+                events = events,
+                maxPredictTokens = 64,
+                onTriggerPredict = {
+                    triggered = true
+                    // Emit synchronously inside trigger to prove subscription happened BEFORE predict()
+                    events.tryEmit(LlamaHelper.LLMEvent.Started("hi"))
+                    events.tryEmit(LlamaHelper.LLMEvent.Ongoing("Hello ", 1))
+                    events.tryEmit(LlamaHelper.LLMEvent.Ongoing("Ice.", 2))
+                    events.tryEmit(LlamaHelper.LLMEvent.Done("Hello Ice.", 2, 250L))
+                },
+                onDone = { count, dur ->
+                    doneCount = count
+                    doneDuration = dur
+                }
+            ).toList()
+        }
+
+        assertTrue(triggered)
+        assertEquals(listOf("Hello ", "Ice."), tokens)
+        assertEquals(2, doneCount)
+        assertEquals(250L, doneDuration)
+    }
+
+    @Test
+    fun collectLlamaStreamEvents_stopsAndTerminatesAtMaxPredictTokens() = runBlocking {
+        val events = MutableSharedFlow<LlamaHelper.LLMEvent>(extraBufferCapacity = 16)
+        var stopCalled = false
+        var doneCount = 0
+
+        val tokens = withTimeout(1_000L) {
+            LlamaCppNativeEngine.collectLlamaStreamEvents(
+                events = events,
+                maxPredictTokens = 2,
+                onTriggerPredict = {
+                    events.tryEmit(LlamaHelper.LLMEvent.Ongoing("one ", 1))
+                    events.tryEmit(LlamaHelper.LLMEvent.Ongoing("two ", 2))
+                    events.tryEmit(LlamaHelper.LLMEvent.Ongoing("three ", 3))
+                    events.tryEmit(LlamaHelper.LLMEvent.Done("one two three ", 3, 100L))
+                },
+                onStopRequested = { stopCalled = true },
+                onDone = { count, _ -> doneCount = count }
+            ).toList()
+        }
+
+        assertEquals(listOf("one ", "two "), tokens)
+        assertTrue(stopCalled)
+        assertEquals(2, doneCount)
+    }
+
+    @Test
+    fun collectLlamaStreamEvents_propagatesErrorWithoutHanging() = runBlocking {
+        val events = MutableSharedFlow<LlamaHelper.LLMEvent>(extraBufferCapacity = 16)
+        var capturedError: String? = null
+        var threw = false
+
+        try {
+            withTimeout(1_000L) {
+                LlamaCppNativeEngine.collectLlamaStreamEvents(
+                    events = events,
+                    maxPredictTokens = 64,
+                    onTriggerPredict = {
+                        events.tryEmit(LlamaHelper.LLMEvent.Error("Native OOM allocating KV cache"))
+                    },
+                    onError = { capturedError = it }
+                ).toList()
+            }
+        } catch (e: IllegalStateException) {
+            threw = true
+            assertEquals("Native OOM allocating KV cache", e.message)
+        }
+
+        assertTrue(threw)
+        assertEquals("Native OOM allocating KV cache", capturedError)
     }
 
     @Test
