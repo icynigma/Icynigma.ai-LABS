@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import {
   Activity,
+  LogIn,
   CheckCircle2,
   Cpu,
   Database,
@@ -507,6 +508,15 @@ export const SettingsView: React.FC<{
                 style={{ background: "var(--surface-elevated)", borderColor: "var(--border-bright)", color: "var(--primary)" }}
               >
                 <Network className="w-3.5 h-3.5" /> Workflows
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenSideModule("login")}
+                className="px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 min-h-[44px] border"
+                style={{ background: "var(--surface-elevated)", borderColor: "var(--border-bright)", color: "var(--primary)" }}
+                data-testid="open-login-portal"
+              >
+                <LogIn className="w-3.5 h-3.5" /> Account
               </button>
               <button
                 type="button"

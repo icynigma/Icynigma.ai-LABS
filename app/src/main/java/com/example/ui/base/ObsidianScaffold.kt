@@ -67,6 +67,7 @@ fun ObsidianShellScaffold(
     currentRoute: String,
     onNavigate: (String) -> Unit,
     modifier: Modifier = Modifier,
+    showNavigation: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val glassTokens = LocalIcynigmaGlassTokens.current
@@ -110,7 +111,7 @@ fun ObsidianShellScaffold(
             containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets.safeDrawing,
             bottomBar = {
-                if (!useNavigationRail) {
+                if (showNavigation && !useNavigationRail) {
                     NavigationBar(
                         containerColor = glassTokens.panelContainerColor.copy(alpha = 0.95f),
                         modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars)
@@ -166,7 +167,7 @@ fun ObsidianShellScaffold(
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
-                if (useNavigationRail) {
+                if (showNavigation && useNavigationRail) {
                     NavigationRail(
                         containerColor = glassTokens.panelContainerColor.copy(alpha = 0.95f),
                         header = {

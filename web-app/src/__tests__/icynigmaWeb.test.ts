@@ -14,6 +14,7 @@ import {
   THEME_PRESETS,
   UNIVERSAL_API_PROVIDERS
 } from "../types/models";
+import { normalizeLocalProfileHandle } from "../components/LoginView";
 import {
   clampTtsPitch,
   clampTtsRate,
@@ -33,6 +34,12 @@ import {
 } from "../services/workflowEngine";
 
 describe("Icynigma.ai Web Edition — Companion, Universal API Hub & Clean-Slate Memory", () => {
+  it("normalizes local profile names and rejects blank or oversized handles", () => {
+    expect(normalizeLocalProfileHandle("  Alex Rivera ")).toBe("alex rivera");
+    expect(normalizeLocalProfileHandle("")).toBeNull();
+    expect(normalizeLocalProfileHandle("a".repeat(49))).toBeNull();
+  });
+
   it("isolates personal memory per account handle and starts with a clean slate", async () => {
     const suffix = `${Date.now()}_${Math.random()}`;
     const core = new IcynigmaCoreStore(`core_test_${suffix}`);

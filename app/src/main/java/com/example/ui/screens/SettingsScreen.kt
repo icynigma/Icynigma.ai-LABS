@@ -108,7 +108,6 @@ import com.example.ui.components.subtleNeonGlow
 import com.example.firebase.GoogleAuthManager
 import com.example.ui.theme.LocalIcynigmaGlassTokens
 import com.example.voice.TtsPlaybackState
-import com.google.firebase.auth.FirebaseUser
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -173,16 +172,14 @@ fun SettingsScreen(
     onOpenWorkflows: () -> Unit = {},
     onSetDeveloperUnlocked: (Boolean) -> Unit = {},
     onToggleHackerTheme: (Boolean) -> Unit = {},
-    onGoogleAuthSuccess: (FirebaseUser) -> Unit = {},
-    onGoogleAuthError: (String) -> Unit = {},
     onGoogleSignedOut: () -> Unit = {},
+    onOpenLogin: () -> Unit = {},
     onSyncFirebaseCloud: () -> Unit = {},
     onRestoreFirebaseCloud: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var isGoogleSigningIn by remember { mutableStateOf(false) }
     val glassTokens = LocalIcynigmaGlassTokens.current
     val primaryColor = MaterialTheme.colorScheme.primary
     val onPrimaryColor = MaterialTheme.colorScheme.onPrimary
@@ -419,6 +416,12 @@ fun SettingsScreen(
                                     color = onSurfaceVariantColor,
                                     modifier = Modifier.weight(1f)
                                 )
+                                TextButton(
+                                    onClick = onOpenLogin,
+                                    modifier = Modifier.testTag("open_login_page_button")
+                                ) {
+                                    Text("Account")
+                                }
                             }
 
                             if (state.isCloudSignedIn) {
@@ -481,25 +484,7 @@ fun SettingsScreen(
                                 }
                             } else {
                                 Button(
-                                    onClick = {
-                                        isGoogleSigningIn = true
-                                        GoogleAuthManager.launchInteractiveGoogleSignIn(
-                                            context = context,
-                                            scope = scope,
-                                            onAuthSuccess = { user ->
-                                                isGoogleSigningIn = false
-                                                onGoogleAuthSuccess(user)
-                                            },
-                                            onAuthError = { msg ->
-                                                isGoogleSigningIn = false
-                                                onGoogleAuthError(msg)
-                                            },
-                                            onAuthCancelled = {
-                                                isGoogleSigningIn = false
-                                            }
-                                        )
-                                    },
-                                    enabled = !isGoogleSigningIn,
+                                    onClick = onOpenLogin,
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = primaryColor,
                                         contentColor = onPrimaryColor
@@ -509,20 +494,9 @@ fun SettingsScreen(
                                         .height(48.dp)
                                         .testTag("google_sign_in_button")
                                 ) {
-                                    if (isGoogleSigningIn) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(18.dp),
-                                            color = onPrimaryColor,
-                                            strokeWidth = 2.dp
-                                        )
-                                    } else {
-                                        Icon(Icons.Default.Security, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    }
+                                    Icon(Icons.Default.Security, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        text = if (isGoogleSigningIn) "Connecting..." else "Sign in with Google",
-                                        fontWeight = FontWeight.SemiBold
-                                    )
+                                    Text("Explore sign-in options", fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }

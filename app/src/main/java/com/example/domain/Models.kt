@@ -13,6 +13,7 @@ object NavRoutes {
     const val MODELS = "models"
     const val MEMORY = "memory"
     const val SETTINGS = "settings"
+    const val LOGIN = "login"
     const val TERMINAL = "terminal"
     const val WORKFLOWS = "workflows"
 }

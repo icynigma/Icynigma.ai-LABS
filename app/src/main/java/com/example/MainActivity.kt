@@ -43,6 +43,7 @@ import com.example.ui.components.FaceEvolutionSheet
 import com.example.ui.components.ImeAuthSheet
 import com.example.ui.screens.ChatScreen
 import com.example.ui.screens.LiveScreen
+import com.example.ui.screens.LoginScreen
 import com.example.ui.screens.MemoryScreen
 import com.example.ui.screens.ModelsScreen
 import com.example.ui.screens.SettingsScreen
@@ -203,7 +204,8 @@ fun IcynigmaAppShell(
     ObsidianShellScaffold(
         destinations = destinations,
         currentRoute = currentRoute,
-        onNavigate = ::navigateTo
+        onNavigate = ::navigateTo,
+        showNavigation = currentRoute != NavRoutes.LOGIN
     ) {
         NavHost(
             navController = navController,
@@ -370,11 +372,21 @@ fun IcynigmaAppShell(
                     onOpenWorkflows = { viewModel.openWorkflows() },
                     onSetDeveloperUnlocked = viewModel::setDeveloperUnlocked,
                     onToggleHackerTheme = viewModel::setHackerThemeEnabled,
+                    onGoogleSignedOut = viewModel::onGoogleSignedOut,
+                    onOpenLogin = { navigateTo(NavRoutes.LOGIN) },
+                    onSyncFirebaseCloud = viewModel::syncAllToFirebaseCloud,
+                    onRestoreFirebaseCloud = viewModel::restoreFromFirebaseCloud
+                )
+            }
+
+            composable(NavRoutes.LOGIN) {
+                LoginScreen(
+                    state = state,
                     onGoogleAuthSuccess = viewModel::onGoogleAuthSuccess,
                     onGoogleAuthError = viewModel::onGoogleAuthError,
                     onGoogleSignedOut = viewModel::onGoogleSignedOut,
-                    onSyncFirebaseCloud = viewModel::syncAllToFirebaseCloud,
-                    onRestoreFirebaseCloud = viewModel::restoreFromFirebaseCloud
+                    onOpenLocalProfile = viewModel::openImeAuthSheet,
+                    onContinue = { navigateTo(NavRoutes.CHAT) }
                 )
             }
 

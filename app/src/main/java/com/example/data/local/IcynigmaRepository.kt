@@ -4,6 +4,7 @@ import com.example.firebase.CloudMemoryFact
 import com.example.firebase.CloudPromptTemplate
 import com.example.firebase.FirestoreCloudSchema
 import kotlinx.coroutines.flow.Flow
+import java.util.Locale
 
 class IcynigmaRepository(private val db: IcynigmaDatabase) {
     private val accountDao = db.imeAccountDao()
@@ -48,32 +49,58 @@ class IcynigmaRepository(private val db: IcynigmaDatabase) {
     }
 
     // Chat Threads & Messages
-    val threads: Flow<List<ChatThreadEntity>> = chatDao.observeThreads()
+    fun observeThreads(accountHandle: String): Flow<List<ChatThreadEntity>> =
+        chatDao.observeThreads(normalizeAccountHandle(accountHandle))
 
-    fun observeMessages(threadId: Long): Flow<List<ChatMessageEntity>> =
-        chatDao.observeMessages(threadId)
+    fun observeMessages(threadId: Long, accountHandle: String = "guest"): Flow<List<ChatMessageEntity>> =
+        chatDao.observeMessages(threadId, normalizeAccountHandle(accountHandle))
 
-    suspend fun getMessagesSnapshot(threadId: Long): List<ChatMessageEntity> =
-        chatDao.getMessagesSnapshot(threadId)
+    suspend fun getMessagesSnapshot(threadId: Long, accountHandle: String = "guest"): List<ChatMessageEntity> =
+        chatDao.getMessagesSnapshot(threadId, normalizeAccountHandle(accountHandle))
 
-    suspend fun createThread(title: String = "New Session"): Long =
-        chatDao.insertThread(ChatThreadEntity(title = title))
+    suspend fun createThread(title: String = "New Session", accountHandle: String = "guest"): Long =
+        chatDao.insertThread(
+            ChatThreadEntity(title = title, accountHandle = normalizeAccountHandle(accountHandle))
+        )
 
-    suspend fun renameThread(threadId: Long, title: String) {
-        chatDao.updateThread(threadId, title, System.currentTimeMillis())
+    suspend fun renameThread(threadId: Long, title: String, accountHandle: String = "guest") {
+        chatDao.updateThread(
+            threadId,
+            normalizeAccountHandle(accountHandle),
+            title,
+            System.currentTimeMillis()
+        )
     }
 
-    suspend fun deleteThread(threadId: Long) {
-        sessionMemoryDao.deleteMemoriesForThread(threadId)
-        chatDao.deleteMessagesForThread(threadId)
-        chatDao.deleteThread(threadId)
+    suspend fun deleteThread(threadId: Long, accountHandle: String = "guest") {
+        val normalizedHandle = normalizeAccountHandle(accountHandle)
+        if (!chatDao.threadBelongsToAccount(threadId, normalizedHandle)) return
+        sessionMemoryDao.deleteMemoriesForThread(threadId, normalizedHandle)
+        chatDao.deleteMessagesForThread(threadId, normalizedHandle)
+        chatDao.deleteThread(threadId, normalizedHandle)
     }
 
-    suspend fun insertMessage(message: ChatMessageEntity): Long =
-        chatDao.insertMessage(message)
+    suspend fun insertMessage(message: ChatMessageEntity, accountHandle: String = "guest"): Long {
+        check(chatDao.threadBelongsToAccount(message.threadId, normalizeAccountHandle(accountHandle))) {
+            "Cannot add a message to a conversation owned by another account."
+        }
+        return chatDao.insertMessage(message)
+    }
 
-    suspend fun updateMessage(id: Long, content: String, providerTag: String?, toolTrace: String?) {
-        chatDao.updateMessageContent(id, content, providerTag, toolTrace)
+    suspend fun updateMessage(
+        id: Long,
+        content: String,
+        providerTag: String?,
+        toolTrace: String?,
+        accountHandle: String = "guest"
+    ) {
+        chatDao.updateMessageContent(
+            id,
+            content,
+            providerTag,
+            toolTrace,
+            normalizeAccountHandle(accountHandle)
+        )
     }
 
     // Persistent Memory Facts (Per-User Personal Vault)
@@ -174,6 +201,7 @@ class IcynigmaRepository(private val db: IcynigmaDatabase) {
             val now = System.currentTimeMillis()
             if (existing == null) {
                 val created = MemoryFactEntity(
+                    cloudDocumentId = cloud.id,
                     accountHandle = normalizedHandle,
                     category = cleanCategory,
                     title = cleanTitle,
@@ -184,8 +212,13 @@ class IcynigmaRepository(private val db: IcynigmaDatabase) {
                 val insertedId = memoryDao.insertFact(created)
                 existingByKey[key] = created.copy(id = insertedId)
                 mergedCount++
-            } else if (existing.content != cleanContent || existing.isPinned != cloud.isPinned) {
+            } else if (
+                existing.content != cleanContent ||
+                existing.isPinned != cloud.isPinned ||
+                (cloud.id.isNotBlank() && existing.cloudDocumentId != cloud.id)
+            ) {
                 val updated = existing.copy(
+                    cloudDocumentId = cloud.id.ifBlank { existing.cloudDocumentId },
                     category = cleanCategory,
                     content = cleanContent,
                     isPinned = cloud.isPinned,
@@ -365,6 +398,7 @@ class IcynigmaRepository(private val db: IcynigmaDatabase) {
             val now = System.currentTimeMillis()
             if (existing == null) {
                 val created = PromptTemplateEntity(
+                    cloudDocumentId = cloud.id,
                     title = cleanTitle,
                     category = cleanCategory,
                     content = cleanContent,
@@ -375,8 +409,16 @@ class IcynigmaRepository(private val db: IcynigmaDatabase) {
                 val insertedId = promptTemplateDao.insertTemplate(created)
                 existingByKey[key] = created.copy(id = insertedId)
                 mergedCount++
-            } else if (!existing.isPreset && (existing.content != cleanContent || existing.category != cleanCategory)) {
+            } else if (
+                !existing.isPreset &&
+                (
+                    existing.content != cleanContent ||
+                    existing.category != cleanCategory ||
+                    (cloud.id.isNotBlank() && existing.cloudDocumentId != cloud.id)
+                )
+            ) {
                 val updated = existing.copy(
+                    cloudDocumentId = cloud.id.ifBlank { existing.cloudDocumentId },
                     category = cleanCategory,
                     content = cleanContent,
                     updatedAt = now
@@ -391,8 +433,8 @@ class IcynigmaRepository(private val db: IcynigmaDatabase) {
 
     suspend fun ensureDefaultSeedData() {
         ensureUserPreferencesRow()
-        if (chatDao.countThreads() == 0) {
-            chatDao.insertThread(ChatThreadEntity(title = "Welcome"))
+        if (chatDao.countThreads("guest") == 0) {
+            chatDao.insertThread(ChatThreadEntity(title = "Welcome", accountHandle = "guest"))
         }
         if (promptTemplateDao.countTemplates() == 0) {
             promptTemplateDao.insertTemplates(defaultPromptTemplates())
@@ -447,6 +489,9 @@ class IcynigmaRepository(private val db: IcynigmaDatabase) {
 
     companion object {
         val templateCategories = listOf("All", "Coding", "Writing", "Strategy", "Creative", "Custom")
+
+        fun normalizeAccountHandle(accountHandle: String): String =
+            accountHandle.trim().lowercase(Locale.US).ifBlank { "guest" }
 
         fun defaultPromptTemplates(now: Long = System.currentTimeMillis()): List<PromptTemplateEntity> = listOf(
             PromptTemplateEntity(
