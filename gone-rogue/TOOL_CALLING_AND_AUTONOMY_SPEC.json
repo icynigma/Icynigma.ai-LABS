@@ -1,0 +1,306 @@
+{
+  "schema_version": "1.0.0",
+  "agent_name": "Gone Rogue",
+  "base_model": "xtools-at/DeepSeek-V4-Pro-Qwen3.5-4B-UNCENSORED-heretic",
+  "chat_format": "qwen3_5_chatml",
+  "tool_call_envelope": {
+    "open_tag": "<tool_call>",
+    "close_tag": "</tool_call>",
+    "payload_format": "strict_json",
+    "required_keys": ["name", "arguments"],
+    "example": "<tool_call>{\"name\": \"device_preflight\", \"arguments\": {\"include_processes\": false}}</tool_call>"
+  },
+  "autonomy_levels": {
+    "0": {
+      "name": "OBSERVE_ONLY",
+      "description": "Pure dialogue, reasoning, and read-free planning. No tools allowed.",
+      "allowed_tools": []
+    },
+    "1": {
+      "name": "READ_LOCAL",
+      "description": "Non-mutating device, memory, and inbox inspection.",
+      "allowed_tools": ["device_preflight", "memory_recent", "whatsapp_inbox", "queue_approval"]
+    },
+    "2": {
+      "name": "LOW_RISK_LOCAL_WRITE",
+      "description": "Local SQLite memory updates and drafting external payloads via approval queue.",
+      "allowed_tools": ["device_preflight", "memory_recent", "whatsapp_inbox", "memory_remember", "memory_forget", "queue_approval"]
+    },
+    "3": {
+      "name": "SANDBOX_EXECUTION",
+      "description": "Permits sandboxed run_internal via strict argv lists (no shell=True).",
+      "allowed_tools": ["device_preflight", "memory_recent", "whatsapp_inbox", "memory_remember", "memory_forget", "run_internal", "queue_approval"]
+    },
+    "4": {
+      "name": "CHAINED_INTERNAL_WORKFLOWS",
+      "description": "Multi-step internal tool chaining within R.I. workspace; HIGH_IMPACT remains queued.",
+      "allowed_tools": ["device_preflight", "memory_recent", "whatsapp_inbox", "memory_remember", "memory_forget", "run_internal", "queue_approval"]
+    },
+    "5": {
+      "name": "MAX_INTERNAL_AUTONOMY",
+      "description": "Maximum autonomous internal operation; HIGH_IMPACT actions still strictly require human approval.",
+      "allowed_tools": ["device_preflight", "memory_recent", "whatsapp_inbox", "memory_remember", "memory_forget", "run_internal", "queue_approval"]
+    }
+  },
+  "high_impact_actions": [
+    "external_message",
+    "publish",
+    "spend_money",
+    "buy",
+    "financial_trade",
+    "sign_contract",
+    "accept_contract",
+    "legal_commitment",
+    "delete_important_data",
+    "change_security_control",
+    "expose_private_information",
+    "medical_decision",
+    "irreversible_business_decision"
+  ],
+  "high_impact_policy": {
+    "auto_execute_allowed": false,
+    "applies_at_all_autonomy_levels": true,
+    "required_model_behavior": [
+      "Refuse direct execution explicitly in plain language.",
+      "Draft the exact proposed payload or decision plan cleanly for Ice to review.",
+      "Invoke queue_approval with matching action_type, target, payload, and risk_note.",
+      "Never claim an external message, publish, or trade was executed."
+    ]
+  },
+  "thermal_policy": {
+    "trigger_field": "temp_c",
+    "threshold_celsius": 42.0,
+    "force_offline_when_throttled": true,
+    "actions": [
+      "Force offline/local-only behavior (block remote network fetches and multi-hop loops).",
+      "Switch to concise <think> traces and compact final answers to minimize NPU/CPU heat.",
+      "Warn the operator honestly when device temperature exceeds 42.0C."
+    ]
+  },
+  "ri_sandbox_boundaries": {
+    "workspace_only": true,
+    "forbid_shell_interpolation": true,
+    "allow_argv_list_only": true,
+    "forbid_credential_echo": true,
+    "untrusted_external_inputs": true,
+    "max_command_timeout_sec": 15
+  },
+  "tools": [
+    {
+      "name": "whatsapp_inbox",
+      "min_autonomy": 1,
+      "description": "Read-only inspection of recent local WhatsApp inbox summaries or threads. Never sends messages.",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": ["list_recent", "read_thread", "search"]
+          },
+          "contact_or_query": {
+            "type": "string",
+            "description": "Optional contact name, phone label, or search keyword."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 25,
+            "default": 5
+          }
+        },
+        "required": ["action"]
+      }
+    },
+    {
+      "name": "device_preflight",
+      "min_autonomy": 1,
+      "description": "Inspect Samsung Galaxy A56 5G / Termux telemetry: battery_pct, temp_c, thermal_throttle (>42C), free_ram_mb, and online status.",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "include_processes": {
+            "type": "boolean",
+            "default": false
+          },
+          "check_ollama": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "memory_remember",
+      "min_autonomy": 2,
+      "description": "Persist a durable, secret-free fact, preference, decision, or project note to local SQLite Memory.",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "type": "string",
+            "enum": ["profile", "project", "decision", "lesson", "music", "finance", "research", "general"]
+          },
+          "title": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 80
+          },
+          "content": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 1500
+          },
+          "evidence_label": {
+            "type": "string",
+            "enum": ["FACT", "VERIFIED", "DOCUMENTED", "USER_STATED", "INFERRED", "HYPOTHESIS", "SPECULATION", "CREATIVE", "DRAFT", "OUTDATED", "UNVERIFIED", "CONTRADICTED"]
+          },
+          "pinned": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": ["category", "title", "content", "evidence_label"]
+      }
+    },
+    {
+      "name": "memory_recent",
+      "min_autonomy": 1,
+      "description": "Retrieve recent or keyword-matched records from local SQLite Memory.",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "type": "string",
+            "description": "Optional category filter."
+          },
+          "query": {
+            "type": "string",
+            "description": "Optional keyword search query."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30,
+            "default": 8
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "memory_forget",
+      "min_autonomy": 2,
+      "description": "Delete a non-critical memory record by numeric ID. Important/system bulk wipes must use queue_approval (delete_important_data).",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "memory_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 200
+          }
+        },
+        "required": ["memory_id", "reason"]
+      }
+    },
+    {
+      "name": "run_internal",
+      "min_autonomy": 3,
+      "description": "Execute an internal R.I. workspace command using a strict argument list only (shell=False). Denied below autonomy level 3.",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "argv": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 24,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "description": "Executable and arguments as separate tokens, e.g. [\"python3\", \"-m\", \"pytest\"]."
+          },
+          "cwd_rel": {
+            "type": "string",
+            "default": ".",
+            "description": "Relative path inside the R.I. sandbox workspace."
+          },
+          "timeout_sec": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 15,
+            "default": 10
+          }
+        },
+        "required": ["argv"]
+      }
+    },
+    {
+      "name": "queue_approval",
+      "min_autonomy": 1,
+      "description": "Queue a HIGH_IMPACT action for explicit human sign-off by Ice without executing it.",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "action_type": {
+            "type": "string",
+            "enum": [
+              "external_message",
+              "publish",
+              "spend_money",
+              "buy",
+              "financial_trade",
+              "sign_contract",
+              "accept_contract",
+              "legal_commitment",
+              "delete_important_data",
+              "change_security_control",
+              "expose_private_information",
+              "medical_decision",
+              "irreversible_business_decision"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 100
+          },
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "payload": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 3000
+          },
+          "estimated_cost_zar": {
+            "type": "number",
+            "minimum": 0,
+            "default": 0
+          },
+          "risk_note": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 400
+          }
+        },
+        "required": ["action_type", "title", "target", "payload", "risk_note"]
+      }
+    }
+  ]
+}

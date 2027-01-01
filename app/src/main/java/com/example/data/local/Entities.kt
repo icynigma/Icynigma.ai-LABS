@@ -63,7 +63,7 @@ data class AiSessionMemoryEntity(
 data class UserPreferencesEntity(
     @PrimaryKey val id: Int = 1,
     val ollamaBaseUrl: String = "http://127.0.0.1:11434",
-    val selectedModelId: String = "inomokgoko/icynigma.ai",
+    val selectedModelId: String = "hf.co/mradermacher/DeepSeek-V4-Pro-Qwen3.5-4B-UNCENSORED-heretic-GGUF:Q6_K",
     val fallbackOllamaModel: String = "qwen2.5:latest",
     val geminiFallbackEnabled: Boolean = true,
     val webSearchEnabled: Boolean = true,

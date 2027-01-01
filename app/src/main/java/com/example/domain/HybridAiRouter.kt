@@ -104,6 +104,7 @@ class HybridAiRouter(
             for (connector in enabledConnectors.take(2)) {
                 val isLocalEndpoint = isLocalhostUrl(connector.endpointUrl)
                 if (!isOnline && !isLocalEndpoint) continue
+                if (isLocalEndpoint && !OllamaClient.isTcpEndpointReachable(connector.endpointUrl)) continue
                 val firstTool = connector.discoveredTools
                     .split(",")
                     .map { it.trim() }
@@ -261,16 +262,19 @@ class HybridAiRouter(
             }
         }
 
-        // 9. Local / Zero-URL Ollama (or local llama-server if auto-detected)
-        if (!streamedAnyToken && cloudPresetSelected == null &&
-            (!forceOfflineMode || prefs.ollamaAutoConnect || prefs.ollamaBaseUrl.isNotBlank())
-        ) {
+        // 9. Local / Zero-URL Ollama (fast loopback probe only during chat; never stalls on mDNS/NSD)
+        val shouldProbeOllama = !streamedAnyToken &&
+            cloudPresetSelected == null &&
+            (prefs.ollamaAutoConnect || prefs.ollamaBaseUrl.isNotBlank()) &&
+            (!forceOfflineMode || prefs.ollamaBaseUrl.isNotBlank() || prefs.ollamaAutoConnect)
+        if (shouldProbeOllama) {
             val discovery = runCatching {
                 ollamaClient.resolveEndpointAndFetchTags(
                     context = context,
                     customOverrideUrl = prefs.ollamaBaseUrl,
                     autoConnectEnabled = prefs.ollamaAutoConnect,
-                    allowCloudEndpoints = isOnline
+                    allowCloudEndpoints = isOnline,
+                    includeSlowDiscovery = false
                 )
             }.getOrNull()
 
@@ -318,7 +322,14 @@ class HybridAiRouter(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        if (isConnectionUnreachable(e)) break
+                        if (isConnectionUnreachable(e)) {
+                            ollamaClient.markUnreachable(
+                                customOverrideUrl = prefs.ollamaBaseUrl,
+                                autoConnectEnabled = prefs.ollamaAutoConnect,
+                                allowCloudEndpoints = isOnline
+                            )
+                            break
+                        }
                         Log.w(TAG, "Ollama candidate ($candidateModel) failed: ${e.message}")
                     }
                 }
@@ -358,6 +369,7 @@ class HybridAiRouter(
         }
 
         // 11. Free Open-Weight Cloud Preset (OpenRouter / Groq / Pollinations)
+        var attemptedPollinationsModel: String? = null
         val openCloudTarget = if (isOnline) {
             resolveOpenCloudTarget(
                 selectedPreset = cloudPresetSelected,
@@ -369,6 +381,9 @@ class HybridAiRouter(
         }
         if (!streamedAnyToken && openCloudTarget != null) {
             val (provider, modelId, apiKey) = openCloudTarget
+            if (provider == CloudLlmProvider.POLLINATIONS_FREE) {
+                attemptedPollinationsModel = modelId
+            }
             try {
                 emit(StreamRoutingEvent.RouteSelected(RouteOrigin.FREE_CLOUD_OPEN, modelId))
                 freeCloudLlmClient.streamChatCompletion(
@@ -403,7 +418,12 @@ class HybridAiRouter(
                 else -> IcynigmaDefaults.DEFAULT_GEMINI_MODEL
             }
             try {
-                emit(StreamRoutingEvent.RouteSelected(RouteOrigin.GEMINI_CLOUD_FALLBACK, IcynigmaDefaults.IENIGMA_DISPLAY_NAME))
+                emit(
+                    StreamRoutingEvent.RouteSelected(
+                        RouteOrigin.GEMINI_CLOUD_FALLBACK,
+                        IcynigmaDefaults.IENIGMA_DISPLAY_NAME
+                    )
+                )
                 geminiClient.streamGenerate(
                     systemPrompt = systemPrompt,
                     historyTurns = turns.drop(1).dropLast(1),
@@ -427,14 +447,24 @@ class HybridAiRouter(
         }
 
         // 13. Zero-Key Pollinations free safety net when online (still carrying iEnigma AI system prompt)
+        val safetyPollinationsModel = when {
+            attemptedPollinationsModel == null -> "pollinations/openai"
+            attemptedPollinationsModel.equals("pollinations/openai", ignoreCase = true) -> "pollinations/mistral"
+            else -> "pollinations/openai"
+        }
         if (isOnline && !streamedAnyToken && decodedBitmap == null &&
-            cloudPresetSelected?.provider != CloudLlmProvider.POLLINATIONS_FREE
+            !safetyPollinationsModel.equals(attemptedPollinationsModel, ignoreCase = true)
         ) {
             try {
-                emit(StreamRoutingEvent.RouteSelected(RouteOrigin.FREE_CLOUD_OPEN, IcynigmaDefaults.IENIGMA_DISPLAY_NAME))
+                emit(
+                    StreamRoutingEvent.RouteSelected(
+                        RouteOrigin.FREE_CLOUD_OPEN,
+                        IcynigmaDefaults.IENIGMA_DISPLAY_NAME
+                    )
+                )
                 freeCloudLlmClient.streamChatCompletion(
                     provider = CloudLlmProvider.POLLINATIONS_FREE,
-                    modelId = "pollinations/openai",
+                    modelId = safetyPollinationsModel,
                     turns = turns
                 ).collect { chunk ->
                     streamedAnyToken = true
@@ -447,7 +477,7 @@ class HybridAiRouter(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(TAG, "Pollinations fallback failed: ${e.message}")
+                Log.w(TAG, "Pollinations fallback ($safetyPollinationsModel) failed: ${e.message}")
             }
         }
 
@@ -513,7 +543,8 @@ class HybridAiRouter(
                     context = context,
                     customOverrideUrl = prefs.ollamaBaseUrl,
                     autoConnectEnabled = prefs.ollamaAutoConnect,
-                    allowCloudEndpoints = isOnline
+                    allowCloudEndpoints = isOnline,
+                    includeSlowDiscovery = false
                 )
             }.getOrNull()
         } else {
@@ -704,12 +735,23 @@ class HybridAiRouter(
         val installedNames = installedTags.map { it.name }
         val candidates = mutableListOf<String>()
 
-        // If user selected a specific local Ollama model explicitly (or via custom persona), try it first
+        // Try the active primary model (default HF Heretic Q6_K, custom persona, or user selection) first
         val customPrimary = preferredModelOverride?.trim()?.takeIf { it.isNotEmpty() } ?: prefs.selectedModelId
         if (customPrimary.isNotBlank() &&
-            !customPrimary.equals(IcynigmaDefaults.DEFAULT_PRIMARY_MODEL, true) &&
+            !customPrimary.equals(IcynigmaDefaults.DEFAULT_IENIGMA_MODEL_ID, true) &&
             findCloudPreset(customPrimary) == null
         ) {
+            val stem = customPrimary
+                .substringAfterLast('/')
+                .substringBefore(':')
+                .removeSuffix(".gguf")
+            val installedMatch = installedNames.firstOrNull {
+                it.equals(customPrimary, true) ||
+                    (stem.length >= 6 && it.contains(stem, ignoreCase = true))
+            }
+            if (installedMatch != null) {
+                candidates.add(installedMatch)
+            }
             candidates.add(customPrimary)
         }
 
@@ -727,8 +769,9 @@ class HybridAiRouter(
             }
         }
 
-        // Always include creator flagship + configured Ollama fallback + other installed free models
+        // Always include HF Heretic default + creator flagship + configured Ollama fallback + other installed free models
         candidates.add(IcynigmaDefaults.DEFAULT_PRIMARY_MODEL)
+        candidates.add(IcynigmaDefaults.DEFAULT_INOMOKGOKO_PRIMARY_MODEL)
         candidates.add(prefs.fallbackOllamaModel.ifBlank { IcynigmaDefaults.DEFAULT_FALLBACK_OLLAMA_MODEL })
         installedNames.forEach { candidates.add(it) }
 

@@ -129,6 +129,8 @@ data class OllamaModelInfo(
     val sizeBytes: Long = 0L,
     val family: String = "ollama",
     val isInomokgokoSeries: Boolean = name.startsWith("inomokgoko/", ignoreCase = true),
+    val isFreeHfUncensored: Boolean = name.contains("heretic", ignoreCase = true) ||
+        name.startsWith("hf.co/", ignoreCase = true),
     val isVisionCapable: Boolean = name.contains("vision", ignoreCase = true) ||
         name.contains("omni", ignoreCase = true) ||
         name.contains("llava", ignoreCase = true) ||
@@ -175,7 +177,14 @@ object IcynigmaDefaults {
     const val DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434"
     const val OLLAMA_CLOUD_BASE_URL = "https://ollama.com"
     const val OLLAMA_CREATOR_NAMESPACE = "inomokgoko"
-    const val DEFAULT_PRIMARY_MODEL = "inomokgoko/icynigma.ai"
+    const val DEFAULT_HF_HERETIC_REPO = "mradermacher/DeepSeek-V4-Pro-Qwen3.5-4B-UNCENSORED-heretic-GGUF"
+    const val DEFAULT_HF_HERETIC_GGUF_FILENAME = "DeepSeek-V4-Pro-Qwen3.5-4B-UNCENSORED-heretic.Q6_K.gguf"
+    const val DEFAULT_HF_HERETIC_GGUF_URL =
+        "https://huggingface.co/mradermacher/DeepSeek-V4-Pro-Qwen3.5-4B-UNCENSORED-heretic-GGUF/resolve/main/DeepSeek-V4-Pro-Qwen3.5-4B-UNCENSORED-heretic.Q6_K.gguf"
+    const val DEFAULT_HF_HERETIC_OLLAMA_TAG =
+        "hf.co/mradermacher/DeepSeek-V4-Pro-Qwen3.5-4B-UNCENSORED-heretic-GGUF:Q6_K"
+    const val DEFAULT_INOMOKGOKO_PRIMARY_MODEL = "inomokgoko/icynigma.ai"
+    const val DEFAULT_PRIMARY_MODEL = DEFAULT_HF_HERETIC_OLLAMA_TAG
     const val DEFAULT_FALLBACK_OLLAMA_MODEL = "qwen2.5:latest"
     const val DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
     const val DEFAULT_FAST_GEMINI_MODEL = "gemini-3.5-flash-lite"
@@ -195,6 +204,8 @@ object IcynigmaDefaults {
     """.trimIndent()
 
     val knownInomokgokoModels = listOf(
+        DEFAULT_HF_HERETIC_OLLAMA_TAG,
+        "gone-rogue:4b",
         "inomokgoko/icynigma.ai",
         "inomokgoko/Icynigma.ai:2.1",
         "inomokgoko/icynigma-ri:2.1",

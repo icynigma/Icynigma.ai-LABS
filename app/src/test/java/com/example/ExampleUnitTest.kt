@@ -34,11 +34,18 @@ class ExampleUnitTest {
 
     @Test
     fun defaults_enforceInomokgokoQwenGeminiAndFreeLlms() {
-        assertEquals("inomokgoko/icynigma.ai", IcynigmaDefaults.DEFAULT_PRIMARY_MODEL)
+        assertEquals(
+            IcynigmaDefaults.DEFAULT_HF_HERETIC_OLLAMA_TAG,
+            IcynigmaDefaults.DEFAULT_PRIMARY_MODEL
+        )
+        assertEquals("DeepSeek-V4-Pro-Qwen3.5-4B-UNCENSORED-heretic.Q6_K.gguf", IcynigmaDefaults.DEFAULT_HF_HERETIC_GGUF_FILENAME)
+        assertEquals("inomokgoko/icynigma.ai", IcynigmaDefaults.DEFAULT_INOMOKGOKO_PRIMARY_MODEL)
         assertEquals("qwen2.5:latest", IcynigmaDefaults.DEFAULT_FALLBACK_OLLAMA_MODEL)
         assertEquals(7_000, IcynigmaDefaults.MAX_GUEST_CHARS)
 
-        // Top-rated free local open-weight models + v2.1 crew tags
+        // Top-rated free local open-weight models + HF Heretic default + v2.1 crew tags
+        assertTrue(IcynigmaDefaults.knownInomokgokoModels.any { it.contains("DeepSeek-V4-Pro-Qwen3.5-4B-UNCENSORED-heretic") })
+        assertTrue(IcynigmaDefaults.knownInomokgokoModels.any { it.contains("inomokgoko/icynigma.ai") })
         assertTrue(IcynigmaDefaults.knownInomokgokoModels.any { it.contains("icynigma-ri-pulse") })
         assertTrue(IcynigmaDefaults.knownInomokgokoModels.any { it.contains("deepseek-r1") })
         assertTrue(IcynigmaDefaults.knownInomokgokoModels.any { it.startsWith("llama3") })

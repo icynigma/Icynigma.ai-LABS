@@ -16,9 +16,9 @@ import kotlinx.coroutines.flow.map
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "icynigma_prefs")
 
 data class AppPreferences(
-    val ollamaAutoConnect: Boolean = false,
+    val ollamaAutoConnect: Boolean = true,
     val ollamaBaseUrl: String = "",
-    val selectedModelId: String = IcynigmaDefaults.DEFAULT_IENIGMA_MODEL_ID,
+    val selectedModelId: String = IcynigmaDefaults.DEFAULT_PRIMARY_MODEL,
     val fallbackOllamaModel: String = IcynigmaDefaults.DEFAULT_FALLBACK_OLLAMA_MODEL,
     val preferredCloudModel: String = IcynigmaDefaults.DEFAULT_GEMINI_MODEL,
     val geminiFallbackEnabled: Boolean = true,
@@ -33,6 +33,8 @@ data class AppPreferences(
     val liveSubtitlesEnabled: Boolean = false,
     val torRoutingEnabled: Boolean = false,
     val torSocksPort: Int = 9050,
+    val tailscaleEnabled: Boolean = false,
+    val tailscaleHost: String = "",
     val ttsSpeechRate: Float = 1.0f,
     val ttsPitch: Float = 1.0f,
     val ttsVolume: Float = 1.0f,
@@ -86,6 +88,8 @@ class SettingsStore(private val context: Context) {
         val LIVE_SUBTITLES_ENABLED = booleanPreferencesKey("live_subtitles_enabled")
         val TOR_ROUTING_ENABLED = booleanPreferencesKey("tor_routing_enabled")
         val TOR_SOCKS_PORT = intPreferencesKey("tor_socks_port")
+        val TAILSCALE_ENABLED = booleanPreferencesKey("tailscale_enabled")
+        val TAILSCALE_HOST = stringPreferencesKey("tailscale_host")
         val TTS_SPEECH_RATE = floatPreferencesKey("tts_speech_rate")
         val TTS_PITCH = floatPreferencesKey("tts_pitch")
         val TTS_VOLUME = floatPreferencesKey("tts_volume")
@@ -120,10 +124,10 @@ class SettingsStore(private val context: Context) {
 
     val preferences: Flow<AppPreferences> = context.dataStore.data.map { prefs ->
         AppPreferences(
-            ollamaAutoConnect = prefs[Keys.OLLAMA_AUTO_CONNECT] ?: false,
+            ollamaAutoConnect = prefs[Keys.OLLAMA_AUTO_CONNECT] ?: true,
             ollamaBaseUrl = prefs[Keys.OLLAMA_BASE_URL] ?: "",
-            selectedModelId = prefs[Keys.SELECTED_MODEL_ID]?.ifBlank { IcynigmaDefaults.DEFAULT_IENIGMA_MODEL_ID }
-                ?: IcynigmaDefaults.DEFAULT_IENIGMA_MODEL_ID,
+            selectedModelId = prefs[Keys.SELECTED_MODEL_ID]?.ifBlank { IcynigmaDefaults.DEFAULT_PRIMARY_MODEL }
+                ?: IcynigmaDefaults.DEFAULT_PRIMARY_MODEL,
             fallbackOllamaModel = prefs[Keys.FALLBACK_OLLAMA_MODEL]
                 ?: IcynigmaDefaults.DEFAULT_FALLBACK_OLLAMA_MODEL,
             preferredCloudModel = prefs[Keys.PREFERRED_CLOUD_MODEL]
@@ -140,6 +144,8 @@ class SettingsStore(private val context: Context) {
             liveSubtitlesEnabled = prefs[Keys.LIVE_SUBTITLES_ENABLED] ?: false,
             torRoutingEnabled = prefs[Keys.TOR_ROUTING_ENABLED] ?: false,
             torSocksPort = prefs[Keys.TOR_SOCKS_PORT] ?: 9050,
+            tailscaleEnabled = prefs[Keys.TAILSCALE_ENABLED] ?: false,
+            tailscaleHost = prefs[Keys.TAILSCALE_HOST] ?: "",
             ttsSpeechRate = prefs[Keys.TTS_SPEECH_RATE] ?: 1.0f,
             ttsPitch = prefs[Keys.TTS_PITCH] ?: 1.0f,
             ttsVolume = (prefs[Keys.TTS_VOLUME] ?: 1.0f).coerceIn(0f, 1f),
@@ -402,6 +408,13 @@ class SettingsStore(private val context: Context) {
             it[Keys.CUSTOM_FACE_TITLE] = "Icynigma.ai Default 3D"
             it[Keys.CUSTOM_FACE_SELF_PROMPT] = ""
             it[Keys.CUSTOM_FACE_REFLECTION] = ""
+        }
+    }
+
+    suspend fun updateTailscaleConfig(enabled: Boolean, host: String) {
+        context.dataStore.edit {
+            it[Keys.TAILSCALE_ENABLED] = enabled
+            it[Keys.TAILSCALE_HOST] = host.trim()
         }
     }
 }

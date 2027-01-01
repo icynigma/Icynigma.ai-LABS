@@ -374,10 +374,10 @@ class IcynigmaRepository(private val db: IcynigmaDatabase) {
         if (ggufDao.countModels() == 0) {
             ggufDao.insertModel(
                 GgufModelEntity(
-                    name = "inomokgoko-icynigma.ai-q4_k_m.gguf",
-                    fileUri = "loci://inomokgoko/icynigma.ai",
-                    sizeLabel = "2.1 GB (inomokgoko Default)",
-                    quantization = "Q4_K_M",
+                    name = com.example.domain.IcynigmaDefaults.DEFAULT_HF_HERETIC_GGUF_FILENAME,
+                    fileUri = com.example.domain.IcynigmaDefaults.DEFAULT_HF_HERETIC_GGUF_URL,
+                    sizeLabel = "3.56 GB (HF Uncensored Q6_K Default)",
+                    quantization = "Q6_K",
                     isConfiguredDefault = true
                 )
             )

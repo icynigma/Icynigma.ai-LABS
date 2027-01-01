@@ -27,6 +27,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.net.URI
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -38,18 +41,49 @@ data class OllamaChatTurn(
     val content: String
 )
 
-class OllamaClient {
+open class OllamaClient {
     private val probeClient = AppNetworkProxy.buildClient(
-        connectTimeoutMs = 1500L,
-        readTimeoutMs = 4000L,
-        writeTimeoutMs = 4000L
+        connectTimeoutMs = 900L,
+        readTimeoutMs = 2500L,
+        writeTimeoutMs = 2500L
     )
 
     private val streamHttpClient = AppNetworkProxy.buildClient(
-        connectTimeoutMs = 4000L,
+        connectTimeoutMs = 3000L,
         readTimeoutMs = 45000L,
         writeTimeoutMs = 15000L
     )
+
+    private val negativeCache = ConcurrentHashMap<String, Long>()
+
+    open fun resetProbeCache() {
+        negativeCache.clear()
+    }
+
+    open fun markUnreachable(
+        customOverrideUrl: String = "",
+        autoConnectEnabled: Boolean = true,
+        allowCloudEndpoints: Boolean = true,
+        ttlMs: Long = NEGATIVE_CACHE_TTL_MS
+    ) {
+        val key = buildCacheKey(customOverrideUrl, autoConnectEnabled, allowCloudEndpoints)
+        negativeCache[key] = System.currentTimeMillis() + ttlMs
+    }
+
+    internal fun isNegativeCached(
+        customOverrideUrl: String = "",
+        autoConnectEnabled: Boolean = true,
+        allowCloudEndpoints: Boolean = true,
+        nowMs: Long = System.currentTimeMillis()
+    ): Boolean {
+        val key = buildCacheKey(customOverrideUrl, autoConnectEnabled, allowCloudEndpoints)
+        val expiresAt = negativeCache[key] ?: return false
+        if (nowMs >= expiresAt) {
+            negativeCache.remove(key)
+            return false
+        }
+        return true
+    }
 
     suspend fun fetchTags(
         baseUrl: String,
@@ -60,6 +94,9 @@ class OllamaClient {
             val cleanBase = normalizeBaseUrl(baseUrl)
             if (cleanBase.isBlank()) {
                 return@withContext Result.failure(IllegalArgumentException("Blank Ollama URL"))
+            }
+            if (fastProbe && isLocalLoopbackIpUrl(cleanBase) && !isTcpEndpointReachable(cleanBase, LOCAL_TCP_PROBE_TIMEOUT_MS)) {
+                return@withContext Result.failure(java.net.ConnectException("Local Ollama port closed at $cleanBase"))
             }
             val requestBuilder = Request.Builder()
                 .url("$cleanBase/api/tags")
@@ -111,14 +148,26 @@ class OllamaClient {
      * 4. Local/loopback/mDNS auto-connect hosts (`127.0.0.1`, `localhost`, `10.0.2.2`, `ollama.local`)
      * 5. Android NsdManager LAN mDNS discovery (`_ollama._tcp.` / `_http._tcp.`)
      */
-    suspend fun resolveEndpointAndFetchTags(
+    open suspend fun resolveEndpointAndFetchTags(
         context: Context,
         customOverrideUrl: String = "",
         autoConnectEnabled: Boolean = true,
-        allowCloudEndpoints: Boolean = true
+        allowCloudEndpoints: Boolean = true,
+        includeSlowDiscovery: Boolean = false
     ): OllamaDiscoveryResult = withContext(Dispatchers.IO) {
         val cloudKey = if (allowCloudEndpoints) activeSecretOrNull(BuildConfig.OLLAMA_API_KEY) else null
         val sharedHost = if (allowCloudEndpoints) activeSecretOrNull(BuildConfig.OLLAMA_SHARED_HOST) else null
+        val cacheKey = buildCacheKey(customOverrideUrl, autoConnectEnabled, allowCloudEndpoints)
+
+        if (includeSlowDiscovery) {
+            negativeCache.remove(cacheKey)
+        } else if (isNegativeCached(customOverrideUrl, autoConnectEnabled, allowCloudEndpoints)) {
+            return@withContext OllamaDiscoveryResult(
+                endpoint = null,
+                models = emptyList(),
+                summaryMessage = "Ollama/Termux offline • Always-on Cloud AI active"
+            )
+        }
 
         val primaryCandidates = buildCandidateTargets(
             ollamaApiKey = cloudKey,
@@ -126,7 +175,8 @@ class OllamaClient {
             customOverrideUrl = customOverrideUrl,
             autoConnectEnabled = autoConnectEnabled,
             lanDiscoveredUrls = emptyList(),
-            allowCloudEndpoints = allowCloudEndpoints
+            allowCloudEndpoints = allowCloudEndpoints,
+            includeSlowLocalHosts = includeSlowDiscovery
         )
 
         var lastError: Throwable? = null
@@ -137,6 +187,7 @@ class OllamaClient {
                 fastProbe = true
             )
             if (res.isSuccess) {
+                negativeCache.remove(cacheKey)
                 val models = res.getOrDefault(emptyList())
                 return@withContext OllamaDiscoveryResult(
                     endpoint = target,
@@ -148,7 +199,7 @@ class OllamaClient {
             }
         }
 
-        if (autoConnectEnabled) {
+        if (autoConnectEnabled && includeSlowDiscovery) {
             val lanUrls = discoverLanOllamaUrls(context, timeoutMs = 900L)
             val alreadyChecked = primaryCandidates.map { it.baseUrl.lowercase(Locale.US) }.toSet()
             val lanTargets = lanUrls
@@ -166,6 +217,7 @@ class OllamaClient {
             for (target in lanTargets) {
                 val res = fetchTags(baseUrl = target.baseUrl, fastProbe = true)
                 if (res.isSuccess) {
+                    negativeCache.remove(cacheKey)
                     val models = res.getOrDefault(emptyList())
                     return@withContext OllamaDiscoveryResult(
                         endpoint = target,
@@ -178,6 +230,8 @@ class OllamaClient {
             }
         }
 
+        negativeCache[cacheKey] = System.currentTimeMillis() + NEGATIVE_CACHE_TTL_MS
+
         val reason = if (!autoConnectEnabled && cloudKey == null && sharedHost == null && customOverrideUrl.isBlank()) {
             "Auto-connect disabled and no cloud secret set"
         } else {
@@ -187,7 +241,7 @@ class OllamaClient {
         OllamaDiscoveryResult(
             endpoint = null,
             models = emptyList(),
-            summaryMessage = "Ollama standby ($reason) • Free Cloud Tier ready"
+            summaryMessage = "Ollama/Termux offline ($reason) • Cloud AI ready"
         )
     }
 
@@ -246,7 +300,7 @@ class OllamaClient {
         }
     }
 
-    fun streamChat(
+    open fun streamChat(
         baseUrl: String,
         model: String,
         turns: List<OllamaChatTurn>,
@@ -402,7 +456,12 @@ class OllamaClient {
 
     private fun sortModels(discovered: List<OllamaModelInfo>): List<OllamaModelInfo> {
         return discovered.sortedWith(
-            compareByDescending<OllamaModelInfo> { it.name.equals("inomokgoko/icynigma.ai", true) }
+            compareByDescending<OllamaModelInfo> {
+                it.name.equals(IcynigmaDefaults.DEFAULT_PRIMARY_MODEL, true) ||
+                    it.name.contains("DeepSeek-V4-Pro-Qwen3.5-4B-UNCENSORED-heretic", true)
+            }
+                .thenByDescending { it.isFreeHfUncensored || it.name.startsWith("gone-rogue", true) }
+                .thenByDescending { it.name.equals("inomokgoko/icynigma.ai", true) }
                 .thenByDescending { it.isInomokgokoSeries }
                 .thenByDescending { it.name.startsWith("qwen2.5", true) }
                 .thenByDescending {
@@ -416,13 +475,41 @@ class OllamaClient {
 
     private fun buildOnlineSummary(target: OllamaEndpointTarget, modelCount: Int): String {
         return if (modelCount == 0) {
-            "${target.sourceLabel} online — pull or invoke inomokgoko/* models"
+            "${target.sourceLabel} online — pull DeepSeek-V4-Pro-Qwen3.5-4B-UNCENSORED-heretic (Q6_K) or inomokgoko/*"
         } else {
             "${target.sourceLabel} online — $modelCount model(s) ready"
         }
     }
 
     companion object {
+        const val NEGATIVE_CACHE_TTL_MS = 20_000L
+        const val LOCAL_TCP_PROBE_TIMEOUT_MS = 250
+
+        internal fun buildCacheKey(
+            customOverrideUrl: String,
+            autoConnectEnabled: Boolean,
+            allowCloudEndpoints: Boolean
+        ): String = "${normalizeBaseUrl(customOverrideUrl).lowercase(Locale.US)}|$autoConnectEnabled|$allowCloudEndpoints"
+
+        internal fun isLocalLoopbackIpUrl(url: String): Boolean {
+            val lower = url.lowercase(Locale.US)
+            return lower.contains("://127.0.0.1") ||
+                lower.contains("://localhost") ||
+                lower.contains("://10.0.2.2")
+        }
+
+        fun isTcpEndpointReachable(url: String, timeoutMs: Int = LOCAL_TCP_PROBE_TIMEOUT_MS): Boolean {
+            return runCatching {
+                val uri = URI(normalizeBaseUrl(url))
+                val host = uri.host ?: return@runCatching false
+                val port = if (uri.port > 0) uri.port else if (uri.scheme.equals("https", true)) 443 else 80
+                Socket().use { socket ->
+                    socket.connect(InetSocketAddress(host, port), timeoutMs)
+                    true
+                }
+            }.getOrDefault(false)
+        }
+
         internal fun activeSecretOrNull(raw: String?): String? {
             val cleaned = UniversalCatalog.sanitizeSecret(raw)
             return cleaned.ifEmpty { null }
@@ -442,7 +529,8 @@ class OllamaClient {
                 lower.startsWith("10.") ||
                 lower.startsWith("192.168.") ||
                 lower.startsWith("172.") ||
-                lower.contains(".local")
+                lower.contains(".local") ||
+                TailscaleHelper.isTailscaleCgnatIpv4(lower.substringBefore(':').substringBefore('/'))
             return if (isLocalOrLan) "http://$trimmed" else "https://$trimmed"
         }
 
@@ -452,7 +540,8 @@ class OllamaClient {
             customOverrideUrl: String?,
             autoConnectEnabled: Boolean,
             lanDiscoveredUrls: List<String> = emptyList(),
-            allowCloudEndpoints: Boolean = true
+            allowCloudEndpoints: Boolean = true,
+            includeSlowLocalHosts: Boolean = true
         ): List<OllamaEndpointTarget> {
             val targets = mutableListOf<OllamaEndpointTarget>()
             val seenKeys = mutableSetOf<String>()
@@ -491,7 +580,9 @@ class OllamaClient {
             }
 
             if (!customOverrideUrl.isNullOrBlank()) {
-                val isCustomLocal = customOverrideUrl.contains("127.0.0.1") ||
+                val isTailscale = TailscaleHelper.isTailscaleHost(customOverrideUrl)
+                val isCustomLocal = isTailscale ||
+                    customOverrideUrl.contains("127.0.0.1") ||
                     customOverrideUrl.contains("localhost", ignoreCase = true) ||
                     customOverrideUrl.contains("10.0.2.2") ||
                     customOverrideUrl.contains(".local", ignoreCase = true) ||
@@ -501,7 +592,7 @@ class OllamaClient {
                         OllamaEndpointTarget(
                             baseUrl = customOverrideUrl,
                             bearerToken = null,
-                            sourceLabel = "Custom Ollama Host",
+                            sourceLabel = if (isTailscale) "Tailscale Mesh" else "Custom Ollama Host",
                             isCloud = false
                         )
                     )
@@ -519,12 +610,19 @@ class OllamaClient {
                         )
                     )
                 }
-                listOf(
-                    "http://127.0.0.1:11434" to "Localhost (127.0.0.1)",
-                    "http://localhost:11434" to "Localhost",
-                    "http://10.0.2.2:11434" to "Host Loopback (10.0.2.2)",
-                    "http://ollama.local:11434" to "mDNS (ollama.local)"
-                ).forEach { (url, label) ->
+                val localHosts = if (includeSlowLocalHosts) {
+                    listOf(
+                        "http://127.0.0.1:11434" to "Localhost (127.0.0.1)",
+                        "http://localhost:11434" to "Localhost",
+                        "http://10.0.2.2:11434" to "Host Loopback (10.0.2.2)",
+                        "http://ollama.local:11434" to "mDNS (ollama.local)"
+                    )
+                } else {
+                    listOf(
+                        "http://127.0.0.1:11434" to "Localhost (127.0.0.1)"
+                    )
+                }
+                localHosts.forEach { (url, label) ->
                     addUnique(
                         OllamaEndpointTarget(
                             baseUrl = url,

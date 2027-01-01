@@ -1,0 +1,66 @@
+# ==============================================================================
+# RUNTIME_PATCH_FOR_V4.diff
+# STATUS: TEMPLATE / INTEGRATION PATCH GUIDE
+#
+# NOTE (Honesty Constraint):
+# `config.py`, `brain.py`, `providers.py`, `autonomy.py`, `tools.py`,
+# `memory.py`, and `main.py` were NOT present in the workspace when this file
+# was generated, so exact line-numbered `@@` hunks against your local v4 source
+# lines cannot be verified until those files are uploaded.
+#
+# All executable logic referenced below is implemented and unit-tested in:
+#   gone-rogue/RUNTIME_V4_INTEGRATION_BRIDGE.py
+# ==============================================================================
+
+--- a/config.py
++++ b/config.py
+@@ -1,4 +1,10 @@
+ # Add Gone Rogue local Ollama defaults alongside existing v4 config constants:
++GONE_ROGUE_MODEL = "hf.co/mradermacher/DeepSeek-V4-Pro-Qwen3.5-4B-UNCENSORED-heretic-GGUF:Q6_K"
++GONE_ROGUE_GGUF_FILENAME = "DeepSeek-V4-Pro-Qwen3.5-4B-UNCENSORED-heretic.Q6_K.gguf"
++GONE_ROGUE_NUM_CTX = 4096
++GONE_ROGUE_SYSTEM_PROMPT_PATH = "gone-rogue/GONE_ROGUE_SYSTEM_PROMPT.txt"
++GONE_ROGUE_THERMAL_LIMIT_C = 42.0
++GONE_ROGUE_STOP_TOKENS = ["<|im_end|>", "<|endoftext|>", "<|im_start|>"]
+
+--- a/providers.py
++++ b/providers.py
+@@ -1,6 +1,17 @@
+ # Inside OllamaProvider.chat / generate request payload:
+ # 1. Ensure `options.num_ctx = config.GONE_ROGUE_NUM_CTX` (4096 on Galaxy A56 5G)
+ # 2. Include `options.stop = config.GONE_ROGUE_STOP_TOKENS`
++# 3. Support `role="tool"` serialization via ChatML `<tool_response>` when forwarding raw messages
++#    or pass `messages` built by `RUNTIME_V4_INTEGRATION_BRIDGE.run_ask_tool_loop(...)`.
+
+--- a/brain.py
++++ b/brain.py
+@@ -1,8 +1,29 @@
++from pathlib import Path
++from RUNTIME_V4_INTEGRATION_BRIDGE import (
++    RuntimePolicyContext,
++    RogueSqliteEventLogger,
++    run_ask_tool_loop,
++)
++
+ # Inside Icynigma.ask(user_prompt, ...):
++# 1. Run `device.device_preflight()` first so `temp_c` and `online` reflect live state.
++# 2. Build `RuntimePolicyContext(autonomy_level=self.autonomy.level, temp_c=preflight["temp_c"], online=self.online)`
++# 3. Wire existing `tools.py` + `autonomy.py` handlers into `handlers={...}`:
++#    - "device_preflight": lambda args, ctx: self.tools.device_preflight(**args)
++#    - "whatsapp_inbox":   lambda args, ctx: self.tools.whatsapp_inbox(**args)
++#    - "memory_remember":  lambda args, ctx: self.memory.remember(**args)
++#    - "memory_recent":    lambda args, ctx: self.memory.recent(**args)
++#    - "memory_forget":    lambda args, ctx: self.memory.forget(**args)
++# 4. Call `run_ask_tool_loop(ask_fn=..., system_prompt=..., user_prompt=..., ctx=ctx, logger=logger, handlers=handlers)`
++#    - `<tool_call>` blocks are parsed cleanly.
++#    - `run_internal` enforces `autonomy >= 3`, `shell=False`, and `argv` list-only.
++#    - `queue_approval` writes all 13 HIGH_IMPACT actions into SQLite `approval_queue` without executing.
++#    - If `temp_c > 42.0`, `effective_online` forces False and hops cap at 1.
+
+--- a/main.py
++++ b/main.py
+@@ -1,5 +1,11 @@
+ # CLI / Termux startup:
+ # 1. Accept `--model hf.co/mradermacher/DeepSeek-V4-Pro-Qwen3.5-4B-UNCENSORED-heretic-GGUF:Q6_K` and `--autonomy 0..5` (default 2).
+ # 2. Before `Icynigma.ask()`, print pending items from SQLite `approval_queue`
+ #    so Ice can explicitly approve/reject HIGH_IMPACT drafts (`apr_<id>`).

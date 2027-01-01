@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.ui.components.IcynigmaLogoMark
+import com.example.ui.components.subtleNeonGlow
 import com.example.ui.theme.LocalIcynigmaGlassTokens
 
 data class ObsidianNavDestination(
@@ -120,10 +121,23 @@ fun ObsidianShellScaffold(
                                 selected = selected,
                                 onClick = { onNavigate(dest.route) },
                                 icon = {
-                                    Icon(
-                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                        contentDescription = dest.label
-                                    )
+                                    Box(
+                                        modifier = Modifier.subtleNeonGlow(
+                                            glowColor = accentColor,
+                                            cornerRadius = 14.dp,
+                                            enabled = selected,
+                                            maxSpreadDp = 5.dp,
+                                            minAlpha = 0.10f,
+                                            maxAlpha = 0.30f,
+                                            durationMs = 2000
+                                        ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                            contentDescription = dest.label
+                                        )
+                                    }
                                 },
                                 label = {
                                     Text(
@@ -170,10 +184,23 @@ fun ObsidianShellScaffold(
                                 selected = selected,
                                 onClick = { onNavigate(dest.route) },
                                 icon = {
-                                    Icon(
-                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                        contentDescription = dest.label
-                                    )
+                                    Box(
+                                        modifier = Modifier.subtleNeonGlow(
+                                            glowColor = accentColor,
+                                            cornerRadius = 14.dp,
+                                            enabled = selected,
+                                            maxSpreadDp = 5.dp,
+                                            minAlpha = 0.10f,
+                                            maxAlpha = 0.30f,
+                                            durationMs = 2000
+                                        ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                            contentDescription = dest.label
+                                        )
+                                    }
                                 },
                                 label = {
                                     Text(

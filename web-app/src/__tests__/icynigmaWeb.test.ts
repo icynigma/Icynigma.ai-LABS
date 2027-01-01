@@ -89,7 +89,13 @@ describe("Icynigma.ai Web Edition — Companion, Universal API Hub & Clean-Slate
     }
   });
 
-  it("exposes Spoken Voice Priority default, Universal API providers, recommendations, and 4 themes", () => {
+  it("exposes Spoken Voice Priority default, HF Heretic local default, Universal API providers, and 4 themes", () => {
+    expect(DEFAULT_PREFERENCES.selectedModelId).toBe(
+      "hf.co/mradermacher/DeepSeek-V4-Pro-Qwen3.5-4B-UNCENSORED-heretic-GGUF:Q6_K"
+    );
+    expect(UNIVERSAL_API_PROVIDERS.find((p) => p.id === "custom")?.defaultModel).toBe(
+      "DeepSeek-V4-Pro-Qwen3.5-4B-UNCENSORED-heretic.Q6_K.gguf"
+    );
     expect(DEFAULT_PREFERENCES.liveSubtitlesEnabled).toBe(false);
     expect(THEME_PRESETS).toHaveLength(4);
     expect(RECOMMENDED_CONNECTORS.length).toBeGreaterThanOrEqual(4);

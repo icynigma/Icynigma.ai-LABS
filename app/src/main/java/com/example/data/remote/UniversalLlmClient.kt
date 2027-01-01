@@ -48,7 +48,7 @@ object UniversalCatalog {
         UniversalProviderSpec("huggingface", "Hugging Face", "Qwen/Qwen2.5-72B-Instruct", "router.huggingface.co/v1", "Hugging Face Inference Router API"),
         UniversalProviderSpec("openrouter", "OpenRouter", "deepseek/deepseek-r1:free", "openrouter.ai/api/v1", "Unified gateway across 200+ worker models"),
         UniversalProviderSpec("groq", "Groq", "llama-3.3-70b-versatile", "api.groq.com/openai/v1", "Ultra-fast LPU inference API"),
-        UniversalProviderSpec("custom", "Custom / llama-server", "local-gguf", "Custom OpenAI Base URL", "Drop in any website API URL or local llama-server endpoint")
+        UniversalProviderSpec("custom", "Custom / llama-server", "DeepSeek-V4-Pro-Qwen3.5-4B-UNCENSORED-heretic.Q6_K.gguf", "Custom OpenAI Base URL", "Drop in any website API URL or local llama-server endpoint")
     )
 
     val recommendations: List<RecommendedConnectorSpec> = listOf(
@@ -351,7 +351,7 @@ class UniversalLlmClient {
             ).collect { emit(it) }
             "custom" -> {
                 val base = normalizeOpenAiEndpoint(resolveCustomBaseUrl(prefs))
-                val model = prefs.customApiModel.ifBlank { "local-gguf" }
+                val model = prefs.customApiModel.ifBlank { com.example.domain.IcynigmaDefaults.DEFAULT_HF_HERETIC_GGUF_FILENAME }
                 streamOpenAiCompatible(
                     endpointUrl = base,
                     apiKey = resolveCustomKey(prefs),

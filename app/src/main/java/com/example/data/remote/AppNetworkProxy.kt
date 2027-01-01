@@ -34,7 +34,8 @@ object AppNetworkProxy {
             h == "10.0.2.2" ||
             h.startsWith("192.168.") ||
             h.startsWith("10.") ||
-            h.endsWith(".local")
+            h.endsWith(".local") ||
+            TailscaleHelper.isTailscaleHost(h)
     }
 
     private val dynamicProxySelector = object : ProxySelector() {

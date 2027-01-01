@@ -46,22 +46,23 @@ data class LociRuntimeState(
         totalRamMb = 4096L,
         availableRamMb = 2048L,
         cpuCores = 4,
-        recommendedQuant = "Q4_K_M",
+        recommendedQuant = "Q6_K",
         recommendedThreads = 4
     ),
     val loadedModelId: String = IcynigmaDefaults.DEFAULT_PRIMARY_MODEL,
-    val loadedModelLabel: String = "inomokgoko/icynigma.ai (Built-in Offline R.I Core)",
+    val loadedModelLabel: String = "${IcynigmaDefaults.DEFAULT_HF_HERETIC_GGUF_FILENAME} (HF Uncensored Q6_K Default)",
     val loadedContextWindow: Int = 8192,
     val loadedThreads: Int = 4,
     val models: List<LociModelRuntimeItem> = emptyList(),
-    val statusMessage: String = "Loci Runtime Ready • Default: inomokgoko/icynigma.ai",
+    val statusMessage: String = "Loci Runtime Ready • Default: ${IcynigmaDefaults.DEFAULT_HF_HERETIC_GGUF_FILENAME}",
     val activeDownloadModelId: String? = null
 )
 
 /**
  * Derived from Loci's local-first Android GGUF architecture:
  * - Profiles RAM & CPU cores to recommend quantization & threads
- * - Defaults to creator's `inomokgoko` model family
+ * - Defaults to free uncensored Hugging Face DeepSeek-V4-Pro-Qwen3.5-4B-UNCENSORED-heretic (Q6_K)
+ * - Scans both filesDir/loci_models and filesDir/linux_home/models for local .gguf files
  * - Downloads/stages weights atomically (.part -> .gguf) inside filesDir/loci_models
  * - Validates binary GGUF v2/v3 headers (`GGUF` magic 0x46554747)
  * - Loads/unloads the active local model context for offline AI Agent execution
@@ -69,6 +70,9 @@ data class LociRuntimeState(
 class LociLocalModelManager(private val context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val modelsDir = File(context.filesDir, "loci_models").apply {
+        if (!exists()) mkdirs()
+    }
+    private val linuxModelsDir = File(File(context.filesDir, "linux_home"), "models").apply {
         if (!exists()) mkdirs()
     }
 
@@ -88,12 +92,21 @@ class LociLocalModelManager(private val context: Context) {
     )
     val runtimeState: StateFlow<LociRuntimeState> = _runtimeState.asStateFlow()
 
+    fun resolveExistingGgufFile(filename: String): File? {
+        if (filename.isBlank()) return null
+        val lociFile = File(modelsDir, filename)
+        if (lociFile.exists() && lociFile.length() > 16L) return lociFile
+        val linuxFile = File(linuxModelsDir, filename)
+        if (linuxFile.exists() && linuxFile.length() > 16L) return linuxFile
+        return null
+    }
+
     private fun buildInitialCatalogState(): List<LociModelRuntimeItem> {
         val loadedId = IcynigmaDefaults.DEFAULT_PRIMARY_MODEL
         return defaultInomokgokoCatalog.map { spec ->
-            val diskFile = File(modelsDir, spec.filename)
-            val exists = diskFile.exists() && diskFile.length() > 16L
-            val header = if (exists) {
+            val diskFile = resolveExistingGgufFile(spec.filename)
+            val exists = diskFile != null
+            val header = if (diskFile != null) {
                 runCatching { diskFile.inputStream().use { parseGgufHeader(it) } }.getOrNull()
             } else {
                 null
@@ -106,8 +119,8 @@ class LociLocalModelManager(private val context: Context) {
                     exists -> LociModelStatus.READY_ON_DISK
                     else -> LociModelStatus.CATALOG
                 },
-                localFilePath = if (exists) diskFile.absolutePath else null,
-                sizeOnDiskBytes = if (exists) diskFile.length() else 0L,
+                localFilePath = diskFile?.absolutePath,
+                sizeOnDiskBytes = diskFile?.length() ?: 0L,
                 downloadProgress = if (exists) 1f else 0f,
                 ggufVerified = header?.isValidGguf == true,
                 ggufSummary = header?.takeIf { it.isValidGguf }?.let {
@@ -121,14 +134,15 @@ class LociLocalModelManager(private val context: Context) {
         val currentLoaded = _runtimeState.value.loadedModelId
         val hardware = detectHardwareProfile(context)
         val refreshed = defaultInomokgokoCatalog.map { spec ->
-            val diskFile = File(modelsDir, spec.filename)
-            val exists = diskFile.exists() && diskFile.length() > 16L
-            val header = if (exists) {
+            val diskFile = resolveExistingGgufFile(spec.filename)
+            val exists = diskFile != null
+            val header = if (diskFile != null) {
                 runCatching { diskFile.inputStream().use { parseGgufHeader(it) } }.getOrNull()
             } else {
                 null
             }
-            val isLoaded = spec.id.equals(currentLoaded, ignoreCase = true)
+            val isLoaded = spec.id.equals(currentLoaded, ignoreCase = true) ||
+                spec.filename.equals(currentLoaded, ignoreCase = true)
             LociModelRuntimeItem(
                 spec = spec,
                 status = when {
@@ -136,8 +150,8 @@ class LociLocalModelManager(private val context: Context) {
                     exists -> LociModelStatus.READY_ON_DISK
                     else -> LociModelStatus.CATALOG
                 },
-                localFilePath = if (exists) diskFile.absolutePath else null,
-                sizeOnDiskBytes = if (exists) diskFile.length() else 0L,
+                localFilePath = diskFile?.absolutePath,
+                sizeOnDiskBytes = diskFile?.length() ?: 0L,
                 downloadProgress = if (exists) 1f else 0f,
                 ggufVerified = header?.isValidGguf == true,
                 ggufSummary = header?.takeIf { it.isValidGguf }?.let {
@@ -145,25 +159,36 @@ class LociLocalModelManager(private val context: Context) {
                 }
             )
         }
+        val activeItem = refreshed.firstOrNull { it.status == LociModelStatus.LOADED }
+        val updatedMessage = when {
+            activeItem?.ggufVerified == true ->
+                "Loci Loaded: ${activeItem.spec.filename} (${activeItem.ggufSummary})"
+            else -> _runtimeState.value.statusMessage
+        }
         _runtimeState.update { state ->
             state.copy(
                 hardware = hardware,
                 loadedThreads = hardware.recommendedThreads,
-                models = refreshed
+                models = refreshed,
+                statusMessage = updatedMessage
             )
         }
     }
 
     fun loadModel(modelId: String, contextWindow: Int = 8192): Boolean {
         val current = _runtimeState.value
-        val targetSpec = current.models.firstOrNull { it.spec.id.equals(modelId, ignoreCase = true) }?.spec
-        val diskFile = targetSpec?.let { File(modelsDir, it.filename) }
-        val hasGgufOnDisk = diskFile?.exists() == true && diskFile.length() > 16L
+        val targetSpec = current.models.firstOrNull {
+            it.spec.id.equals(modelId, ignoreCase = true) ||
+                it.spec.filename.equals(modelId, ignoreCase = true)
+        }?.spec
+        val diskFile = targetSpec?.let { resolveExistingGgufFile(it.filename) }
+            ?: resolveExistingGgufFile(modelId)
+        val hasGgufOnDisk = diskFile != null
 
         val updatedModels = current.models.map { item ->
-            val file = File(modelsDir, item.spec.filename)
-            val onDisk = file.exists() && file.length() > 16L
-            val isTarget = item.spec.id.equals(modelId, ignoreCase = true)
+            val onDisk = resolveExistingGgufFile(item.spec.filename) != null
+            val isTarget = item.spec.id.equals(modelId, ignoreCase = true) ||
+                item.spec.filename.equals(modelId, ignoreCase = true)
             item.copy(
                 status = when {
                     isTarget -> LociModelStatus.LOADED
@@ -173,8 +198,9 @@ class LociLocalModelManager(private val context: Context) {
             )
         }
         val label = when {
-            hasGgufOnDisk && targetSpec != null -> "${targetSpec.id} (GGUF Loaded)"
-            targetSpec != null -> "${targetSpec.id} (Offline R.I Core)"
+            hasGgufOnDisk && targetSpec != null -> "${targetSpec.filename} (GGUF Loaded)"
+            targetSpec != null -> "${targetSpec.id} (HF Uncensored Default)"
+            hasGgufOnDisk -> "$modelId (Local GGUF Loaded)"
             else -> "$modelId (Custom Local GGUF)"
         }
         _runtimeState.update {
@@ -348,11 +374,24 @@ class LociLocalModelManager(private val context: Context) {
     }
 
     companion object {
-        // Primary defaults derived from inomokgoko's published Ollama model family
+        // Primary defaults: Free Hugging Face uncensored Q6_K GGUF + inomokgoko's published Ollama model family
         val defaultInomokgokoCatalog: List<LociLocalModelSpec> = listOf(
             LociLocalModelSpec(
+                id = IcynigmaDefaults.DEFAULT_HF_HERETIC_OLLAMA_TAG,
+                title = "DeepSeek-V4-Pro Qwen3.5 4B Heretic (Uncensored HF Default)",
+                filename = IcynigmaDefaults.DEFAULT_HF_HERETIC_GGUF_FILENAME,
+                quantization = "Q6_K",
+                estimatedSizeLabel = "3.56 GB",
+                minRamMb = 4096L,
+                downloadUrl = IcynigmaDefaults.DEFAULT_HF_HERETIC_GGUF_URL,
+                isInomokgokoDefault = true,
+                crewCodename = "GONE ROGUE / HF HERETIC",
+                supportsVision = false,
+                contextLength = 8192
+            ),
+            LociLocalModelSpec(
                 id = "inomokgoko/icynigma.ai",
-                title = "Icynigma.ai Flagship (Default)",
+                title = "Icynigma.ai Flagship",
                 filename = "inomokgoko-icynigma.ai-q4_k_m.gguf",
                 quantization = "Q4_K_M",
                 estimatedSizeLabel = "2.1 GB",

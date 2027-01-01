@@ -26,11 +26,13 @@ private const val TAG = "FreeCloudLlmClient"
  * - OpenRouter (:free tier: DeepSeek R1, Llama 3.3 70B, Qwen 2.5 72B, Gemma 3 27B)
  * - Groq Free Tier (Llama 3.3 70B Versatile, Qwen QwQ 32B)
  */
-open class FreeCloudLlmClient {
+open class FreeCloudLlmClient(
+    private val pollinationsEndpointOverride: String? = null
+) {
     private val httpClient = AppNetworkProxy.buildClient(
-        connectTimeoutMs = 10_000L,
-        readTimeoutMs = 35_000L,
-        writeTimeoutMs = 15_000L
+        connectTimeoutMs = 6_000L,
+        readTimeoutMs = 20_000L,
+        writeTimeoutMs = 10_000L
     )
 
     open fun streamChatCompletion(
@@ -66,7 +68,7 @@ open class FreeCloudLlmClient {
             }
             CloudLlmProvider.POLLINATIONS_FREE -> {
                 Triple(
-                    "https://text.pollinations.ai/openai",
+                    pollinationsEndpointOverride ?: "https://text.pollinations.ai/openai",
                     modelId.removePrefix("pollinations/").ifBlank { "openai" },
                     emptyMap()
                 )
@@ -85,56 +87,99 @@ open class FreeCloudLlmClient {
             )
         }
 
-        val payload = JSONObject()
-            .put("model", resolvedModel)
-            .put("messages", messagesJson)
-            .put("stream", true)
-            .toString()
+        val attempts: List<Pair<String, Boolean>> = if (provider == CloudLlmProvider.POLLINATIONS_FREE) {
+            val altModel = if (resolvedModel.equals("mistral", ignoreCase = true)) "openai" else "mistral"
+            listOf(
+                resolvedModel to true,
+                resolvedModel to false,
+                altModel to false
+            )
+        } else {
+            listOf(resolvedModel to true)
+        }
 
-        val reqBuilder = Request.Builder()
-            .url(endpoint)
-            .header("Accept", "text/event-stream, application/json")
-            .post(payload.toRequestBody("application/json".toMediaType()))
-        headers.forEach { (k, v) -> reqBuilder.header(k, v) }
+        var lastError: Exception? = null
+        var emittedAny = false
 
-        httpClient.newCall(reqBuilder.build()).execute().use { response ->
-            if (!response.isSuccessful) {
-                val errBody = response.body?.string().orEmpty().take(300)
-                throw IllegalStateException("${provider.displayName} HTTP ${response.code}: $errBody")
-            }
+        for ((attemptModel, useStream) in attempts) {
+            try {
+                val payload = JSONObject()
+                    .put("model", attemptModel)
+                    .put("messages", messagesJson)
+                    .put("stream", useStream)
+                    .toString()
 
-            val contentType = response.header("Content-Type").orEmpty()
-            val bodyStream = response.body?.byteStream()
-                ?: throw IllegalStateException("Empty response body from ${provider.displayName}")
+                val reqBuilder = Request.Builder()
+                    .url(endpoint)
+                    .header("Accept", if (useStream) "text/event-stream, application/json" else "application/json")
+                    .post(payload.toRequestBody("application/json".toMediaType()))
+                headers.forEach { (k, v) -> reqBuilder.header(k, v) }
 
-            if (contentType.contains("application/json", ignoreCase = true)) {
-                val full = bodyStream.bufferedReader().use { it.readText() }
-                val text = extractMessageText(full)
-                if (text.isNotBlank()) {
-                    emit(text)
-                    return@flow
-                }
-            }
-
-            BufferedReader(InputStreamReader(bodyStream)).use { reader ->
-                var line: String? = reader.readLine()
-                while (line != null) {
-                    currentCoroutineContext().ensureActive()
-                    val trimmed = line.trim()
-                    if (trimmed.startsWith("data:")) {
-                        val data = trimmed.removePrefix("data:").trim()
-                        if (data == "[DONE]") break
-                        if (data.startsWith("{")) {
-                            val delta = extractDeltaText(data)
-                            if (delta.isNotEmpty()) emit(delta)
-                        }
-                    } else if (trimmed.startsWith("{")) {
-                        val text = extractMessageText(trimmed)
-                        if (text.isNotEmpty()) emit(text)
+                httpClient.newCall(reqBuilder.build()).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        val errBody = response.body?.string().orEmpty().take(300)
+                        throw IllegalStateException("${provider.displayName} HTTP ${response.code}: $errBody")
                     }
-                    line = reader.readLine()
+
+                    val contentType = response.header("Content-Type").orEmpty()
+                    val bodyStream = response.body?.byteStream()
+                        ?: throw IllegalStateException("Empty response body from ${provider.displayName}")
+
+                    if (!useStream || contentType.contains("application/json", ignoreCase = true)) {
+                        val full = bodyStream.bufferedReader().use { it.readText() }
+                        val text = extractMessageText(full)
+                            .ifEmpty { extractDeltaText(full) }
+                        if (text.isNotBlank()) {
+                            emittedAny = true
+                            emit(text)
+                            return@flow
+                        }
+                    } else {
+                        val rawFallback = StringBuilder()
+                        BufferedReader(InputStreamReader(bodyStream)).use { reader ->
+                            var line: String? = reader.readLine()
+                            while (line != null) {
+                                currentCoroutineContext().ensureActive()
+                                val trimmed = line.trim()
+                                if (trimmed.startsWith("data:")) {
+                                    val data = trimmed.removePrefix("data:").trim()
+                                    if (data == "[DONE]") break
+                                    if (data.startsWith("{")) {
+                                        val delta = extractDeltaText(data)
+                                        if (delta.isNotEmpty()) {
+                                            emittedAny = true
+                                            emit(delta)
+                                        }
+                                    }
+                                } else if (trimmed.isNotEmpty()) {
+                                    rawFallback.appendLine(trimmed)
+                                }
+                                line = reader.readLine()
+                            }
+                        }
+                        if (!emittedAny && rawFallback.isNotBlank()) {
+                            val text = extractMessageText(rawFallback.toString())
+                                .ifEmpty { extractDeltaText(rawFallback.toString()) }
+                            if (text.isNotBlank()) {
+                                emittedAny = true
+                                emit(text)
+                                return@flow
+                            }
+                        }
+                    }
                 }
+                if (emittedAny) return@flow
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "${provider.displayName} attempt ($attemptModel, stream=$useStream) failed: ${e.message}")
+                lastError = e
+                if (emittedAny) return@flow
             }
+        }
+
+        if (!emittedAny) {
+            throw lastError ?: IllegalStateException("${provider.displayName} returned no content.")
         }
     }.flowOn(Dispatchers.IO)
 

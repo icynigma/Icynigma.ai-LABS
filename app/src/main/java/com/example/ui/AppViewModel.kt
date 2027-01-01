@@ -32,6 +32,7 @@ import com.example.data.remote.AppNetworkProxy
 import com.example.data.remote.FreeCloudLlmClient
 import com.example.data.remote.GeminiFallbackClient
 import com.example.data.remote.OllamaClient
+import com.example.data.remote.TailscaleHelper
 import com.example.data.remote.UniversalLlmClient
 import com.example.data.remote.WebSearchAndMcpClient
 import com.example.domain.CrewMember
@@ -138,7 +139,10 @@ data class AppUiState(
     val cloudUserEmail: String? = null,
     val cloudUserDisplayName: String? = null,
     val isCloudSyncing: Boolean = false,
-    val cloudSyncStatus: String = "Local-only • Sign in with Google to sync"
+    val cloudSyncStatus: String = "Local-only • Sign in with Google to sync",
+    val isTailscaleVpnActive: Boolean = false,
+    val isProbingTailscale: Boolean = false,
+    val tailscaleStatusMessage: String = "Tailscale mesh standby • Enter *.ts.net or 100.x.y.z host"
 ) {
     val isCloudSignedIn: Boolean get() = !cloudUserUid.isNullOrBlank()
     val isImeSignedIn: Boolean get() = activeAccount != null
@@ -192,8 +196,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val discoveredOllamaModels: List<OllamaModelInfo> = emptyList(),
         val isOllamaReachable: Boolean = false,
         val isScanningOllama: Boolean = false,
-        val ollamaStatusMessage: String = "Auto-Connecting Ollama (Cloud / LAN / Localhost)...",
-        val activeOllamaEndpointLabel: String = "Auto-Connect (Zero-URL)",
+        val ollamaStatusMessage: String = "Checking local Ollama • Always-on Cloud AI ready",
+        val activeOllamaEndpointLabel: String = "${IcynigmaDefaults.IENIGMA_DISPLAY_NAME} (Cloud Ready)",
         val activeOllamaIsCloud: Boolean = false,
         val isPullingOllamaModel: String? = null,
         val activeCrew: CrewMember = CrewMember.ROGUE,
@@ -202,8 +206,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val showTapTempoDialog: Boolean = false,
         val tapTimestampsMs: List<Long> = emptyList(),
         val tapBpmResult: Double? = null,
-        val activeRouteOrigin: RouteOrigin = RouteOrigin.OLLAMA_PRIMARY,
-        val activeRouteModel: String = "",
+        val activeRouteOrigin: RouteOrigin = RouteOrigin.GEMINI_CLOUD_FALLBACK,
+        val activeRouteModel: String = IcynigmaDefaults.IENIGMA_DISPLAY_NAME,
         val composerText: String = "",
         val pendingAttachment: PendingAttachment? = null,
         val webSearchToggleForNextPrompt: Boolean = false,
@@ -223,7 +227,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val cloudUserEmail: String? = null,
         val cloudUserDisplayName: String? = null,
         val isCloudSyncing: Boolean = false,
-        val cloudSyncStatus: String = "Local-only • Sign in with Google to sync"
+        val cloudSyncStatus: String = "Local-only • Sign in with Google to sync",
+        val isTailscaleVpnActive: Boolean = false,
+        val isProbingTailscale: Boolean = false,
+        val tailscaleStatusMessage: String = "Tailscale mesh standby • Enter *.ts.net or 100.x.y.z host"
     )
 
     private val messagesFlow = activeThreadId.flatMapLatest { id ->
@@ -338,7 +345,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             cloudUserEmail = eph.cloudUserEmail,
             cloudUserDisplayName = eph.cloudUserDisplayName,
             isCloudSyncing = eph.isCloudSyncing,
-            cloudSyncStatus = eph.cloudSyncStatus
+            cloudSyncStatus = eph.cloudSyncStatus,
+            isTailscaleVpnActive = eph.isTailscaleVpnActive,
+            isProbingTailscale = eph.isProbingTailscale,
+            tailscaleStatusMessage = eph.tailscaleStatusMessage
         )
     }.stateIn(
         scope = viewModelScope,
@@ -379,7 +389,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
         }
-        scanOllamaModels()
+        scanOllamaModels(includeSlowDiscovery = false)
     }
 
     fun clearBanners() {
@@ -1786,8 +1796,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // Models, Loci Local Manager & GGUF
-    fun scanOllamaModels() {
+    fun scanOllamaModels(includeSlowDiscovery: Boolean = true) {
         viewModelScope.launch {
+            if (includeSlowDiscovery) {
+                ollamaClient.resetProbeCache()
+            }
             lociModelManager.refreshCatalog()
             val stateSnapshot = uiState.value
             val prefs = stateSnapshot.preferences
@@ -1795,10 +1808,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             ephemeralState.update {
                 it.copy(
                     isScanningOllama = true,
-                    ollamaStatusMessage = if (allowCloud) {
-                        "Auto-discovering Ollama (Cloud / Shared / LAN / Localhost)..."
+                    ollamaStatusMessage = if (includeSlowDiscovery) {
+                        "Scanning Ollama (Cloud / LAN / Localhost)..."
+                    } else if (allowCloud) {
+                        "Checking local Ollama • Cloud AI ready..."
                     } else {
-                        "Scanning Local/LAN Ollama • Loci Offline Agent ready..."
+                        "Checking local Ollama • Offline tools ready..."
                     }
                 )
             }
@@ -1806,7 +1821,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 context = getApplication(),
                 customOverrideUrl = prefs.ollamaBaseUrl,
                 autoConnectEnabled = prefs.ollamaAutoConnect,
-                allowCloudEndpoints = allowCloud
+                allowCloudEndpoints = allowCloud,
+                includeSlowDiscovery = includeSlowDiscovery
             )
             resolvedOllamaEndpoint = discovery.endpoint
             ephemeralState.update {
@@ -1814,9 +1830,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     isScanningOllama = false,
                     isOllamaReachable = discovery.endpoint != null,
                     discoveredOllamaModels = discovery.models,
-                    ollamaStatusMessage = discovery.summaryMessage,
+                    ollamaStatusMessage = if (discovery.endpoint != null) {
+                        discovery.summaryMessage
+                    } else if (allowCloud) {
+                        "Ollama/Termux offline • ${IcynigmaDefaults.IENIGMA_DISPLAY_NAME} Cloud AI active"
+                    } else {
+                        "Offline mode • Local Companion tools ready"
+                    },
                     activeOllamaEndpointLabel = discovery.endpoint?.sourceLabel
-                        ?: "Loci Offline (${lociModelManager.runtimeState.value.loadedModelId})",
+                        ?: if (allowCloud) {
+                            "${IcynigmaDefaults.IENIGMA_DISPLAY_NAME} (Cloud Ready)"
+                        } else {
+                            "Offline Companion (${lociModelManager.runtimeState.value.loadedModelId})"
+                        },
                     activeOllamaIsCloud = discovery.endpoint?.isCloud == true
                 )
             }
@@ -1977,17 +2003,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 meta.second
             }
-            repository.addGgufModel(
+            val insertedId = repository.addGgufModel(
                 GgufModelEntity(
                     name = meta.first,
                     fileUri = uri.toString(),
                     sizeLabel = "${meta.second} • $verifiedNote",
                     quantization = inferQuantization(meta.first),
-                    isConfiguredDefault = false
+                    isConfiguredDefault = true
                 )
             )
+            repository.setDefaultGguf(insertedId)
+            lociModelManager.refreshCatalog()
+            lociModelManager.loadModel(meta.first)
             ephemeralState.update {
-                it.copy(statusBanner = "Loci registered GGUF: ${meta.first} ($verifiedNote)")
+                it.copy(statusBanner = "Loci registered & loaded default GGUF: ${meta.first} ($verifiedNote)")
             }
         }
     }
@@ -2086,6 +2115,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun startTerminalDaemon(kind: DaemonKind) {
+        if (kind == DaemonKind.OLLAMA) {
+            ollamaClient.resetProbeCache()
+        }
         linuxTerminalEngine.startDaemon(kind)
     }
 
@@ -2099,11 +2131,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun bindTerminalOllama() {
         viewModelScope.launch {
+            ollamaClient.resetProbeCache()
             settingsStore.updateOllamaBaseUrl("http://127.0.0.1:11434")
             settingsStore.setOllamaAutoConnect(true)
             SoundEffectsEngine.playUiConfirm()
             ephemeralState.update { it.copy(statusBanner = "App connected directly to terminal Ollama (127.0.0.1:11434)") }
-            scanOllamaModels()
+            scanOllamaModels(includeSlowDiscovery = true)
         }
     }
 
@@ -2123,7 +2156,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 openRouterApiKey = prefs.openRouterApiKey,
                 customApiBaseUrl = llamaUrl,
                 customApiKey = prefs.customApiKey,
-                customApiModel = prefs.customApiModel.ifBlank { "local-gguf" }
+                customApiModel = prefs.customApiModel.ifBlank { IcynigmaDefaults.DEFAULT_HF_HERETIC_GGUF_FILENAME }
             )
             SoundEffectsEngine.playUiConfirm()
             ephemeralState.update { it.copy(statusBanner = "App routed to terminal llama-server ($llamaUrl)") }
@@ -2382,15 +2415,93 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updateOllamaBaseUrl(url: String) {
         viewModelScope.launch {
+            ollamaClient.resetProbeCache()
             settingsStore.updateOllamaBaseUrl(url)
-            scanOllamaModels()
+            scanOllamaModels(includeSlowDiscovery = true)
         }
     }
 
     fun setOllamaAutoConnect(enabled: Boolean) {
         viewModelScope.launch {
+            ollamaClient.resetProbeCache()
             settingsStore.setOllamaAutoConnect(enabled)
-            scanOllamaModels()
+            scanOllamaModels(includeSlowDiscovery = enabled)
+        }
+    }
+
+    fun refreshTailscaleStatus() {
+        val ctx = getApplication<Application>()
+        val vpnActive = TailscaleHelper.isVpnTransportActive(ctx)
+        val savedHost = uiState.value.preferences.tailscaleHost
+        ephemeralState.update {
+            it.copy(
+                isTailscaleVpnActive = vpnActive,
+                tailscaleStatusMessage = when {
+                    savedHost.isNotBlank() && vpnActive -> "Tailscale VPN active • Ready to probe $savedHost"
+                    savedHost.isNotBlank() -> "VPN tunnel inactive • Turn on Tailscale app to reach $savedHost"
+                    vpnActive -> "VPN tunnel detected • Enter your Tailscale host (*.ts.net or 100.x.y.z)"
+                    else -> "Tailscale VPN not detected • Start Tailscale on Android or use Cloud AI"
+                }
+            )
+        }
+    }
+
+    fun connectTailscaleHost(rawHostOrUrl: String) {
+        val cleaned = rawHostOrUrl.trim()
+        if (cleaned.isEmpty()) {
+            ephemeralState.update {
+                it.copy(
+                    errorMessage = "Enter a Tailscale IP (100.x.y.z) or MagicDNS hostname (*.ts.net)."
+                )
+            }
+            return
+        }
+        viewModelScope.launch {
+            val ctx = getApplication<Application>()
+            val vpnActive = TailscaleHelper.isVpnTransportActive(ctx)
+            val normalizedUrl = TailscaleHelper.normalizeTailscaleOllamaUrl(cleaned)
+            ephemeralState.update {
+                it.copy(
+                    isProbingTailscale = true,
+                    isTailscaleVpnActive = vpnActive,
+                    tailscaleStatusMessage = "Probing $normalizedUrl over Tailscale mesh..."
+                )
+            }
+            ollamaClient.resetProbeCache()
+            val probe = TailscaleHelper.probeTailscaleEndpoint(cleaned)
+            settingsStore.updateTailscaleConfig(enabled = true, host = cleaned)
+            settingsStore.updateOllamaBaseUrl(probe.normalizedUrl)
+            settingsStore.setOllamaAutoConnect(true)
+
+            ephemeralState.update {
+                it.copy(
+                    isProbingTailscale = false,
+                    isTailscaleVpnActive = TailscaleHelper.isVpnTransportActive(ctx),
+                    tailscaleStatusMessage = probe.message,
+                    statusBanner = if (probe.isReachable) {
+                        "Connected to Tailscale node (${probe.latencyMs}ms)"
+                    } else {
+                        "Tailscale host saved • currently unreachable (Cloud AI fallback active)"
+                    }
+                )
+            }
+            scanOllamaModels(includeSlowDiscovery = true)
+        }
+    }
+
+    fun disconnectTailscale() {
+        viewModelScope.launch {
+            ollamaClient.resetProbeCache()
+            settingsStore.updateTailscaleConfig(enabled = false, host = "")
+            settingsStore.updateOllamaBaseUrl("")
+            ephemeralState.update {
+                it.copy(
+                    isProbingTailscale = false,
+                    tailscaleStatusMessage = "Tailscale override cleared • Auto / Cloud AI routing active",
+                    statusBanner = "Disconnected Tailscale mesh override"
+                )
+            }
+            scanOllamaModels(includeSlowDiscovery = false)
         }
     }
 
@@ -2646,23 +2757,44 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val initialOnline = cm.activeNetwork?.let { net ->
                 cm.getNetworkCapabilities(net)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
             } ?: false
-            ephemeralState.update { it.copy(isInternetOnline = initialOnline) }
+            val initialVpn = TailscaleHelper.isVpnTransportActive(context)
+            ephemeralState.update {
+                it.copy(
+                    isInternetOnline = initialOnline,
+                    isTailscaleVpnActive = initialVpn
+                )
+            }
 
             val callback = object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
-                    ephemeralState.update { it.copy(isInternetOnline = true) }
+                    ephemeralState.update {
+                        it.copy(
+                            isInternetOnline = true,
+                            isTailscaleVpnActive = TailscaleHelper.isVpnTransportActive(context)
+                        )
+                    }
                 }
 
                 override fun onLost(network: Network) {
                     val stillOnline = cm.activeNetwork?.let { net ->
                         cm.getNetworkCapabilities(net)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
                     } ?: false
-                    ephemeralState.update { it.copy(isInternetOnline = stillOnline) }
+                    ephemeralState.update {
+                        it.copy(
+                            isInternetOnline = stillOnline,
+                            isTailscaleVpnActive = TailscaleHelper.isVpnTransportActive(context)
+                        )
+                    }
                 }
 
                 override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
                     val hasInternet = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                    ephemeralState.update { it.copy(isInternetOnline = hasInternet) }
+                    ephemeralState.update {
+                        it.copy(
+                            isInternetOnline = hasInternet,
+                            isTailscaleVpnActive = TailscaleHelper.isVpnTransportActive(context)
+                        )
+                    }
                 }
             }
             networkCallback = callback

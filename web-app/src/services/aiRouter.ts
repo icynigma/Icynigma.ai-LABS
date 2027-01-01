@@ -63,19 +63,31 @@ export interface AiRouteResult {
   crew: CrewMemberSpec;
 }
 
+const OLLAMA_UNREACHABLE_COOLDOWN_MS = 30_000;
+const ollamaUnreachableUntil = new Map<string, number>();
+
+export function resetOllamaCooldown(): void {
+  ollamaUnreachableUntil.clear();
+}
+
 export async function probeOllamaModels(baseUrl: string): Promise<OllamaModelTag[]> {
   const clean = (baseUrl || "http://127.0.0.1:11434").trim().replace(/\/+$/, "");
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 3000);
+  const timeout = setTimeout(() => controller.abort(), 1500);
   try {
     const res = await fetch(`${clean}/api/tags`, { signal: controller.signal });
-    if (!res.ok) return [];
+    if (!res.ok) {
+      ollamaUnreachableUntil.set(clean, Date.now() + OLLAMA_UNREACHABLE_COOLDOWN_MS);
+      return [];
+    }
+    ollamaUnreachableUntil.delete(clean);
     const data = (await res.json()) as { models?: { name: string; size?: number }[] };
     return (data.models ?? []).map((m) => ({
       name: m.name,
       sizeLabel: m.size ? `${(m.size / (1024 * 1024 * 1024)).toFixed(2)} GB` : "Local"
     }));
   } catch {
+    ollamaUnreachableUntil.set(clean, Date.now() + OLLAMA_UNREACHABLE_COOLDOWN_MS);
     return [];
   } finally {
     clearTimeout(timeout);
@@ -536,12 +548,13 @@ export async function routeWebChatPrompt(opts: {
       }
     }
 
-    // Tier 3: Local Ollama Direct Fetch (if running and CORS-allowed)
+    // Tier 3: Local Ollama Direct Fetch (fast-fail with 30s negative cooldown when Termux/Ollama isn't running)
     const cleanOllama = (prefs.ollamaBaseUrl || "http://127.0.0.1:11434").trim().replace(/\/+$/, "");
-    if (!preferredModel.startsWith("pollinations/") && !preferredModel.endsWith(":free")) {
+    const ollamaCoolingDown = (ollamaUnreachableUntil.get(cleanOllama) ?? 0) > Date.now();
+    if (!ollamaCoolingDown && !preferredModel.startsWith("pollinations/") && !preferredModel.endsWith(":free")) {
+      const controller = new AbortController();
+      const t = setTimeout(() => controller.abort(), 1500);
       try {
-        const controller = new AbortController();
-        const t = setTimeout(() => controller.abort(), 4500);
         const res = await fetch(`${cleanOllama}/api/chat`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -559,8 +572,8 @@ export async function routeWebChatPrompt(opts: {
             ]
           })
         });
-        clearTimeout(t);
         if (res.ok) {
+          ollamaUnreachableUntil.delete(cleanOllama);
           const json = (await res.json()) as { message?: { content?: string } };
           const text = json.message?.content?.trim();
           if (text) {
@@ -571,54 +584,63 @@ export async function routeWebChatPrompt(opts: {
               crew
             };
           }
+        } else {
+          ollamaUnreachableUntil.set(cleanOllama, Date.now() + OLLAMA_UNREACHABLE_COOLDOWN_MS);
         }
       } catch {
-        // Silent cascade
+        ollamaUnreachableUntil.set(cleanOllama, Date.now() + OLLAMA_UNREACHABLE_COOLDOWN_MS);
+      } finally {
+        clearTimeout(t);
       }
     }
 
-    // Tier 4: Always-on zero-key Pollinations free open-weight fail-safe (always carries IENIGMA_SYSTEM_PROMPT)
-    const pollinationsModel = preferredModel.startsWith("pollinations/")
+    // Tier 4: Always-on zero-key Pollinations free open-weight fail-safe with model fallback
+    const primaryPollinationsModel = preferredModel.startsWith("pollinations/")
       ? preferredModel.replace(/^pollinations\//, "") || "mistral"
       : prefs.preferredCloudModel.startsWith("pollinations/")
         ? prefs.preferredCloudModel.replace(/^pollinations\//, "") || "openai"
         : "mistral";
-    try {
+    const altPollinationsModel = primaryPollinationsModel === "mistral" ? "openai" : "mistral";
+
+    for (const pollinationsModel of [primaryPollinationsModel, altPollinationsModel]) {
       const controller = new AbortController();
       const t = setTimeout(() => controller.abort(), 9000);
-      const res = await fetch("https://text.pollinations.ai/openai", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: controller.signal,
-        body: JSON.stringify({
-          model: pollinationsModel,
-          messages: [
-            { role: "system", content: systemPrompt },
-            ...history.slice(-6).map((m) => ({
-              role: m.role === "assistant" ? "assistant" : "user",
-              content: m.content
-            })),
-            { role: "user", content: prompt }
-          ]
-        })
-      });
-      clearTimeout(t);
-      if (res.ok) {
-        const json = (await res.json()) as {
-          choices?: { message?: { content?: string } }[];
-        };
-        const text = json.choices?.[0]?.message?.content?.trim();
-        if (text) {
-          return {
-            reply: text,
-            providerTag: `${pollinationsModel === "mistral" ? "Mistral Free" : "iEnigma AI"}${displayTagSuffix}`,
-            toolTrace: trace.join(" | "),
-            crew
+      try {
+        const res = await fetch("https://text.pollinations.ai/openai", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            model: pollinationsModel,
+            messages: [
+              { role: "system", content: systemPrompt },
+              ...history.slice(-6).map((m) => ({
+                role: m.role === "assistant" ? "assistant" : "user",
+                content: m.content
+              })),
+              { role: "user", content: prompt }
+            ]
+          })
+        });
+        if (res.ok) {
+          const json = (await res.json()) as {
+            choices?: { message?: { content?: string } }[];
           };
+          const text = json.choices?.[0]?.message?.content?.trim();
+          if (text) {
+            return {
+              reply: text,
+              providerTag: `${pollinationsModel === "mistral" ? "Mistral Free" : "iEnigma AI"}${displayTagSuffix}`,
+              toolTrace: trace.join(" | "),
+              crew
+            };
+          }
         }
+      } catch {
+        // Cascade to next Pollinations model or graceful failure
+      } finally {
+        clearTimeout(t);
       }
-    } catch {
-      // Silent fail-safe
     }
   }
 

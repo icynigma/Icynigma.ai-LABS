@@ -38,7 +38,7 @@ enum class DaemonKind(
         id = "llama_server",
         label = "llama-server",
         defaultPort = 8080,
-        defaultCommand = "llama-server --host 127.0.0.1 --port 8080"
+        defaultCommand = "llama-server -m models/DeepSeek-V4-Pro-Qwen3.5-4B-UNCENSORED-heretic.Q6_K.gguf --host 127.0.0.1 --port 8080 -c 4096"
     ),
     TOR(
         id = "tor",
@@ -162,7 +162,7 @@ class LinuxTerminalEngine(context: Context) {
             command == "help" -> {
                 val helpLines = listOf(
                     "Built-ins: cd <dir>, pwd, export KEY=VAL, status, clear, help",
-                    "Bridge hints: ollama serve | llama-server --host 127.0.0.1 --port 8080 | tor --SocksPort 9050",
+                    "Bridge hints: ollama serve | ollama run hf.co/mradermacher/DeepSeek-V4-Pro-Qwen3.5-4B-UNCENSORED-heretic-GGUF:Q6_K | llama-server -m models/DeepSeek-V4-Pro-Qwen3.5-4B-UNCENSORED-heretic.Q6_K.gguf --host 127.0.0.1 --port 8080 | tor --SocksPort 9050 | tailscale status",
                     "Workspace subdirs: bin/  scripts/  models/"
                 )
                 appendLines(helpLines.map { newLine(it) })

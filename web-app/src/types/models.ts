@@ -106,6 +106,13 @@ export interface FreeOpenModelSpec {
 
 export const FREE_OPEN_MODELS: FreeOpenModelSpec[] = [
   {
+    id: "hf.co/mradermacher/DeepSeek-V4-Pro-Qwen3.5-4B-UNCENSORED-heretic-GGUF:Q6_K",
+    title: "DeepSeek-V4-Pro Qwen3.5 4B Heretic (Q6_K GGUF)",
+    provider: "ollama",
+    badge: "Default • Free HF Uncensored • Local GGUF",
+    requiresKey: false
+  },
+  {
     id: "pollinations/mistral",
     title: "Mistral (Zero-Key Free)",
     provider: "pollinations",
@@ -262,7 +269,7 @@ export const UNIVERSAL_API_PROVIDERS: UniversalProviderMeta[] = [
   { id: "huggingface", label: "Hugging Face API", defaultModel: "meta-llama/Llama-3.3-70B-Instruct", docsHint: "hf.co inference token" },
   { id: "openrouter", label: "OpenRouter API", defaultModel: "deepseek/deepseek-r1:free", docsHint: "openrouter.ai key (workers & :free models)" },
   { id: "groq", label: "Groq Cloud", defaultModel: "llama-3.3-70b-versatile", docsHint: "console.groq.com key" },
-  { id: "custom", label: "Custom / llama-server / Endpoint", defaultModel: "local-model", docsHint: "Any OpenAI-compatible URL (llama-server, Cloudflare Worker, vLLM)" }
+  { id: "custom", label: "Custom / llama-server / Endpoint", defaultModel: "DeepSeek-V4-Pro-Qwen3.5-4B-UNCENSORED-heretic.Q6_K.gguf", docsHint: "Any OpenAI-compatible URL (llama-server, Cloudflare Worker, vLLM)" }
 ];
 
 export interface RecommendedConnectorSpec {
@@ -359,7 +366,7 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   activeAccountHandle: "guest",
   ollamaAutoConnect: true,
   ollamaBaseUrl: "http://127.0.0.1:11434",
-  selectedModelId: "ienigma-ai/default",
+  selectedModelId: "hf.co/mradermacher/DeepSeek-V4-Pro-Qwen3.5-4B-UNCENSORED-heretic-GGUF:Q6_K",
   fallbackOllamaModel: "llama3.2:latest",
   preferredCloudModel: "pollinations/openai",
   geminiFallbackEnabled: true,

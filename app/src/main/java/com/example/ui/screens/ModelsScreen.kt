@@ -57,6 +57,7 @@ import com.example.domain.OllamaModelInfo
 import com.example.ui.AppUiState
 import com.example.ui.base.adaptiveGridItems
 import com.example.ui.base.adaptiveItemPair
+import com.example.ui.components.subtleNeonGlow
 import com.example.ui.theme.LocalIcynigmaGlassTokens
 
 @Composable
@@ -184,6 +185,14 @@ fun ModelsScreen(
                                 ),
                                 modifier = Modifier
                                     .height(48.dp)
+                                    .subtleNeonGlow(
+                                        glowColor = primaryColor,
+                                        cornerRadius = 24.dp,
+                                        enabled = !isDefaultSelected,
+                                        maxSpreadDp = 5.dp,
+                                        minAlpha = 0.08f,
+                                        maxAlpha = 0.28f
+                                    )
                                     .testTag("models_use_default_ienigma_button")
                             ) {
                                 Text(if (isDefaultSelected) "Active" else "Use Default")
@@ -234,6 +243,14 @@ fun ModelsScreen(
                                 ),
                                 modifier = Modifier
                                     .height(48.dp)
+                                    .subtleNeonGlow(
+                                        glowColor = primaryColor,
+                                        cornerRadius = 24.dp,
+                                        enabled = !state.isScanningOllama,
+                                        maxSpreadDp = 5.dp,
+                                        minAlpha = 0.08f,
+                                        maxAlpha = 0.28f
+                                    )
                                     .testTag("scan_ollama_button")
                             ) {
                                 if (state.isScanningOllama) {
@@ -328,7 +345,7 @@ fun ModelsScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "LOCI LOCAL AI AGENT • INOMOKGOKO DEFAULT",
+                                        text = "LOCI LOCAL AI AGENT • HF HERETIC DEFAULT",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = positiveColor
                                     )
@@ -596,6 +613,7 @@ fun ModelsScreen(
                                         when {
                                             isPulled && state.activeOllamaIsCloud -> "Ready on Ollama Cloud"
                                             isPulled -> "Installed on Ollama"
+                                            model.isFreeHfUncensored -> "HF Free Uncensored Q6_K (Default)"
                                             model.isInomokgokoSeries -> "Creator Model (Zero-URL Auto-Route)"
                                             else -> "Free Open-Weight Preset"
                                         }

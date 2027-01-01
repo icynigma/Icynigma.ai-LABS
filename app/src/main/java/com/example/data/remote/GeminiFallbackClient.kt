@@ -66,7 +66,7 @@ open class GeminiFallbackClient {
         // Tier A: Stream from primary free-tier Gemini model on IO dispatcher
         try {
             val model = createModel(primaryModelName, systemPrompt)
-            withTimeout(35_000L) {
+            withTimeout(PRIMARY_STREAM_TIMEOUT_MS) {
                 model.generateContentStream(inputContent).collect { chunk ->
                     val piece = chunk.text.orEmpty()
                     if (piece.isNotEmpty()) {
@@ -77,7 +77,7 @@ open class GeminiFallbackClient {
             }
             if (emittedAny) return@flow
         } catch (e: TimeoutCancellationException) {
-            Log.w(TAG, "Streaming on $primaryModelName timed out after 35s; falling back cleanly", e)
+            Log.w(TAG, "Streaming on $primaryModelName timed out after ${PRIMARY_STREAM_TIMEOUT_MS}ms; falling back cleanly", e)
             lastError = e
             if (emittedAny) return@flow
         } catch (e: CancellationException) {
@@ -86,6 +86,12 @@ open class GeminiFallbackClient {
             Log.w(TAG, "Streaming on $primaryModelName failed: ${e.message}", e)
             lastError = e
             if (emittedAny) return@flow
+            if (isNonRetryableCloudError(e)) {
+                throw IllegalStateException(
+                    lastError.localizedMessage ?: "Cloud Gemini unavailable (non-retryable error).",
+                    lastError
+                )
+            }
         }
 
         // Tier B: Ultra-fast unary fallback using gemini-3.5-flash-lite (avoids SSE stalls)
@@ -93,7 +99,7 @@ open class GeminiFallbackClient {
         try {
             onModelSwitched(fastModelName)
             val fastModel = createModel(fastModelName, systemPrompt)
-            val response = withTimeout(30_000L) {
+            val response = withTimeout(FAST_UNARY_TIMEOUT_MS) {
                 fastModel.generateContent(inputContent)
             }
             val text = response.text.orEmpty()
@@ -102,34 +108,13 @@ open class GeminiFallbackClient {
                 return@flow
             }
         } catch (e: TimeoutCancellationException) {
-            Log.e(TAG, "Unary fallback on $fastModelName timed out after 30s", e)
+            Log.e(TAG, "Unary fallback on $fastModelName timed out after ${FAST_UNARY_TIMEOUT_MS}ms", e)
             lastError = e
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Unary fallback on $fastModelName failed: ${e.message}", e)
             lastError = e
-        }
-
-        // Tier C: If primary wasn't fastModelName, try unary on primaryModelName as final Gemini attempt
-        if (!primaryModelName.equals(fastModelName, ignoreCase = true)) {
-            try {
-                onModelSwitched(primaryModelName)
-                val primaryUnaryModel = createModel(primaryModelName, systemPrompt)
-                val response = withTimeout(25_000L) {
-                    primaryUnaryModel.generateContent(inputContent)
-                }
-                val text = response.text.orEmpty()
-                if (text.isNotBlank()) {
-                    emit(text)
-                    return@flow
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e(TAG, "Final unary attempt on $primaryModelName failed: ${e.message}", e)
-                lastError = e
-            }
         }
 
         val reason = when (lastError) {
@@ -140,6 +125,45 @@ open class GeminiFallbackClient {
         }
         throw IllegalStateException(reason, lastError)
     }.flowOn(Dispatchers.IO)
+
+    companion object {
+        const val PRIMARY_STREAM_TIMEOUT_MS = 12_000L
+        const val FAST_UNARY_TIMEOUT_MS = 10_000L
+
+        internal fun isNonRetryableCloudError(error: Throwable?): Boolean {
+            if (error == null) return false
+            val msg = buildString {
+                append(error::class.java.simpleName)
+                append(' ')
+                append(error.message.orEmpty())
+                error.cause?.let {
+                    append(' ')
+                    append(it::class.java.simpleName)
+                    append(' ')
+                    append(it.message.orEmpty())
+                }
+            }.lowercase()
+            return msg.contains("app check") ||
+                msg.contains("appcheck") ||
+                msg.contains("api key") ||
+                msg.contains("api_key") ||
+                msg.contains("permission_denied") ||
+                msg.contains("permission denied") ||
+                msg.contains("unauthenticated") ||
+                msg.contains("unauthorized") ||
+                msg.contains("forbidden") ||
+                msg.contains("http 401") ||
+                msg.contains("http 403") ||
+                msg.contains("status 401") ||
+                msg.contains("status 403") ||
+                msg.contains("quota exceeded") ||
+                msg.contains("resource_exhausted") ||
+                msg.contains("billing") ||
+                msg.contains("not initialized") ||
+                msg.contains("invalidargument") ||
+                msg.contains("invalid argument")
+        }
+    }
 
     private fun buildContextTranscript(
         historyTurns: List<OllamaChatTurn>,

@@ -102,7 +102,9 @@ import com.example.domain.NigmaLiveState
 import com.example.ui.components.AudioSettingsPanel
 import com.example.ui.components.CustomPersonaBuilderPanel
 import com.example.ui.components.Living3DIcynigmaPortrait
+import com.example.ui.components.PulsingNeonDot
 import com.example.ui.components.WorkspaceExportPanel
+import com.example.ui.components.subtleNeonGlow
 import com.example.firebase.GoogleAuthManager
 import com.example.ui.theme.LocalIcynigmaGlassTokens
 import com.example.voice.TtsPlaybackState
@@ -149,6 +151,9 @@ fun SettingsScreen(
     onExportWorkspaceJson: () -> Unit = {},
     onToggleLiveSubtitles: (Boolean) -> Unit = {},
     onToggleTorRouting: (Boolean) -> Unit = {},
+    onConnectTailscale: (String) -> Unit = {},
+    onDisconnectTailscale: () -> Unit = {},
+    onRefreshTailscale: () -> Unit = {},
     onSaveUniversalConfig: (
         activeProvider: String,
         googleKey: String,
@@ -193,6 +198,9 @@ fun SettingsScreen(
 
     var ollamaUrlInput by remember(state.preferences.ollamaBaseUrl) {
         mutableStateOf(state.preferences.ollamaBaseUrl)
+    }
+    var tailscaleHostInput by remember(state.preferences.tailscaleHost) {
+        mutableStateOf(state.preferences.tailscaleHost)
     }
     var showAdvancedHostOverride by remember(state.preferences.ollamaBaseUrl) {
         mutableStateOf(state.preferences.ollamaBaseUrl.isNotBlank())
@@ -1126,6 +1134,134 @@ fun SettingsScreen(
                                         Text("Use Auto", color = primaryColor)
                                     }
                                 }
+                            }
+                        }
+
+                        Spacer(Modifier.height(6.dp))
+                        Surface(
+                            color = surfaceVariantColor.copy(alpha = 0.6f),
+                            border = BorderStroke(
+                                1.dp,
+                                if (state.isTailscaleVpnActive) positiveColor.copy(alpha = 0.55f) else outlineColor
+                            ),
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("tailscale_settings_card")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        PulsingNeonDot(
+                                            color = if (state.isTailscaleVpnActive) positiveColor else primaryColor,
+                                            size = 7.dp
+                                        )
+                                        Text(
+                                            text = "TAILSCALE MESH VPN",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (state.isTailscaleVpnActive) positiveColor else primaryColor
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = onRefreshTailscale,
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("tailscale_refresh_button")
+                                    ) {
+                                        Text(
+                                            text = if (state.isTailscaleVpnActive) "VPN Active" else "Check VPN",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (state.isTailscaleVpnActive) positiveColor else onSurfaceVariantColor
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = state.tailscaleStatusMessage,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (state.isTailscaleVpnActive) positiveColor else onSurfaceVariantColor
+                                )
+                                OutlinedTextField(
+                                    value = tailscaleHostInput,
+                                    onValueChange = { tailscaleHostInput = it },
+                                    label = { Text("Tailscale Host (*.ts.net or 100.x.y.z)") },
+                                    placeholder = { Text("node.tailnet.ts.net or 100.x.y.z:11434") },
+                                    singleLine = true,
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedTextColor = onSurfaceColor,
+                                        unfocusedTextColor = onSurfaceColor,
+                                        focusedBorderColor = primaryColor,
+                                        unfocusedBorderColor = outlineColor,
+                                        focusedLabelColor = primaryColor,
+                                        unfocusedLabelColor = onSurfaceVariantColor
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("tailscale_host_input")
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Button(
+                                        onClick = { onConnectTailscale(tailscaleHostInput) },
+                                        enabled = !state.isProbingTailscale && tailscaleHostInput.isNotBlank(),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = primaryColor,
+                                            contentColor = onPrimaryColor
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .subtleNeonGlow(
+                                                glowColor = primaryColor,
+                                                cornerRadius = 24.dp,
+                                                enabled = !state.isProbingTailscale && tailscaleHostInput.isNotBlank(),
+                                                maxSpreadDp = 5.dp,
+                                                minAlpha = 0.08f,
+                                                maxAlpha = 0.28f
+                                            )
+                                            .testTag("tailscale_connect_button")
+                                    ) {
+                                        if (state.isProbingTailscale) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(18.dp),
+                                                color = onPrimaryColor,
+                                                strokeWidth = 2.dp
+                                            )
+                                        } else {
+                                            Text("Connect Tailscale", fontWeight = FontWeight.SemiBold)
+                                        }
+                                    }
+                                    if (state.preferences.tailscaleEnabled || state.preferences.tailscaleHost.isNotBlank()) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                tailscaleHostInput = ""
+                                                onDisconnectTailscale()
+                                            },
+                                            border = BorderStroke(1.dp, outlineColor),
+                                            modifier = Modifier
+                                                .height(48.dp)
+                                                .testTag("tailscale_disconnect_button")
+                                        ) {
+                                            Text("Clear", color = onSurfaceVariantColor)
+                                        }
+                                    }
+                                }
+                                Text(
+                                    text = "Tip: Run the Tailscale Android app on this device and prefer HTTPS via 'tailscale serve' for *.ts.net nodes.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = glassTokens.textMutedColor
+                                )
                             }
                         }
                     }

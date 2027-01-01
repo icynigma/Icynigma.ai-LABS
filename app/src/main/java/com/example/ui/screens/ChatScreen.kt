@@ -115,7 +115,9 @@ import com.example.ui.components.AdaptiveIdlePromptStage
 import com.example.ui.components.CameraXVisionDialog
 import com.example.ui.components.CyberAvatarPortrait
 import com.example.ui.components.IcynigmaLogoMark
+import com.example.ui.components.PulsingNeonDot
 import com.example.ui.components.SavedPromptTemplatesSheet
+import com.example.ui.components.subtleNeonGlow
 import com.example.ui.theme.LocalIcynigmaGlassTokens
 import com.example.voice.TtsPlaybackState
 
@@ -808,14 +810,22 @@ fun ChatScreen(
                             }
                         }
 
+                        val sendGlowColor = if (state.isGenerating) secondaryColor else primaryColor
+                        val sendEnabled = state.isGenerating || state.composerText.isNotBlank()
                         Surface(
-                            color = if (state.isGenerating) secondaryColor else primaryColor,
+                            color = sendGlowColor,
                             shape = CircleShape,
                             modifier = Modifier
                                 .size(52.dp)
-                                .clickable(
-                                    enabled = state.isGenerating || state.composerText.isNotBlank()
-                                ) {
+                                .subtleNeonGlow(
+                                    glowColor = sendGlowColor,
+                                    cornerRadius = 26.dp,
+                                    enabled = sendEnabled,
+                                    maxSpreadDp = 6.dp,
+                                    minAlpha = 0.12f,
+                                    maxAlpha = 0.36f
+                                )
+                                .clickable(enabled = sendEnabled) {
                                     if (state.isGenerating) onStopGeneration() else onSendPrompt()
                                 }
                                 .testTag("chat_send_button")
@@ -980,6 +990,13 @@ fun ChatScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(64.dp)
+                            .subtleNeonGlow(
+                                glowColor = primaryColor,
+                                cornerRadius = 32.dp,
+                                maxSpreadDp = 6.dp,
+                                minAlpha = 0.10f,
+                                maxAlpha = 0.30f
+                            )
                             .testTag("studio_tap_pad_button")
                     ) {
                         Text("TAP BEAT", fontWeight = FontWeight.Bold)
@@ -1069,13 +1086,37 @@ private fun ChatHeaderBar(
                             "${IcynigmaDefaults.IENIGMA_DISPLAY_NAME} • Always-On Default"
                         else -> "Personal Companion"
                     }
-                    Text(
-                        text = focusLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = routeColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Surface(
+                        color = routeColor.copy(alpha = 0.10f),
+                        border = BorderStroke(1.dp, routeColor.copy(alpha = 0.42f)),
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier
+                            .padding(top = 2.dp)
+                            .subtleNeonGlow(
+                                glowColor = routeColor,
+                                cornerRadius = 16.dp,
+                                maxSpreadDp = 4.dp,
+                                minAlpha = 0.08f,
+                                maxAlpha = 0.26f,
+                                durationMs = 2100
+                            )
+                            .testTag("active_route_indicator")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            PulsingNeonDot(color = routeColor, size = 6.dp)
+                            Text(
+                                text = focusLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = routeColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
             }
 
