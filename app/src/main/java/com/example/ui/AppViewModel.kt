@@ -86,9 +86,11 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -244,49 +246,62 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val readinessRefreshTick: Long = 0L
     )
 
-    private val messagesFlow = activeThreadId.flatMapLatest { id ->
-        if (id == null) flowOf(emptyList()) else repository.observeMessages(id)
+    private data class AccountChatBundle(
+        val threads: List<ChatThreadEntity>,
+        val activeThreadId: Long?,
+        val messages: List<ChatMessageEntity>,
+        val accountHandle: String
+    )
+
+    private val accountChatBundleFlow = repository.activeAccount.flatMapLatest { account ->
+        val accountHandle = IcynigmaRepository.normalizeAccountHandle(account?.handle ?: "guest")
+        combine(repository.observeThreads(accountHandle), activeThreadId) { threads, selectedThreadId ->
+            val visibleThreadId = selectedThreadId?.takeIf { id -> threads.any { it.id == id } }
+                ?: threads.firstOrNull()?.id
+            Triple(threads, visibleThreadId, accountHandle)
+        }
+            .distinctUntilChanged()
+            .flatMapLatest { (threads, threadId, handle) ->
+                val messages = threadId?.let { repository.observeMessages(it, handle) }
+                    ?: flowOf(emptyList())
+                messages.map { AccountChatBundle(threads, threadId, it, handle) }
+            }
     }
 
     private data class RoomMemoryBundle(
         val facts: List<MemoryFactEntity> = emptyList(),
         val sessionMemories: List<AiSessionMemoryEntity> = emptyList(),
         val roomPrefs: UserPreferencesEntity? = null,
-        val promptTemplates: List<PromptTemplateEntity> = emptyList()
+        val promptTemplates: List<PromptTemplateEntity> = emptyList(),
+        val accountHandle: String = "guest"
     )
 
-    private val accountScopedFactsFlow = repository.activeAccount.flatMapLatest { acc ->
-        repository.observeMemoryFactsForAccount(acc?.handle ?: "guest")
-    }
-
-    private val accountScopedSessionMemoriesFlow = repository.activeAccount.flatMapLatest { acc ->
-        repository.observeSessionMemoriesForAccount(acc?.handle ?: "guest")
-    }
-
-    private val roomMemoryBundleFlow = combine(
-        accountScopedFactsFlow,
-        accountScopedSessionMemoriesFlow,
-        repository.roomUserPreferences,
-        repository.promptTemplates
-    ) { facts, sessions, roomPrefs, templates ->
-        RoomMemoryBundle(
-            facts = facts,
-            sessionMemories = sessions,
-            roomPrefs = roomPrefs,
-            promptTemplates = templates
-        )
+    private val roomMemoryBundleFlow = repository.activeAccount.flatMapLatest { account ->
+        val accountHandle = IcynigmaRepository.normalizeAccountHandle(account?.handle ?: "guest")
+        combine(
+            repository.observeMemoryFactsForAccount(accountHandle),
+            repository.observeSessionMemoriesForAccount(accountHandle),
+            repository.roomUserPreferences,
+            repository.promptTemplates
+        ) { facts, sessions, roomPrefs, templates ->
+            RoomMemoryBundle(
+                facts = facts,
+                sessionMemories = sessions,
+                roomPrefs = roomPrefs,
+                promptTemplates = templates,
+                accountHandle = accountHandle
+            )
+        }
     }
 
     val uiState: StateFlow<AppUiState> = combine(
         repository.activeAccount,
         repository.allAccounts,
         settingsStore.preferences,
-        repository.threads,
-        messagesFlow,
+        accountChatBundleFlow,
         roomMemoryBundleFlow,
         repository.ggufModels,
         repository.mcpConnectors,
-        activeThreadId,
         ephemeralState,
         lociModelManager.runtimeState
     ) { values ->
@@ -296,31 +311,33 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val accounts = values[1] as List<ImeAccountEntity>
         val prefs = values[2] as AppPreferences
         @Suppress("UNCHECKED_CAST")
-        val threads = values[3] as List<ChatThreadEntity>
+        val chatBundle = values[3] as AccountChatBundle
+        val memoryBundle = values[4] as RoomMemoryBundle
         @Suppress("UNCHECKED_CAST")
-        val msgs = values[4] as List<ChatMessageEntity>
-        val memoryBundle = values[5] as RoomMemoryBundle
+        val ggufs = values[5] as List<GgufModelEntity>
         @Suppress("UNCHECKED_CAST")
-        val ggufs = values[6] as List<GgufModelEntity>
-        @Suppress("UNCHECKED_CAST")
-        val mcps = values[7] as List<McpConnectorEntity>
-        val currentThreadId = values[8] as Long?
-        val eph = values[9] as EphemeralUiState
-        val loci = values[10] as LociRuntimeState
+        val mcps = values[6] as List<McpConnectorEntity>
+        val eph = values[7] as EphemeralUiState
+        val loci = values[8] as LociRuntimeState
+        val accountHandle = IcynigmaRepository.normalizeAccountHandle(account?.handle ?: "guest")
+        val scopedChatBundle = chatBundle.takeIf { it.accountHandle == accountHandle }
+            ?: AccountChatBundle(emptyList(), null, emptyList(), accountHandle)
+        val scopedMemoryBundle = memoryBundle.takeIf { it.accountHandle == accountHandle }
+            ?: RoomMemoryBundle(accountHandle = accountHandle)
 
         AppUiState(
             activeAccount = account,
             savedAccounts = accounts,
             preferences = prefs,
-            threads = threads,
-            activeThreadId = currentThreadId ?: threads.firstOrNull()?.id,
-            messages = msgs,
-            memoryFacts = memoryBundle.facts,
-            sessionMemories = memoryBundle.sessionMemories,
-            roomUserPreferences = memoryBundle.roomPrefs,
+            threads = scopedChatBundle.threads,
+            activeThreadId = scopedChatBundle.activeThreadId,
+            messages = scopedChatBundle.messages,
+            memoryFacts = scopedMemoryBundle.facts,
+            sessionMemories = scopedMemoryBundle.sessionMemories,
+            roomUserPreferences = scopedMemoryBundle.roomPrefs,
             ggufModels = ggufs,
             mcpConnectors = mcps,
-            promptTemplates = memoryBundle.promptTemplates,
+            promptTemplates = scopedMemoryBundle.promptTemplates,
             discoveredOllamaModels = eph.discoveredOllamaModels,
             isOllamaReachable = eph.isOllamaReachable,
             isScanningOllama = eph.isScanningOllama,
@@ -378,11 +395,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             repository.ensureDefaultSeedData()
         }
         viewModelScope.launch {
-            repository.threads.collect { list ->
-                if (activeThreadId.value == null && list.isNotEmpty()) {
-                    activeThreadId.value = list.first().id
+            repository.activeAccount
+                .flatMapLatest { account ->
+                    repository.observeThreads(account?.handle ?: "guest")
                 }
-            }
+                .collect { list ->
+                    if (list.none { it.id == activeThreadId.value }) {
+                        activeThreadId.value = list.firstOrNull()?.id
+                    }
+                }
         }
         viewModelScope.launch {
             settingsStore.preferences.collect { prefs ->
@@ -894,11 +915,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     suspend fun buildWorkspaceExportJson(): String = withContext(Dispatchers.IO) {
         val state = uiState.value
-        val allThreads = repository.threads.first()
+        val accountHandle = state.activeAccount?.handle ?: "guest"
+        val allThreads = repository.observeThreads(accountHandle).first()
         val messagesMap = allThreads.associate { thread ->
-            thread.id to repository.getMessagesSnapshot(thread.id)
+            thread.id to repository.getMessagesSnapshot(thread.id, accountHandle)
         }
-        val facts = repository.memoryFacts.first()
+        val facts = repository.getFactsForAccountSnapshot(accountHandle)
         val sessions = state.sessionMemories
         val templates = state.promptTemplates
         val connectors = state.mcpConnectors
@@ -971,7 +993,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun createNewThread() {
         viewModelScope.launch {
-            val id = repository.createThread("Conversation ${uiState.value.threads.size + 1}")
+            val state = uiState.value
+            val accountHandle = state.activeAccount?.handle ?: "guest"
+            val id = repository.createThread(
+                "Conversation ${state.threads.size + 1}",
+                accountHandle
+            )
             activeThreadId.value = id
             ephemeralState.update { it.copy(lockedCrew = null, statusBanner = "Started a fresh conversation") }
         }
@@ -979,7 +1006,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteThread(threadId: Long) {
         viewModelScope.launch {
-            repository.deleteThread(threadId)
+            val accountHandle = uiState.value.activeAccount?.handle ?: "guest"
+            repository.deleteThread(threadId, accountHandle)
             if (activeThreadId.value == threadId) {
                 activeThreadId.value = uiState.value.threads.firstOrNull { it.id != threadId }?.id
             }
@@ -1145,12 +1173,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
         generationJob?.cancel()
         generationJob = viewModelScope.launch {
-            val threadId = state.activeThreadId ?: repository.createThread("Conversation").also {
+            val threadId = state.activeThreadId ?: repository.createThread(
+                "Conversation",
+                currentAccountHandle
+            ).also {
                 activeThreadId.value = it
             }
-            val historySnapshot = repository.getMessagesSnapshot(threadId)
+            val historySnapshot = repository.getMessagesSnapshot(threadId, currentAccountHandle)
             if (historySnapshot.isEmpty()) {
-                repository.renameThread(threadId, prompt.take(36))
+                repository.renameThread(threadId, prompt.take(36), currentAccountHandle)
             }
 
             if (state.isImeSignedIn) {
@@ -1164,7 +1195,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     content = if (useCouncil) "/council $prompt" else prompt,
                     imageUri = if (attachment?.isImage == true) attachment.uriString else null,
                     attachmentName = attachment?.displayName
-                )
+                ),
+                currentAccountHandle
             )
             // Advance prompt counter so the idle prompt bar rotates to a fresh mini-scene every 5th prompt
             settingsStore.incrementUserPromptCount()
@@ -1176,7 +1208,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     role = "assistant",
                     content = "",
                     providerTag = if (useCouncil) "Council" else (state.activeCustomPersona?.codename ?: "Icynigma")
-                )
+                ),
+                currentAccountHandle
             )
 
             ephemeralState.update { it.copy(isGenerating = true, errorMessage = null) }
@@ -1233,7 +1266,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                                 assistantMsgId,
                                 accumulated.toString(),
                                 currentTag,
-                                currentTrace
+                                currentTrace,
+                                currentAccountHandle
                             )
                         }
                         is StreamRoutingEvent.RouteSelected -> {
@@ -1248,7 +1282,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                                 assistantMsgId,
                                 accumulated.toString(),
                                 currentTag,
-                                currentTrace
+                                currentTrace,
+                                currentAccountHandle
                             )
                         }
                         is StreamRoutingEvent.Token -> {
@@ -1263,7 +1298,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                                 assistantMsgId,
                                 accumulated.toString(),
                                 currentTag,
-                                currentTrace
+                                currentTrace,
+                                currentAccountHandle
                             )
                         }
                         StreamRoutingEvent.Completed -> Unit
@@ -1273,7 +1309,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val finalText = accumulated.toString().ifBlank {
                     HybridAiRouter.SILENT_UNAVAILABLE_MESSAGE
                 }
-                repository.updateMessage(assistantMsgId, finalText, currentTag, currentTrace)
+                repository.updateMessage(
+                    assistantMsgId,
+                    finalText,
+                    currentTag,
+                    currentTrace,
+                    currentAccountHandle
+                )
 
                 val threadTitle = state.threads.firstOrNull { it.id == threadId }?.title ?: prompt.take(36)
                 if (state.isImeSignedIn && finalText != HybridAiRouter.SILENT_UNAVAILABLE_MESSAGE) {
@@ -1317,7 +1359,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     assistantMsgId,
                     safeText,
                     currentTag,
-                    currentTrace
+                    currentTrace,
+                    currentAccountHandle
                 )
                 SoundEffectsEngine.playUiError()
                 if (isFullDuplexTurn) {
@@ -1779,7 +1822,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private fun postLocalToolMessage(toolLabel: String, markdownBody: String) {
         viewModelScope.launch {
             val state = uiState.value
-            val threadId = state.activeThreadId ?: repository.createThread("Conversation").also {
+            val accountHandle = state.activeAccount?.handle ?: "guest"
+            val threadId = state.activeThreadId ?: repository.createThread(
+                "Conversation",
+                accountHandle
+            ).also {
                 activeThreadId.value = it
             }
             repository.insertMessage(
@@ -1789,7 +1836,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     content = markdownBody,
                     providerTag = toolLabel,
                     toolTrace = toolLabel
-                )
+                ),
+                accountHandle
             )
         }
     }

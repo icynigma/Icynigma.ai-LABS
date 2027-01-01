@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
         McpConnectorEntity::class,
         PromptTemplateEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class IcynigmaDatabase : RoomDatabase() {
@@ -38,6 +38,64 @@ abstract class IcynigmaDatabase : RoomDatabase() {
     companion object {
         @Volatile
         private var INSTANCE: IcynigmaDatabase? = null
+
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE `memory_facts_v4_new` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `accountHandle` TEXT NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `content` TEXT NOT NULL,
+                        `isPinned` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO `memory_facts_v4_new`
+                        (`id`, `accountHandle`, `category`, `title`, `content`, `isPinned`, `updatedAt`)
+                    SELECT `id`, 'guest', `category`, `title`, `content`, `isPinned`, `updatedAt`
+                    FROM `memory_facts`
+                    """.trimIndent()
+                )
+                db.execSQL("DROP TABLE `memory_facts`")
+                db.execSQL("ALTER TABLE `memory_facts_v4_new` RENAME TO `memory_facts`")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE `ai_session_memories_v4_new` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `accountHandle` TEXT NOT NULL,
+                        `threadId` INTEGER NOT NULL,
+                        `sessionTitle` TEXT NOT NULL,
+                        `memoryKey` TEXT NOT NULL,
+                        `summary` TEXT NOT NULL,
+                        `contextTags` TEXT NOT NULL,
+                        `importanceScore` INTEGER NOT NULL,
+                        `isPinned` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO `ai_session_memories_v4_new`
+                        (`id`, `accountHandle`, `threadId`, `sessionTitle`, `memoryKey`, `summary`,
+                         `contextTags`, `importanceScore`, `isPinned`, `createdAt`, `updatedAt`)
+                    SELECT `id`, 'guest', `threadId`, `sessionTitle`, `memoryKey`, `summary`,
+                           `contextTags`, `importanceScore`, `isPinned`, `createdAt`, `updatedAt`
+                    FROM `ai_session_memories`
+                    """.trimIndent()
+                )
+                db.execSQL("DROP TABLE `ai_session_memories`")
+                db.execSQL("ALTER TABLE `ai_session_memories_v4_new` RENAME TO `ai_session_memories`")
+            }
+        }
 
         val MIGRATION_4_5 = object : Migration(4, 5) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -71,6 +129,14 @@ abstract class IcynigmaDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `chat_threads` ADD COLUMN `accountHandle` TEXT NOT NULL DEFAULT 'guest'")
+                db.execSQL("ALTER TABLE `memory_facts` ADD COLUMN `cloudDocumentId` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `prompt_templates` ADD COLUMN `cloudDocumentId` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun getInstance(context: Context): IcynigmaDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -78,8 +144,7 @@ abstract class IcynigmaDatabase : RoomDatabase() {
                     IcynigmaDatabase::class.java,
                     "icynigma_core.db"
                 )
-                    .addMigrations(MIGRATION_4_5, MIGRATION_5_6)
-                    .fallbackToDestructiveMigration(true)
+                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                     .addCallback(SeedCallback())
                     .build()
                     .also { INSTANCE = it }

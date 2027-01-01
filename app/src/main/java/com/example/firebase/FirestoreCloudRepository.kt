@@ -300,7 +300,7 @@ object FirestoreCloudSchema {
 
     fun fromEntity(template: PromptTemplateEntity, ownerUid: String): CloudPromptTemplate =
         CloudPromptTemplate(
-            id = toSafeDocId("tpl", template.id),
+            id = template.cloudDocumentId.ifBlank { toSafeDocId("tpl", template.id) },
             userId = ownerUid,
             title = template.title,
             category = sanitizeTemplateCategory(template.category),
@@ -310,7 +310,7 @@ object FirestoreCloudSchema {
 
     fun fromEntity(fact: MemoryFactEntity, ownerUid: String): CloudMemoryFact =
         CloudMemoryFact(
-            id = toSafeDocId("mem", fact.id),
+            id = fact.cloudDocumentId.ifBlank { toSafeDocId("mem", fact.id) },
             userId = ownerUid,
             category = fact.category,
             title = fact.title,
@@ -357,8 +357,12 @@ object FirestoreCloudSchema {
         templates: List<PromptTemplateEntity>,
         memories: List<MemoryFactEntity>
     ): String {
-        val tplPart = templates.joinToString("|") { "${it.id}:${it.title}:${it.category}:${it.updatedAt}" }
-        val memPart = memories.joinToString("|") { "${it.id}:${it.title}:${it.isPinned}:${it.updatedAt}" }
+        val tplPart = templates.joinToString("|") { template ->
+            "${template.id}:${template.cloudDocumentId}:${template.title}:${template.category}:${template.updatedAt}"
+        }
+        val memPart = memories.joinToString("|") { memory ->
+            "${memory.id}:${memory.cloudDocumentId}:${memory.title}:${memory.isPinned}:${memory.updatedAt}"
+        }
         val raw = "$uid|${profile.displayName}|${profile.avatarId}|${profile.selectedModelId}|" +
             "${profile.themePresetId}|${profile.hackerThemeEnabled}|${profile.webSearchEnabled}|" +
             "${profile.voiceAutoSpeak}|${profile.geminiFallbackEnabled}|" +
@@ -1300,11 +1304,11 @@ class FirestoreCloudRepository(
             val profileExists = docExistsCacheFirst(userDocRef)
             val existingTplIds = resolveExistingDocIds(
                 tplCollection,
-                syncTemplates.map { FirestoreCloudSchema.toSafeDocId("tpl", it.id) }
+                syncTemplates.map { FirestoreCloudSchema.fromEntity(it, uid).id }
             )
             val existingMemIds = resolveExistingDocIds(
                 memCollection,
-                syncMemories.map { FirestoreCloudSchema.toSafeDocId("mem", it.id) }
+                syncMemories.map { FirestoreCloudSchema.fromEntity(it, uid).id }
             )
 
             val ops = mutableListOf<(WriteBatch) -> Unit>()
@@ -1320,9 +1324,9 @@ class FirestoreCloudRepository(
             pendingPaths += userDocRef.path
 
             syncTemplates.forEach { tpl ->
-                val docId = FirestoreCloudSchema.toSafeDocId("tpl", tpl.id)
-                val docRef = tplCollection.document(docId)
                 val model = FirestoreCloudSchema.fromEntity(tpl, uid)
+                val docId = model.id
+                val docRef = tplCollection.document(docId)
                 if (docId in existingTplIds) {
                     val map = model.toUpdateMap()
                     ops += { batch -> batch.update(docRef, map) }
@@ -1334,9 +1338,9 @@ class FirestoreCloudRepository(
             }
 
             syncMemories.forEach { fact ->
-                val docId = FirestoreCloudSchema.toSafeDocId("mem", fact.id)
-                val docRef = memCollection.document(docId)
                 val model = FirestoreCloudSchema.fromEntity(fact, uid)
+                val docId = model.id
+                val docRef = memCollection.document(docId)
                 if (docId in existingMemIds) {
                     val map = model.toUpdateMap()
                     ops += { batch -> batch.update(docRef, map) }

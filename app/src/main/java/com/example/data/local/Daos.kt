@@ -30,38 +30,79 @@ interface ImeAccountDao {
 
 @Dao
 interface ChatDao {
-    @Query("SELECT * FROM chat_threads ORDER BY updatedAt DESC")
-    fun observeThreads(): Flow<List<ChatThreadEntity>>
+    @Query("SELECT * FROM chat_threads WHERE accountHandle = :accountHandle ORDER BY updatedAt DESC")
+    fun observeThreads(accountHandle: String): Flow<List<ChatThreadEntity>>
 
-    @Query("SELECT * FROM chat_messages WHERE threadId = :threadId ORDER BY createdAt ASC, id ASC")
-    fun observeMessages(threadId: Long): Flow<List<ChatMessageEntity>>
+    @Query(
+        """
+        SELECT messages.* FROM chat_messages AS messages
+        INNER JOIN chat_threads AS threads ON threads.id = messages.threadId
+        WHERE threads.id = :threadId AND threads.accountHandle = :accountHandle
+        ORDER BY messages.createdAt ASC, messages.id ASC
+        """
+    )
+    fun observeMessages(threadId: Long, accountHandle: String): Flow<List<ChatMessageEntity>>
 
-    @Query("SELECT * FROM chat_messages WHERE threadId = :threadId ORDER BY createdAt ASC, id ASC")
-    suspend fun getMessagesSnapshot(threadId: Long): List<ChatMessageEntity>
+    @Query(
+        """
+        SELECT messages.* FROM chat_messages AS messages
+        INNER JOIN chat_threads AS threads ON threads.id = messages.threadId
+        WHERE threads.id = :threadId AND threads.accountHandle = :accountHandle
+        ORDER BY messages.createdAt ASC, messages.id ASC
+        """
+    )
+    suspend fun getMessagesSnapshot(threadId: Long, accountHandle: String): List<ChatMessageEntity>
 
-    @Query("SELECT * FROM chat_threads ORDER BY updatedAt DESC LIMIT :limit")
-    suspend fun getRecentThreadsSnapshot(limit: Int = 10): List<ChatThreadEntity>
+    @Query("SELECT * FROM chat_threads WHERE accountHandle = :accountHandle ORDER BY updatedAt DESC LIMIT :limit")
+    suspend fun getRecentThreadsSnapshot(accountHandle: String, limit: Int = 10): List<ChatThreadEntity>
 
-    @Query("SELECT COUNT(*) FROM chat_threads")
-    suspend fun countThreads(): Int
+    @Query("SELECT COUNT(*) FROM chat_threads WHERE accountHandle = :accountHandle")
+    suspend fun countThreads(accountHandle: String): Int
+
+    @Query("SELECT EXISTS(SELECT 1 FROM chat_threads WHERE id = :threadId AND accountHandle = :accountHandle)")
+    suspend fun threadBelongsToAccount(threadId: Long, accountHandle: String): Boolean
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertThread(thread: ChatThreadEntity): Long
 
-    @Query("UPDATE chat_threads SET title = :title, updatedAt = :updatedAt WHERE id = :threadId")
-    suspend fun updateThread(threadId: Long, title: String, updatedAt: Long)
+    @Query("UPDATE chat_threads SET title = :title, updatedAt = :updatedAt WHERE id = :threadId AND accountHandle = :accountHandle")
+    suspend fun updateThread(threadId: Long, accountHandle: String, title: String, updatedAt: Long): Int
 
-    @Query("DELETE FROM chat_threads WHERE id = :threadId")
-    suspend fun deleteThread(threadId: Long)
+    @Query("DELETE FROM chat_threads WHERE id = :threadId AND accountHandle = :accountHandle")
+    suspend fun deleteThread(threadId: Long, accountHandle: String): Int
 
-    @Query("DELETE FROM chat_messages WHERE threadId = :threadId")
-    suspend fun deleteMessagesForThread(threadId: Long)
+    @Query(
+        """
+        DELETE FROM chat_messages WHERE threadId = :threadId
+        AND EXISTS (
+            SELECT 1 FROM chat_threads
+            WHERE chat_threads.id = :threadId AND chat_threads.accountHandle = :accountHandle
+        )
+        """
+    )
+    suspend fun deleteMessagesForThread(threadId: Long, accountHandle: String)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMessage(message: ChatMessageEntity): Long
 
-    @Query("UPDATE chat_messages SET content = :content, providerTag = :providerTag, toolTrace = :toolTrace WHERE id = :id")
-    suspend fun updateMessageContent(id: Long, content: String, providerTag: String?, toolTrace: String?)
+    @Query(
+        """
+        UPDATE chat_messages
+        SET content = :content, providerTag = :providerTag, toolTrace = :toolTrace
+        WHERE id = :id AND EXISTS (
+            SELECT 1 FROM chat_threads
+            WHERE chat_threads.id = chat_messages.threadId
+                AND chat_threads.accountHandle = :accountHandle
+        )
+        """
+    )
+    suspend fun updateMessageContent(
+        id: Long,
+        content: String,
+        providerTag: String?,
+        toolTrace: String?,
+        accountHandle: String
+    )
 }
 
 @Dao
@@ -163,8 +204,8 @@ interface AiSessionMemoryDao {
     @Query("DELETE FROM ai_session_memories WHERE id = :id")
     suspend fun deleteMemoryById(id: Long)
 
-    @Query("DELETE FROM ai_session_memories WHERE threadId = :threadId")
-    suspend fun deleteMemoriesForThread(threadId: Long)
+    @Query("DELETE FROM ai_session_memories WHERE threadId = :threadId AND accountHandle = :accountHandle")
+    suspend fun deleteMemoriesForThread(threadId: Long, accountHandle: String)
 }
 
 @Dao

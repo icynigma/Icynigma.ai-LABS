@@ -1,5 +1,6 @@
 package com.example.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -17,7 +18,8 @@ data class ImeAccountEntity(
 data class ChatThreadEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
     val title: String,
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    @ColumnInfo(defaultValue = "'guest'") val accountHandle: String = "guest"
 )
 
 @Entity(tableName = "chat_messages")
@@ -41,7 +43,8 @@ data class MemoryFactEntity(
     val title: String,
     val content: String,
     val isPinned: Boolean = true,
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    @ColumnInfo(defaultValue = "''") val cloudDocumentId: String = ""
 )
 
 @Entity(tableName = "ai_session_memories")
@@ -114,5 +117,6 @@ data class PromptTemplateEntity(
     val content: String,
     val isPreset: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    @ColumnInfo(defaultValue = "''") val cloudDocumentId: String = ""
 )
